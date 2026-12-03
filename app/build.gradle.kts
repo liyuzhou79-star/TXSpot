@@ -82,4 +82,8 @@ dependencies {
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
+    // Real org.json on the unit-test classpath: the android.jar copy
+    // is a stub that throws on every call, so without this the
+    // parseSearchResults tests fail with "Stub!".
+    testImplementation("org.json:json:20240303")
 }
