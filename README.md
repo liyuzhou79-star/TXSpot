@@ -4,7 +4,7 @@ Free and open-source fake location app for Android — pick a point on the map a
 
 - Pick a point on the map, tap Start, and the phone reports that point through the system location channel.
 - Bilingual (Simplified Chinese / English), Material 3, OpenStreetMap — no key, no account.
-- No ads, no tracking, no account. Favorites, history, one-tap switching, timers, route simulation and a persistent background service are on the way.
+- No ads, no tracking, no account. Favorites, history, one-tap switching and common-city chips are in. Timers, route simulation and auto-resume on boot are on the way.
 
 ## What it cannot do
 
