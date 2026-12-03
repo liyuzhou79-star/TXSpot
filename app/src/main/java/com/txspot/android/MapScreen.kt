@@ -3,6 +3,7 @@ package com.txspot.android
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,17 +16,23 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -71,7 +78,13 @@ import java.io.File
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MapScreen(onOpenSettings: () -> Unit) {
+fun MapScreen(
+    onOpenSettings: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenHistory: () -> Unit,
+    pendingPoint: PendingPoint?,
+    onPendingConsumed: () -> Unit
+) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     val scope = rememberCoroutineScope()
@@ -88,6 +101,9 @@ fun MapScreen(onOpenSettings: () -> Unit) {
     var searchJob by remember { mutableStateOf<Job?>(null) }
     var showCoordinateDialog by remember { mutableStateOf(false) }
     var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
+    var favorites by remember { mutableStateOf(prefs.favorites()) }
+    var hiddenCities by remember { mutableStateOf(prefs.hiddenCities) }
+    var showNameDialog by remember { mutableStateOf(false) }
 
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var markerRef by remember { mutableStateOf<Marker?>(null) }
@@ -97,6 +113,8 @@ fun MapScreen(onOpenSettings: () -> Unit) {
     LaunchedEffect(Unit) {
         mockSelected = MockManager.isMockAppSelected(context)
         mocking = MockService.isRunning
+        favorites = prefs.favorites()
+        hiddenCities = prefs.hiddenCities
     }
 
     // Minutes counter while mocking.
@@ -126,19 +144,54 @@ fun MapScreen(onOpenSettings: () -> Unit) {
                 GeoPoint(newPoint.latitude, newPoint.longitude)
             )
         }
+        // If a feed is already running, the pin and the feed must
+        // never disagree: re-point the service at the new point.
+        if (mocking) {
+            MockService.start(context, newPoint)
+        }
     }
 
-    fun startMocking() {
+    /** Remember a point the user actually used, newest first. */
+    fun recordUse(usedPoint: LocationPoint, name: String?) {
+        val now = System.currentTimeMillis()
+        val entry = newSavedPlace(
+            name ?: formatPoint(usedPoint),
+            usedPoint,
+            now
+        ).copy(lastUsedAt = now)
+        prefs.saveHistory(recordHistory(prefs.history(), entry, now))
+    }
+
+    fun startMocking(mockPoint: LocationPoint = point, name: String? = null) {
         if (!mockSelected) return
-        MockService.start(context, point)
+        MockService.start(context, mockPoint)
         mocking = true
         mockingSince = System.currentTimeMillis()
+        recordUse(mockPoint, name)
     }
 
     fun stopMocking() {
         MockService.stop(context)
         mocking = false
     }
+
+    fun toast(res: Int) {
+        Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
+    }
+
+    // A point handed back from the Favorites / History page.
+    LaunchedEffect(pendingPoint) {
+        pendingPoint?.let { pending ->
+            moveMarkerTo(pending.point, true)
+            if (pending.startAfter) {
+                startMocking(pending.point, pending.name)
+            }
+            onPendingConsumed()
+        }
+    }
+
+    // The favorite (if any) for the point the pin is on now.
+    val currentFavorite = favorites.firstOrNull { samePlace(it.point, point) }
 
     Scaffold(
         topBar = {
@@ -167,7 +220,7 @@ fun MapScreen(onOpenSettings: () -> Unit) {
                         ctx,
                         ctx.getSharedPreferences("osmdroid", Context.MODE_PRIVATE)
                     )
-                    Configuration.getInstance().userAgentValue = "TXSpot/0.1.0"
+                    Configuration.getInstance().userAgentValue = "TXSpot/${BuildConfig.VERSION_NAME}"
                     Configuration.getInstance().osmdroidBasePath =
                         File(ctx.filesDir, "osmdroid")
                     Configuration.getInstance().tileFileSystemCacheMaxBytes =
@@ -355,6 +408,28 @@ fun MapScreen(onOpenSettings: () -> Unit) {
                 }
             }
 
+            // Common-city chips, above the bottom card. Hidden
+            // entirely when the user switched every city off.
+            val cities = visibleCities(hiddenCities)
+            if (cities.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 76.dp, bottom = 208.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(cities, key = { it.key }) { city ->
+                        AssistChip(
+                            onClick = {
+                                moveMarkerTo(city.point, true)
+                            },
+                            label = { Text(stringResource(city.nameRes)) }
+                        )
+                    }
+                }
+            }
+
             // Bottom card: coordinates + Start/Stop + status.
             Card(
                 modifier = Modifier
@@ -395,7 +470,7 @@ fun MapScreen(onOpenSettings: () -> Unit) {
                             }
                         } else {
                             Button(
-                                onClick = ::startMocking,
+                                onClick = { startMocking() },
                                 enabled = mockSelected
                             ) {
                                 Text(stringResource(R.string.start_mock))
@@ -419,6 +494,37 @@ fun MapScreen(onOpenSettings: () -> Unit) {
                             Text(stringResource(R.string.input_coordinates))
                         }
                     }
+                    Row(
+                        modifier = Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(onClick = {
+                            if (currentFavorite != null) {
+                                favorites = removeFavorite(favorites, currentFavorite.id)
+                                prefs.saveFavorites(favorites)
+                                toast(R.string.favorite_removed)
+                            } else {
+                                showNameDialog = true
+                            }
+                        }) {
+                            Icon(
+                                if (currentFavorite != null) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                contentDescription = null
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.favorite))
+                        }
+                        OutlinedButton(onClick = onOpenFavorites) {
+                            Icon(Icons.Filled.CollectionsBookmark, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.favorites))
+                        }
+                        OutlinedButton(onClick = onOpenHistory) {
+                            Icon(Icons.Filled.History, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.history))
+                        }
+                    }
                 }
             }
         }
@@ -431,6 +537,29 @@ fun MapScreen(onOpenSettings: () -> Unit) {
             onConfirm = { newPoint ->
                 showCoordinateDialog = false
                 moveMarkerTo(newPoint, true)
+            }
+        )
+    }
+
+    if (showNameDialog) {
+        NamePlaceDialog(
+            titleRes = R.string.name_place_title,
+            initialName = formatPoint(point),
+            onDismiss = { showNameDialog = false },
+            onConfirm = { name ->
+                val now = System.currentTimeMillis()
+                val updated = addFavorite(
+                    favorites,
+                    newSavedPlace(name, point, now)
+                )
+                if (updated == null) {
+                    toast(R.string.favorites_full)
+                } else {
+                    favorites = updated
+                    prefs.saveFavorites(favorites)
+                    toast(R.string.favorite_saved)
+                }
+                showNameDialog = false
             }
         )
     }

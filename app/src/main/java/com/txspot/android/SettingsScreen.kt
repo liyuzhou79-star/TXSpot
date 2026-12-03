@@ -63,6 +63,7 @@ fun SettingsScreen(onBack: () -> Unit, onLanguageChanged: () -> Unit) {
     var language by remember { mutableStateOf(prefs.language) }
     var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
     var interval by remember { mutableStateOf(prefs.intervalSeconds) }
+    var hiddenCities by remember { mutableStateOf(prefs.hiddenCities) }
     var cacheMb by remember {
         mutableStateOf(formatCacheMb(dirSizeBytes(osmdroidCacheDir(context))))
     }
@@ -136,6 +137,43 @@ fun SettingsScreen(onBack: () -> Unit, onLanguageChanged: () -> Unit) {
                         prefs.tileLayer = tileLayer
                     }
                 )
+            }
+            item {
+                SectionTitle(stringResource(R.string.common_cities))
+                defaultCities().forEach { city ->
+                    val shown = city.key !in hiddenCities
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = {
+                                hiddenCities = if (shown) {
+                                    hiddenCities + city.key
+                                } else {
+                                    hiddenCities - city.key
+                                }
+                                prefs.hiddenCities = hiddenCities
+                            })
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(city.nameRes),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        androidx.compose.material3.Switch(
+                            checked = shown,
+                            onCheckedChange = { checked ->
+                                hiddenCities = if (checked) {
+                                    hiddenCities - city.key
+                                } else {
+                                    hiddenCities + city.key
+                                }
+                                prefs.hiddenCities = hiddenCities
+                            }
+                        )
+                    }
+                }
             }
             item {
                 SectionTitle(stringResource(R.string.mock_interval))
@@ -212,7 +250,7 @@ fun SettingsScreen(onBack: () -> Unit, onLanguageChanged: () -> Unit) {
                     }
                 )
                 InfoRow(stringResource(R.string.license), "GPLv3")
-                InfoRow(stringResource(R.string.version), "0.1.0")
+                InfoRow(stringResource(R.string.version), BuildConfig.VERSION_NAME)
                 Text(
                     text = stringResource(R.string.about_intro),
                     style = MaterialTheme.typography.bodyMedium,

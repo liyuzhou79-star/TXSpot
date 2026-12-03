@@ -56,4 +56,27 @@ class Prefs(context: Context) {
     }
 
     fun lastPoint(): LocationPoint = LocationPoint(lastLatitude, lastLongitude)
+
+    var favoritesJson: String
+        get() = prefs.getString("favorites_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("favorites_json", value).apply()
+
+    var historyJson: String
+        get() = prefs.getString("history_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("history_json", value).apply()
+
+    /** Keys of the built-in cities the user switched off. */
+    var hiddenCities: Set<String>
+        get() = prefs.getStringSet("hidden_cities", emptySet())?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet("hidden_cities", value).apply()
+
+    fun favorites(): List<SavedPlace> = decodeSavedPlaces(favoritesJson)
+    fun saveFavorites(list: List<SavedPlace>) {
+        favoritesJson = encodeSavedPlaces(list)
+    }
+
+    fun history(): List<SavedPlace> = decodeSavedPlaces(historyJson)
+    fun saveHistory(list: List<SavedPlace>) {
+        historyJson = encodeSavedPlaces(list)
+    }
 }

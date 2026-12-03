@@ -10,7 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.txspot.android.ui.theme.TXSpotTheme
 
-/** Two screens, no navigation library needed at this size. */
+/** Four screens, no navigation library needed at this size. */
 class MainActivity : ComponentActivity() {
 
     override fun attachBaseContext(newBase: Context) {
@@ -22,13 +22,36 @@ class MainActivity : ComponentActivity() {
         setContent {
             TXSpotTheme {
                 var screen by remember { mutableStateOf("home") }
-                if (screen == "settings") {
-                    SettingsScreen(
+                // A point picked on the Favorites / History page,
+                // handed to the home screen to move the pin (and
+                // maybe start mocking) when we navigate back.
+                var pending by remember { mutableStateOf<PendingPoint?>(null) }
+                when (screen) {
+                    "settings" -> SettingsScreen(
                         onBack = { screen = "home" },
                         onLanguageChanged = { recreate() }
                     )
-                } else {
-                    MapScreen(onOpenSettings = { screen = "settings" })
+                    "favorites" -> FavoritesScreen(
+                        onBack = { screen = "home" },
+                        onUsePoint = {
+                            pending = it
+                            screen = "home"
+                        }
+                    )
+                    "history" -> HistoryScreen(
+                        onBack = { screen = "home" },
+                        onUsePoint = {
+                            pending = it
+                            screen = "home"
+                        }
+                    )
+                    else -> MapScreen(
+                        onOpenSettings = { screen = "settings" },
+                        onOpenFavorites = { screen = "favorites" },
+                        onOpenHistory = { screen = "history" },
+                        pendingPoint = pending,
+                        onPendingConsumed = { pending = null }
+                    )
                 }
             }
         }

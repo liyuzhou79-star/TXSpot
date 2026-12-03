@@ -44,7 +44,7 @@ fun parseSearchResults(json: String): List<SearchResult> {
 suspend fun searchPlaces(query: String): List<SearchResult> = withContext(Dispatchers.IO) {
     try {
         val connection = URL(buildSearchUrl(query)).openConnection() as HttpURLConnection
-        connection.setRequestProperty("User-Agent", "TXSpot/0.1.0")
+        connection.setRequestProperty("User-Agent", "TXSpot/${BuildConfig.VERSION_NAME}")
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
         if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext emptyList()
