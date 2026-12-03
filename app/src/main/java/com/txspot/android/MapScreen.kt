@@ -341,6 +341,10 @@ fun MapScreen(
     // default auto-stop length when no per-session one is set.
     fun beginMocking(mockPoint: LocationPoint, name: String?) {
         val now = System.currentTimeMillis()
+        // Drop an already-past auto-stop time left behind by
+        // a reboot first: otherwise the default below is
+        // skipped and the new feed dies on its first tick.
+        prefs.autoStopAtMillis = sanitizeAutoStopMillis(prefs.autoStopAtMillis, now)
         MockService.start(context, mockPoint)
         mocking = true
         mockingSince = now

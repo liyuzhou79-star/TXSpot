@@ -157,7 +157,13 @@ class TimerReceiver : BroadcastReceiver() {
                     // per-session length set means the
                     // default auto-stop from Settings applies,
                     // so a timer-started feed does not run
-                    // forever.
+                    // forever. An already-past time left
+                    // behind by a reboot is dropped first,
+                    // or the new feed would die on its
+                    // first tick.
+                    prefs.autoStopAtMillis = sanitizeAutoStopMillis(
+                        prefs.autoStopAtMillis, System.currentTimeMillis()
+                    )
                     if (prefs.autoStopAtMillis == 0L &&
                         prefs.defaultAutoStopMinutes > 0
                     ) {
@@ -253,7 +259,16 @@ class BootReceiver : BroadcastReceiver() {
                         walk.speedMps, walk.loop, walk.distanceMeters
                     )
                 }
-                ResumeDecision.None -> Unit
+                ResumeDecision.None -> {
+                    // Nothing to resume — drop any stale
+                    // record and expired auto-stop time, so
+                    // the next manual start does not trip
+                    // over them.
+                    prefs.saveActiveMock(null)
+                    prefs.saveActiveRouteWalk(null)
+                    prefs.saveActiveMarksWalk(null)
+                    prefs.autoStopAtMillis = 0L
+                }
             }
         } catch (_: Exception) {
             // A boot resume must never crash the app.

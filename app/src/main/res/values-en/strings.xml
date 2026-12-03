@@ -137,7 +137,6 @@
     <string name="auto_stop_off">Auto-stop cancelled</string>
     <string name="default_auto_stop">Default auto-stop</string>
     <string name="default_auto_stop_note">Used by default every time you tap Start mocking. You can still change it for one session on the map.</string>
-    <string name="exact_alarm">Exact alarm</string>
     <string name="exact_alarm_granted">Exact alarm: allowed</string>
     <string name="exact_alarm_not_granted">Exact alarm: not allowed</string>
     <string name="exact_alarm_note">Timers still work without it, but may run a few minutes late.</string>
@@ -187,7 +186,6 @@
     <string name="route_from_favorites">Add stops from favorites</string>
     <string name="route_no_favorites">No favorites yet. Save a place first.</string>
     <string name="route_default_name">Route %1$d</string>
-    <string name="route_station">Stop %1$d</string>
     <string name="route_status_short">Stop %1$d of %2$d · %3$s left · about %4$d min</string>
     <string name="route_summary">%1$d stops · about %2$s · about %3$d min</string>
     <string name="distance_km">%1$s km</string>

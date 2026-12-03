@@ -95,6 +95,17 @@ fun feedMinutes(startedAtMillis: Long, now: Long): Int {
 }
 
 /**
+ * Pure: an auto-stop time that already passed is dead —
+ * treat it as "no auto-stop set". A stored time only
+ * survives a reboot or a killed service when it is still
+ * in the future; without this, a feed started after a
+ * reboot would read the stale time and stop itself on its
+ * first tick (the v0.7.0 F1 class, one path left open).
+ */
+fun sanitizeAutoStopMillis(stored: Long, now: Long): Long =
+    if (stored > 0 && stored <= now) 0L else stored
+
+/**
  * Pure: has a single-point feed that the home screen still
  * shows as running actually ended on its own (auto-stop,
  * watchdog, a timer stop)? The 3-second grace covers the
@@ -174,7 +185,16 @@ fun resumeFeedIfNeeded(context: Context): Long? {
                 )
                 walk.startedAt
             }
-            ResumeDecision.None -> null
+            ResumeDecision.None -> {
+                // Nothing to resume: drop the stale records
+                // and any expired auto-stop time, so the next
+                // manual start does not trip over them.
+                prefs.saveActiveMock(null)
+                prefs.saveActiveRouteWalk(null)
+                prefs.saveActiveMarksWalk(null)
+                prefs.autoStopAtMillis = 0L
+                null
+            }
         }
     } catch (_: Exception) {
         null

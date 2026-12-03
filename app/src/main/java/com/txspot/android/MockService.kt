@@ -584,6 +584,13 @@ class MockService : Service() {
      * notification can never drift apart.
      */
     private fun startPointInternal(newPoint: LocationPoint, startedAt: Long) {
+        // A stale, already-past auto-stop time (left behind
+        // by a reboot, see sanitizeAutoStopMillis) must never
+        // be carried into a fresh feed: the first feed tick
+        // would stop it at once.
+        Prefs(this).autoStopAtMillis = sanitizeAutoStopMillis(
+            Prefs(this).autoStopAtMillis, System.currentTimeMillis()
+        )
         point = newPoint
         feedStartedAtMillis = startedAt
         lastNotifiedMinute = -1
@@ -615,6 +622,9 @@ class MockService : Service() {
         name: String,
         distanceMeters: Double
     ) {
+        Prefs(this).autoStopAtMillis = sanitizeAutoStopMillis(
+            Prefs(this).autoStopAtMillis, System.currentTimeMillis()
+        )
         routeStops = stops
         routeTotal = routeLengthMeters(stops)
         routeDistance = distanceMeters.coerceIn(0.0, routeTotal)
@@ -656,6 +666,9 @@ class MockService : Service() {
         dwellUntilMillis: Long,
         startedAt: Long
     ) {
+        Prefs(this).autoStopAtMillis = sanitizeAutoStopMillis(
+            Prefs(this).autoStopAtMillis, System.currentTimeMillis()
+        )
         val total = routeLengthMeters(points)
         val legSpeed = effectiveSpeedMps(
             speedToMps(disguise.speedKmh),
@@ -799,6 +812,7 @@ class MockService : Service() {
                             prefs.saveActiveMock(null)
                             prefs.saveActiveRouteWalk(null)
                             prefs.saveActiveMarksWalk(null)
+                            prefs.autoStopAtMillis = 0L
                             stopSelf()
                         }
                         else -> {

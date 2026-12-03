@@ -133,4 +133,26 @@ class BackgroundTest {
     fun staleMocking_futureStart_neverClears() {
         assertEquals(false, shouldClearStaleMocking(false, now + 60_000L, now))
     }
+
+    @Test
+    fun sanitizeAutoStop_expired_returnsZero() {
+        assertEquals(0L, sanitizeAutoStopMillis(now - 1_000L, now))
+        assertEquals(0L, sanitizeAutoStopMillis(now, now))
+        assertEquals(0L, sanitizeAutoStopMillis(now - 3_600_000L, now))
+    }
+
+    @Test
+    fun sanitizeAutoStop_future_unchanged() {
+        assertEquals(now + 300_000L, sanitizeAutoStopMillis(now + 300_000L, now))
+    }
+
+    @Test
+    fun sanitizeAutoStop_zero_unchanged() {
+        assertEquals(0L, sanitizeAutoStopMillis(0L, now))
+    }
+
+    @Test
+    fun sanitizeAutoStop_negative_unchanged() {
+        assertEquals(-1L, sanitizeAutoStopMillis(-1L, now))
+    }
 }

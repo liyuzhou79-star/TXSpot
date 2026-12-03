@@ -137,7 +137,6 @@
     <string name="auto_stop_off">已取消定时停止</string>
     <string name="default_auto_stop">默认自动停止</string>
     <string name="default_auto_stop_note">每次点「开始模拟」时默认用这个时长，也可以在主页临时改。</string>
-    <string name="exact_alarm">精确闹钟</string>
     <string name="exact_alarm_granted">精确闹钟：已允许</string>
     <string name="exact_alarm_not_granted">精确闹钟：未允许</string>
     <string name="exact_alarm_note">没开精确闹钟也能定时，但时间可能晚几分钟。</string>
@@ -187,7 +186,6 @@
     <string name="route_from_favorites">从收藏加站</string>
     <string name="route_no_favorites">还没有收藏，先去收藏一个点</string>
     <string name="route_default_name">路线 %1$d</string>
-    <string name="route_station">第 %1$d 站</string>
     <string name="route_status_short">第 %1$d 站（共 %2$d 站）· 还剩 %3$s · 约 %4$d 分钟</string>
     <string name="route_summary">%1$d 站 · 约 %2$s · 约 %3$d 分钟</string>
     <string name="distance_km">%1$s 公里</string>
