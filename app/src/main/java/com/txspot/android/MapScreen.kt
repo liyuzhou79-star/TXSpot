@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Job
@@ -91,8 +92,11 @@ import java.io.File
 
 /**
  * Home screen: the map fills the screen, the controls float at
- * the bottom. v0.1.0 scope only — favorites, history, routes and
- * timers land in v0.2.0–v0.4.0, so no button for them exists yet.
+ * the bottom — zoom buttons, city chips and the bottom card in
+ * one bottom-anchored column, so the card can never cover the
+ * buttons above it. The bottom card holds the coordinates, the
+ * Start/Stop button, the status line and the shortcuts to the
+ * favorites, history, timers, routes and marks pages.
  */
 /** True when the app already holds a location permission. */
 fun hasLocationPermission(context: Context): Boolean =
@@ -138,8 +142,9 @@ fun MapScreen(
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     val scope = rememberCoroutineScope()
-    val routeLineColor = android.graphics.Color.parseColor("#9E9E9E")
+    val routeLineColor = MaterialTheme.colorScheme.outline.toArgb()
     val routeWalkedColor = MaterialTheme.colorScheme.primary.toArgb()
+    val routeBubbleTextColor = MaterialTheme.colorScheme.onPrimary.toArgb()
 
     var point by remember { mutableStateOf(prefs.lastPoint()) }
     var mocking by remember { mutableStateOf(MockService.isRunning) }
@@ -265,9 +270,10 @@ fun MapScreen(
                         }
                     }
                 } else if (routeWalking) {
-                    // The walk just ended (finished or stopped):
-                    // keep the last walked point as the current
-                    // point, then fall back to the idle state.
+                    // The walk just ended (finished or
+                    // stopped): keep the last walked point as
+                    // the current point, then fall back to
+                    // the idle state.
                     routeWalking = false
                     routeWalked = 0.0
                     routeTotal = 0.0
@@ -275,6 +281,14 @@ fun MapScreen(
                     routeWalkStops = emptyList()
                     prefs.saveLastPoint(point)
                     mocking = MockService.isRunning
+                } else if (shouldClearStaleMocking(MockService.isRunning, start, now)) {
+                    // The single-point feed ended on its own
+                    // (auto-stop, watchdog, a timer stop) and
+                    // the home screen was still showing it as
+                    // running. Flipping mocking restarts this
+                    // effect, whose else branch clears the
+                    // counters.
+                    mocking = false
                 }
                 delay(1_000)
             }
@@ -541,7 +555,8 @@ fun MapScreen(
                         mapView.overlays.removeAll(routeOverlayState.overlays)
                         routeOverlayState.overlays = buildRouteOverlays(
                             mapView, context, shownStops, walkedMeters,
-                            walking, routeLineColor, routeWalkedColor
+                            walking, routeLineColor, routeWalkedColor,
+                            routeWalkedColor, routeBubbleTextColor
                         )
                         mapView.overlays.addAll(routeOverlayState.overlays)
                         mapView.invalidate()
@@ -722,67 +737,80 @@ fun MapScreen(
                 }
             }
 
-            // Layer switch, top-right of the map.
-            FilledIconButton(
-                onClick = {
-                    tileLayer = if (tileLayer == Prefs.LAYER_OSM) {
-                        Prefs.LAYER_ESRI
-                    } else {
-                        Prefs.LAYER_OSM
-                    }
-                    prefs.tileLayer = tileLayer
-                },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(16.dp)
-            ) {
-                Icon(Icons.Filled.Layers, contentDescription = stringResource(R.string.map_layer))
-            }
-
-            // Zoom buttons, bottom-right above the bottom card.
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 210.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilledIconButton(onClick = { mapViewRef?.controller?.zoomIn() }) {
-                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.zoom_in))
-                }
-                FilledIconButton(onClick = { mapViewRef?.controller?.zoomOut() }) {
-                    Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.zoom_out))
-                }
-            }
-
-            // Common-city chips, above the bottom card. Hidden
-            // entirely when the user switched every city off.
-            val cities = visibleCities(hiddenCities)
-            if (cities.isNotEmpty()) {
-                LazyRow(
+            // Layer switch, top-right of the map. Hidden while
+            // the search field or a top banner is showing —
+            // they share that corner and it used to sit on top
+            // of the search close button and the banner card.
+            if (!searchActive && !routeEditMode && !marksEditMode && mockSelected) {
+                FilledIconButton(
+                    onClick = {
+                        tileLayer = if (tileLayer == Prefs.LAYER_OSM) {
+                            Prefs.LAYER_ESRI
+                        } else {
+                            Prefs.LAYER_OSM
+                        }
+                        prefs.tileLayer = tileLayer
+                    },
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 76.dp, bottom = 208.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .align(Alignment.TopEnd)
+                        .padding(16.dp)
                 ) {
-                    items(cities, key = { it.key }) { city ->
-                        AssistChip(
-                            onClick = {
-                                moveMarkerTo(city.point, true)
-                            },
-                            label = { Text(stringResource(city.nameRes)) }
-                        )
-                    }
+                    Icon(Icons.Filled.Layers, contentDescription = stringResource(R.string.map_layer))
                 }
             }
 
-            // Bottom card: coordinates + Start/Stop + status.
-            Card(
+            // Bottom stack, one column pinned to the bottom:
+            // zoom buttons, then the city chips, then the
+            // bottom card. Nothing is positioned with a fixed
+            // offset any more, so a taller card can never
+            // cover the buttons above it.
+            val cities = visibleCities(hiddenCities)
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(16.dp)
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 16.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledIconButton(onClick = { mapViewRef?.controller?.zoomIn() }) {
+                            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.zoom_in))
+                        }
+                        FilledIconButton(onClick = { mapViewRef?.controller?.zoomOut() }) {
+                            Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.zoom_out))
+                        }
+                    }
+                }
+                // Common-city chips. Hidden entirely when the
+                // user switched every city off.
+                if (cities.isNotEmpty()) {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(cities, key = { it.key }) { city ->
+                            AssistChip(
+                                onClick = {
+                                    moveMarkerTo(city.point, true)
+                                },
+                                label = { Text(stringResource(city.nameRes)) }
+                            )
+                        }
+                    }
+                }
+
+                // Bottom card: coordinates + Start/Stop + status.
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -867,7 +895,8 @@ fun MapScreen(
                         modifier = Modifier.padding(top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(onClick = {
+                        OutlinedButton(
+                            onClick = {
                             if (currentFavorite != null) {
                                 favorites = removeFavorite(favorites, currentFavorite.id)
                                 prefs.saveFavorites(favorites)
@@ -875,53 +904,102 @@ fun MapScreen(
                             } else {
                                 showNameDialog = true
                             }
-                        }) {
+                        },
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(
                                 if (currentFavorite != null) Icons.Filled.Star else Icons.Filled.StarBorder,
                                 contentDescription = null
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.favorite))
+                            Text(
+                                stringResource(R.string.favorite),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        OutlinedButton(onClick = onOpenFavorites) {
+                        OutlinedButton(
+                            onClick = onOpenFavorites,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(Icons.Filled.CollectionsBookmark, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.favorites))
+                            Text(
+                                stringResource(R.string.favorites),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        OutlinedButton(onClick = onOpenHistory) {
+                        OutlinedButton(
+                            onClick = onOpenHistory,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(Icons.Filled.History, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.history))
+                            Text(
+                                stringResource(R.string.history),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                     Row(
                         modifier = Modifier.padding(top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(onClick = onOpenTimers) {
+                        OutlinedButton(
+                            onClick = onOpenTimers,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(Icons.Filled.Schedule, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.timer))
+                            Text(
+                                stringResource(R.string.timer),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        OutlinedButton(onClick = onOpenRoutes) {
+                        OutlinedButton(
+                            onClick = onOpenRoutes,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(Icons.Filled.Route, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.route))
+                            Text(
+                                stringResource(R.string.route),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        OutlinedButton(onClick = onOpenMarks) {
+                        OutlinedButton(
+                            onClick = onOpenMarks,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(Icons.Filled.PinDrop, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.marks))
+                            Text(
+                                stringResource(R.string.marks),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         if (mocking) {
-                            OutlinedButton(onClick = { showAutoStopDialog = true }) {
+                            OutlinedButton(
+                                onClick = { showAutoStopDialog = true },
+                                modifier = Modifier.weight(1f)
+                            ) {
                                 Icon(Icons.Filled.Timer, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.auto_stop))
+                                Text(
+                                    stringResource(R.string.auto_stop),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -1192,7 +1270,9 @@ private fun buildRouteOverlays(
     walkedMeters: Int,
     walking: Boolean,
     lineColor: Int,
-    walkedColor: Int
+    walkedColor: Int,
+    bubbleColor: Int,
+    bubbleTextColor: Int
 ): List<Overlay> {
     if (stops.isEmpty()) return emptyList()
     val out = ArrayList<Overlay>()
@@ -1224,7 +1304,10 @@ private fun buildRouteOverlays(
     stops.forEachIndexed { index, stop ->
         val marker = Marker(mapView).apply {
             position = GeoPoint(stop.latitude, stop.longitude)
-            icon = numberedStopIcon(context, index + 1, index + 1 == targetStation)
+            icon = numberedStopIcon(
+                context, index + 1, index + 1 == targetStation,
+                bubbleColor, bubbleTextColor
+            )
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
             // Swallow taps: the bubble is a label, not a button.
             setOnMarkerClickListener { _, _ -> true }
@@ -1234,13 +1317,19 @@ private fun buildRouteOverlays(
     return out
 }
 
-/** A purple circle with a white number, drawn in code — no asset needed. */
-private fun numberedStopIcon(context: Context, number: Int, highlight: Boolean): Drawable {
+/** A theme-coloured circle with a number, drawn in code — no asset needed. */
+private fun numberedStopIcon(
+    context: Context,
+    number: Int,
+    highlight: Boolean,
+    bubbleColor: Int,
+    textColor: Int
+): Drawable {
     val size = 96
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val circle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#6750A4")
+        color = bubbleColor
         style = Paint.Style.FILL
     }
     canvas.drawCircle(size / 2f, size / 2f, 42f, circle)
@@ -1253,7 +1342,7 @@ private fun numberedStopIcon(context: Context, number: Int, highlight: Boolean):
         canvas.drawCircle(size / 2f, size / 2f, 42f, ring)
     }
     val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
+        color = textColor
         textSize = 44f
         textAlign = Paint.Align.CENTER
         typeface = android.graphics.Typeface.DEFAULT_BOLD

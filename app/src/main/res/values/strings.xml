@@ -64,6 +64,9 @@
     <string name="favorite_saved">已收藏</string>
     <string name="favorite_removed">已取消收藏</string>
     <string name="place_deleted">已删除</string>
+    <string name="delete">删除</string>
+    <string name="delete_route_title">删除路线</string>
+    <string name="delete_template_title">删除模板</string>
     <string name="name_saved">名字已改</string>
     <string name="favorites_full">收藏已满 50 个，先删一个</string>
     <string name="history_cleared">历史已清空</string>

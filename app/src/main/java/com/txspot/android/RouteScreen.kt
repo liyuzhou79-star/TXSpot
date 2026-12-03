@@ -226,7 +226,7 @@ fun RouteScreen(
     }
 
     fun saveRoute() {
-        val name = routeName.trim()
+        val name = routeName.trim().take(20)
         if (name.isEmpty()) {
             toast(R.string.name_length_error)
             return
@@ -614,7 +614,7 @@ fun RouteScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(onClick = { deleteSaved = route }) {
-                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.place_deleted))
+                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
                             }
                             FilledTonalButton(onClick = {
                                 startRouteWalk(
@@ -671,7 +671,7 @@ fun RouteScreen(
     deleteSaved?.let { route ->
         AlertDialog(
             onDismissRequest = { deleteSaved = null },
-            title = { Text(stringResource(R.string.place_deleted)) },
+            title = { Text(stringResource(R.string.delete_route_title)) },
             text = { Text(route.name) },
             confirmButton = {
                 TextButton(onClick = {
@@ -753,7 +753,7 @@ fun StopRow(
                 Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null)
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.place_deleted))
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
             }
         }
     }

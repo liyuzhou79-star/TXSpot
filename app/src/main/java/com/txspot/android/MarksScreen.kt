@@ -237,7 +237,7 @@ fun MarksScreen(
     }
 
     fun saveTemplate() {
-        val name = templateName.trim()
+        val name = templateName.trim().take(20)
         if (name.isEmpty()) {
             toast(R.string.name_length_error)
             return
@@ -648,7 +648,7 @@ fun MarksScreen(
                                 Text(stringResource(R.string.rename_place_title))
                             }
                             IconButton(onClick = { deleteTemplate = template }) {
-                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.place_deleted))
+                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
                             }
                             FilledTonalButton(onClick = {
                                 startMarksWalk(
@@ -702,7 +702,7 @@ fun MarksScreen(
     deleteTemplate?.let { template ->
         AlertDialog(
             onDismissRequest = { deleteTemplate = null },
-            title = { Text(stringResource(R.string.place_deleted)) },
+            title = { Text(stringResource(R.string.delete_template_title)) },
             text = { Text(template.name) },
             confirmButton = {
                 TextButton(onClick = {

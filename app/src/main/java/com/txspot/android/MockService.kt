@@ -270,6 +270,14 @@ class MockService : Service() {
                 stopInternal(auto = true)
                 return
             }
+            // Re-read the feed interval every tick in
+            // single-point mode, so a change in Settings
+            // (5 s / 10 s) takes effect on the next tick,
+            // not only on the next start. Route and marks
+            // walks tick every second and ignore it.
+            if (routeStops == null && marksWalk == null) {
+                intervalSeconds = Prefs(this@MockService).intervalSeconds.coerceIn(5, 10)
+            }
             // Keep the persisted feed fresh: the home screen
             // can change the auto-stop time while a feed is
             // running. Only rewrite when it actually changed.
@@ -332,6 +340,7 @@ class MockService : Service() {
         clearRouteState()
         clearMarksState()
         Prefs(this).saveActiveMock(null)
+        Prefs(this).autoStopAtMillis = 0L
         stopForeground(STOP_FOREGROUND_REMOVE)
         val text = if (noMock) {
             getString(R.string.background_stopped_no_mock)
@@ -539,6 +548,7 @@ class MockService : Service() {
         isRunning = false
         val name = marksNameStr
         clearMarksState()
+        Prefs(this).autoStopAtMillis = 0L
         stopForeground(STOP_FOREGROUND_REMOVE)
         postTimerNotification(
             this,
@@ -800,6 +810,7 @@ class MockService : Service() {
                             prefs.saveActiveMock(null)
                             prefs.saveActiveRouteWalk(null)
                             prefs.saveActiveMarksWalk(null)
+                            prefs.autoStopAtMillis = 0L
                             postTimerNotification(
                                 this,
                                 getString(R.string.background_stopped_title),
@@ -855,9 +866,12 @@ class MockService : Service() {
         clearRouteState()
         clearMarksState()
         Prefs(this).saveActiveMock(null)
+        // Every stop clears the auto-stop time, not just
+        // the auto stop itself: a stale, already-past time
+        // would kill the next feed on its first tick.
+        Prefs(this).autoStopAtMillis = 0L
         stopForeground(STOP_FOREGROUND_REMOVE)
         if (auto) {
-            Prefs(this).autoStopAtMillis = 0L
             postTimerNotification(
                 this,
                 getString(R.string.timer_auto_stopped_title),
@@ -879,6 +893,7 @@ class MockService : Service() {
         isRunning = false
         val name = routeNameStr
         clearRouteState()
+        Prefs(this).autoStopAtMillis = 0L
         stopForeground(STOP_FOREGROUND_REMOVE)
         postTimerNotification(
             this,

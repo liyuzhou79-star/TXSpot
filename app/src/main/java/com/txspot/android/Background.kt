@@ -94,6 +94,19 @@ fun feedMinutes(startedAtMillis: Long, now: Long): Int {
     return (elapsed / 60_000).toInt()
 }
 
+/**
+ * Pure: has a single-point feed that the home screen still
+ * shows as running actually ended on its own (auto-stop,
+ * watchdog, a timer stop)? The 3-second grace covers the
+ * gap between the Start tap and the service reporting
+ * itself running, so a fresh start is never cleared by
+ * mistake. A future start time never clears either.
+ */
+fun shouldClearStaleMocking(isRunning: Boolean, startedAtMillis: Long, now: Long): Boolean {
+    if (isRunning) return false
+    return now - startedAtMillis > 3_000
+}
+
 /** True when the system battery optimization ignores this app. */
 fun isBatteryWhitelisted(context: Context): Boolean {
     val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager

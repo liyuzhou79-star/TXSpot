@@ -153,6 +153,17 @@ class TimerReceiver : BroadcastReceiver() {
                     return
                 }
                 try {
+                    // Same rule as a manual start: no
+                    // per-session length set means the
+                    // default auto-stop from Settings applies,
+                    // so a timer-started feed does not run
+                    // forever.
+                    if (prefs.autoStopAtMillis == 0L &&
+                        prefs.defaultAutoStopMinutes > 0
+                    ) {
+                        prefs.autoStopAtMillis = System.currentTimeMillis() +
+                            prefs.defaultAutoStopMinutes * 60_000L
+                    }
                     MockService.start(context, timer.point)
                     postTimerNotification(
                         context,

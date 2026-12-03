@@ -109,4 +109,28 @@ class BackgroundTest {
         )
         assertTrue(decision is ResumeDecision.ResumePoint)
     }
+
+    @Test
+    fun staleMocking_running_neverClears() {
+        assertEquals(false, shouldClearStaleMocking(true, now - 60_000L, now))
+    }
+
+    @Test
+    fun staleMocking_justStarted_neverClears() {
+        // The service has not reported itself running yet,
+        // but the Start tap was a second ago: wait it out.
+        assertEquals(false, shouldClearStaleMocking(false, now - 1_000L, now))
+        assertEquals(false, shouldClearStaleMocking(false, now - 3_000L, now))
+    }
+
+    @Test
+    fun staleMocking_stoppedAfterGrace_clears() {
+        assertEquals(true, shouldClearStaleMocking(false, now - 3_001L, now))
+        assertEquals(true, shouldClearStaleMocking(false, now - 60_000L, now))
+    }
+
+    @Test
+    fun staleMocking_futureStart_neverClears() {
+        assertEquals(false, shouldClearStaleMocking(false, now + 60_000L, now))
+    }
 }

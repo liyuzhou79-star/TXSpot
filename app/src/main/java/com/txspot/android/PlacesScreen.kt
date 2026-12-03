@@ -350,7 +350,7 @@ fun PlaceRow(
                     }
                 }
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.place_deleted))
+                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
                 }
                 FilledTonalButton(onClick = onUse) {
                     Text(stringResource(R.string.use_this_point))

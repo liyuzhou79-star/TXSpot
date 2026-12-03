@@ -64,6 +64,9 @@
     <string name="favorite_saved">Saved to favorites</string>
     <string name="favorite_removed">Removed from favorites</string>
     <string name="place_deleted">Deleted</string>
+    <string name="delete">Delete</string>
+    <string name="delete_route_title">Delete route</string>
+    <string name="delete_template_title">Delete template</string>
     <string name="name_saved">Name updated</string>
     <string name="favorites_full">Favorites are full (50). Delete one first.</string>
     <string name="history_cleared">History cleared</string>

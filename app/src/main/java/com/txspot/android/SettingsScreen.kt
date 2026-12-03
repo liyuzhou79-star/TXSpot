@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
 
@@ -684,6 +685,7 @@ fun SettingsScreen(
                 timerCount = timerCount,
                 autoResume = autoResume,
                 disguise = disguise,
+                cacheMb = cacheMb,
                 onBack = onBack,
                 onOpen = { sub = it }
             )
@@ -701,6 +703,7 @@ fun SettingsMainPage(
     timerCount: Int,
     autoResume: Boolean,
     disguise: DisguiseSettings,
+    cacheMb: String,
     onBack: () -> Unit,
     onOpen: (String) -> Unit
 ) {
@@ -796,7 +799,7 @@ fun SettingsMainPage(
                 SettingsRow(
                     icon = Icons.Filled.Cached,
                     title = stringResource(R.string.tile_cache),
-                    summary = stringResource(R.string.tile_cache),
+                    summary = stringResource(R.string.tile_cache_used, cacheMb),
                     onClick = { onOpen(SUB_CACHE) }
                 )
                 SettingsRow(
@@ -910,7 +913,7 @@ fun CapsuleRow(
                     count = options.size
                 )
             ) {
-                Text(label)
+                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
