@@ -155,6 +155,8 @@ fun MapScreen(
     // A Start tap that arrived before the permission came back.
     var pendingStart by remember { mutableStateOf<PendingPoint?>(null) }
     var showAutoStopDialog by remember { mutableStateOf(false) }
+    // First-start battery-whitelist guide, shown once.
+    var showBatteryGuide by remember { mutableStateOf(false) }
     // Whole minutes left until the auto-stop fires, null = none.
     var autoStopRemaining by remember { mutableStateOf<Int?>(null) }
     // The draft route, and the walk in progress (if any).
@@ -182,6 +184,17 @@ fun MapScreen(
         hiddenCities = prefs.hiddenCities
         draftStops = prefs.draftRoute()
         routeWalking = MockService.isRouteWalking
+        // The process may have been killed while a feed was
+        // running: bring the persisted feed back so the home
+        // screen never shows "not started" for a feed that is
+        // supposed to be running. A feed the user stopped
+        // leaves no record behind, so this never revives one.
+        if (!MockService.isRunning) {
+            resumeFeedIfNeeded(context)?.let { startedAt ->
+                mocking = true
+                mockingSince = startedAt
+            }
+        }
     }
 
     // Minutes counter while mocking, plus the auto-stop
@@ -283,6 +296,14 @@ fun MapScreen(
             prefs.autoStopAtMillis = now + prefs.defaultAutoStopMinutes * 60_000L
         }
         recordUse(mockPoint, name)
+        // First successful start: point at the battery
+        // whitelist once, so the system does not kill the
+        // feed later. The feed is already running; the
+        // dialog never blocks it.
+        if (!prefs.batteryGuideShown) {
+            prefs.batteryGuideShown = true
+            showBatteryGuide = true
+        }
     }
 
     // Declared after beginMocking: the callback calls it,
@@ -840,6 +861,30 @@ fun MapScreen(
                         context.getString(R.string.auto_stop_set, minutes),
                         Toast.LENGTH_SHORT
                     ).show()
+                }
+            }
+        )
+    }
+
+    if (showBatteryGuide) {
+        AlertDialog(
+            onDismissRequest = { showBatteryGuide = false },
+            title = { Text(stringResource(R.string.background_guide_title)) },
+            text = { Text(stringResource(R.string.background_guide_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBatteryGuide = false
+                    try {
+                        context.startActivity(batteryWhitelistIntent(context))
+                    } catch (_: Exception) {
+                    }
+                }) {
+                    Text(stringResource(R.string.background_guide_open))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatteryGuide = false }) {
+                    Text(stringResource(R.string.background_guide_later))
                 }
             }
         )

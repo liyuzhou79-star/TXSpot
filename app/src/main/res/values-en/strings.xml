@@ -191,4 +191,27 @@
     <string name="distance_m">%1$d m</string>
     <string name="route_walking">Walking route %1$s</string>
     <string name="notification_route">Walking %1$s · stop %2$d of %3$d</string>
+    <string name="background_keep_alive">Background keep-alive</string>
+    <string name="background_summary">Auto-resume after reboot: %1$s</string>
+    <string name="background_on">On</string>
+    <string name="background_off">Off</string>
+    <string name="background_note">Mocking keeps going in the background, on the lock screen, and after the app is swiped away. It also resumes automatically after a reboot.</string>
+    <string name="background_auto_resume">Auto-resume after reboot</string>
+    <string name="background_auto_resume_note">After a reboot, mocking resumes in the state it was in before the phone turned off. Turned off, a reboot will not start it.</string>
+    <string name="background_battery">Battery optimization whitelist</string>
+    <string name="background_battery_granted">Whitelisted</string>
+    <string name="background_battery_not_granted">Not whitelisted</string>
+    <string name="background_battery_note">Once whitelisted, battery optimization will not kill TXSpot while it is mocking. Some phones have a separate background manager — allow TXSpot to run in the background there too.</string>
+    <string name="background_battery_open">Open whitelist settings</string>
+    <string name="background_status">Current status</string>
+    <string name="background_running">Mocking now</string>
+    <string name="background_not_running">Not mocking</string>
+    <string name="background_guide_title">Keep mocking steady in the background</string>
+    <string name="background_guide_body">Add TXSpot to the battery optimization whitelist, so the system will not kill it while it is mocking.</string>
+    <string name="background_guide_open">Open settings</string>
+    <string name="background_guide_later">Later</string>
+    <string name="background_stopped_title">Mocking stopped</string>
+    <string name="background_stopped_no_mock">The mock location app was changed, so mocking stopped. Pick TXSpot as the mock location app again and start over.</string>
+    <string name="background_stopped_no_permission">The location permission was taken away, so mocking stopped. Grant the location permission again and start over.</string>
+    <string name="notification_mocking">%1$s · %2$d min in</string>
 </resources>

@@ -191,4 +191,27 @@
     <string name="distance_m">%1$d 米</string>
     <string name="route_walking">正在走路线 %1$s</string>
     <string name="notification_route">正在走 %1$s · 第 %2$d 站（共 %3$d 站）</string>
+    <string name="background_keep_alive">后台常驻</string>
+    <string name="background_summary">开机自动接着喂：%1$s</string>
+    <string name="background_on">开</string>
+    <string name="background_off">关</string>
+    <string name="background_note">模拟在后台、锁屏、被划掉后都会接着喂；重启手机后也会自动接着喂。</string>
+    <string name="background_auto_resume">开机自动接着喂</string>
+    <string name="background_auto_resume_note">重启手机后，按关机前正在喂的状态自动接着喂。关掉后重启手机不会自动开始。</string>
+    <string name="background_battery">省电白名单</string>
+    <string name="background_battery_granted">已加入白名单</string>
+    <string name="background_battery_not_granted">未加入白名单</string>
+    <string name="background_battery_note">加进白名单后，系统省电就不会杀掉正在模拟的 TXSpot。有些手机还有单独的后台管理，也要在那里允许 TXSpot 后台运行。</string>
+    <string name="background_battery_open">去设置白名单</string>
+    <string name="background_status">当前状态</string>
+    <string name="background_running">正在模拟</string>
+    <string name="background_not_running">没在模拟</string>
+    <string name="background_guide_title">让模拟在后台稳稳地跑</string>
+    <string name="background_guide_body">去把 TXSpot 加进省电白名单，系统省电就不会杀掉正在模拟的 TXSpot。</string>
+    <string name="background_guide_open">去设置</string>
+    <string name="background_guide_later">以后再说</string>
+    <string name="background_stopped_title">模拟已停止</string>
+    <string name="background_stopped_no_mock">模拟位置应用被改掉了，模拟已经停了。重新选 TXSpot 当模拟位置应用再开始。</string>
+    <string name="background_stopped_no_permission">定位权限被收回了，模拟已经停了。重新给定位权限再开始。</string>
+    <string name="notification_mocking">%1$s · 已喂 %2$d 分钟</string>
 </resources>

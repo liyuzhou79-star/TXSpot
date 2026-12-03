@@ -1,0 +1,153 @@
+package com.txspot.android
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
+import org.json.JSONObject
+
+/**
+ * The background keep-alive state: the single-point feed that
+ * is currently running, if any. Written when a feed starts and
+ * cleared when it stops, so a service killed by the system can
+ * pick the feed back up where it left off — and so a reboot can
+ * resume it. Route walks have their own record
+ * (RouteWalkState, v0.4.0); the two never exist at once.
+ */
+data class ActiveMock(
+    val latitude: Double,
+    val longitude: Double,
+    val startedAtMillis: Long,
+    val autoStopAtMillis: Long = 0L
+) {
+    fun toJson(): String = JSONObject().apply {
+        put("lat", latitude)
+        put("lon", longitude)
+        put("startedAt", startedAtMillis)
+        put("autoStopAt", autoStopAtMillis)
+    }.toString()
+
+    companion object {
+        /** Damaged JSON decodes to null, not a crash. */
+        fun fromJson(json: String): ActiveMock? {
+            if (json.isBlank()) return null
+            return try {
+                val obj = JSONObject(json)
+                ActiveMock(
+                    latitude = obj.getDouble("lat"),
+                    longitude = obj.getDouble("lon"),
+                    startedAtMillis = obj.getLong("startedAt"),
+                    autoStopAtMillis = obj.optLong("autoStopAt", 0L)
+                )
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+}
+
+/** What the app should do about a persisted feed, if anything. */
+sealed interface ResumeDecision {
+    data object None : ResumeDecision
+    data class ResumePoint(val point: LocationPoint) : ResumeDecision
+    data class ResumeRoute(val walk: RouteWalkState) : ResumeDecision
+}
+
+/**
+ * Pure: decide whether a persisted feed may resume. A route
+ * walk wins over a single point (the two should never coexist;
+ * this is the guard for dirty data). An expired auto-stop
+ * blocks both. The boot switch (autoResumeOnBoot) is checked
+ * at the call site (BootReceiver) only — a service restarted
+ * by the system while the phone is on resumes from the record
+ * alone, without consulting it.
+ */
+fun resumeDecision(
+    activeMock: ActiveMock?,
+    activeWalk: RouteWalkState?,
+    now: Long,
+    autoStopAtMillis: Long
+): ResumeDecision {
+    if (autoStopAtMillis > 0 && now >= autoStopAtMillis) return ResumeDecision.None
+    if (activeWalk != null && activeWalk.stops.size >= MIN_ROUTE_STOPS) {
+        return ResumeDecision.ResumeRoute(activeWalk)
+    }
+    if (activeMock != null) {
+        return ResumeDecision.ResumePoint(
+            LocationPoint(activeMock.latitude, activeMock.longitude)
+        )
+    }
+    return ResumeDecision.None
+}
+
+/** Whole minutes fed so far, rounded down. 0 in the first minute. */
+fun feedMinutes(startedAtMillis: Long, now: Long): Int {
+    val elapsed = now - startedAtMillis
+    if (elapsed <= 0) return 0
+    return (elapsed / 60_000).toInt()
+}
+
+/** True when the system battery optimization ignores this app. */
+fun isBatteryWhitelisted(context: Context): Boolean {
+    val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    return power.isIgnoringBatteryOptimizations(context.packageName)
+}
+
+/**
+ * The system page that lets the user put this app on the
+ * battery-optimization whitelist. Falls back to the general
+ * whitelist settings page on vendors that do not resolve the
+ * direct request.
+ */
+fun batteryWhitelistIntent(context: Context): Intent {
+    val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+        data = Uri.parse("package:${context.packageName}")
+    }
+    return if (direct.resolveActivity(context.packageManager) != null) {
+        direct
+    } else {
+        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+    }
+}
+
+/**
+ * Bring a persisted feed back, if the service is not already
+ * running. Returns the feed's start time in millis, or null
+ * when there was nothing to resume. Never throws, never
+ * starts a feed the user stopped (a stopped feed leaves no
+ * record behind), and never starts one when the mock-app or
+ * location-permission gate is closed.
+ */
+fun resumeFeedIfNeeded(context: Context): Long? {
+    if (MockService.isRunning) return null
+    val prefs = Prefs(context)
+    val decision = resumeDecision(
+        prefs.activeMock(),
+        prefs.activeRouteWalk(),
+        System.currentTimeMillis(),
+        prefs.autoStopAtMillis
+    )
+    if (!MockManager.isMockAppSelected(context) || !hasLocationPermission(context)) {
+        return null
+    }
+    return try {
+        when (decision) {
+            is ResumeDecision.ResumePoint -> {
+                MockService.start(context, decision.point)
+                prefs.activeMock()?.startedAtMillis
+            }
+            is ResumeDecision.ResumeRoute -> {
+                val walk = decision.walk
+                MockService.startRoute(
+                    context, walk.routeId, walk.name, walk.stops,
+                    walk.speedMps, walk.loop, walk.distanceMeters
+                )
+                walk.startedAt
+            }
+            ResumeDecision.None -> null
+        }
+    } catch (_: Exception) {
+        null
+    }
+}

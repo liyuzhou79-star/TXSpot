@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Cached
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
@@ -73,6 +74,7 @@ private const val SUB_LAYER = "layer"
 private const val SUB_CITIES = "cities"
 private const val SUB_INTERVAL = "interval"
 private const val SUB_TIMER = "timer"
+private const val SUB_BACKGROUND = "background"
 private const val SUB_CACHE = "cache"
 private const val SUB_ABOUT = "about"
 
@@ -100,6 +102,9 @@ fun SettingsScreen(
     var hiddenCities by remember { mutableStateOf(prefs.hiddenCities) }
     var defaultAutoStop by remember { mutableStateOf(prefs.defaultAutoStopMinutes) }
     var timerCount by remember { mutableStateOf(prefs.timers().size) }
+    var autoResume by remember { mutableStateOf(prefs.autoResumeOnBoot) }
+    var batteryWhitelisted by remember { mutableStateOf(isBatteryWhitelisted(context)) }
+    var feedRunning by remember { mutableStateOf(MockService.isRunning) }
     var cacheMb by remember {
         mutableStateOf(formatCacheMb(dirSizeBytes(osmdroidCacheDir(context))))
     }
@@ -109,6 +114,9 @@ fun SettingsScreen(
     LaunchedEffect(sub) {
         timerCount = prefs.timers().size
         defaultAutoStop = prefs.defaultAutoStopMinutes
+        autoResume = prefs.autoResumeOnBoot
+        batteryWhitelisted = isBatteryWhitelisted(context)
+        feedRunning = MockService.isRunning
     }
 
     fun toast(res: Int) {
@@ -285,6 +293,65 @@ fun SettingsScreen(
                     Text(stringResource(R.string.go_to_timers))
                 }
             }
+            SUB_BACKGROUND -> SubPage(
+                title = stringResource(R.string.background_keep_alive),
+                onBack = { sub = SUB_MAIN }
+            ) {
+                SubNote(stringResource(R.string.background_note))
+                Text(
+                    text = stringResource(R.string.background_auto_resume),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                )
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.background_on) to autoResume,
+                        stringResource(R.string.background_off) to !autoResume
+                    ),
+                    onSelect = { index ->
+                        autoResume = index == 0
+                        prefs.autoResumeOnBoot = autoResume
+                    }
+                )
+                SubNote(stringResource(R.string.background_auto_resume_note))
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.background_battery) + "：" +
+                        stringResource(
+                            if (batteryWhitelisted) {
+                                R.string.background_battery_granted
+                            } else {
+                                R.string.background_battery_not_granted
+                            }
+                        ),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                SubNote(stringResource(R.string.background_battery_note))
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        try {
+                            context.startActivity(batteryWhitelistIntent(context))
+                        } catch (_: Exception) {
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.background_battery_open))
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.background_status) + "：" +
+                        stringResource(
+                            if (feedRunning) {
+                                R.string.background_running
+                            } else {
+                                R.string.background_not_running
+                            }
+                        ),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
             SUB_CACHE -> SubPage(
                 title = stringResource(R.string.tile_cache),
                 onBack = { sub = SUB_MAIN }
@@ -341,6 +408,7 @@ fun SettingsScreen(
                 interval = interval,
                 hiddenCities = hiddenCities,
                 timerCount = timerCount,
+                autoResume = autoResume,
                 onBack = onBack,
                 onOpen = { sub = it }
             )
@@ -356,6 +424,7 @@ fun SettingsMainPage(
     interval: Int,
     hiddenCities: Set<String>,
     timerCount: Int,
+    autoResume: Boolean,
     onBack: () -> Unit,
     onOpen: (String) -> Unit
 ) {
@@ -426,6 +495,21 @@ fun SettingsMainPage(
                     title = stringResource(R.string.timer),
                     summary = stringResource(R.string.timers_summary, timerCount),
                     onClick = { onOpen(SUB_TIMER) }
+                )
+                SettingsRow(
+                    icon = Icons.Filled.BatteryFull,
+                    title = stringResource(R.string.background_keep_alive),
+                    summary = stringResource(
+                        R.string.background_summary,
+                        stringResource(
+                            if (autoResume) {
+                                R.string.background_on
+                            } else {
+                                R.string.background_off
+                            }
+                        )
+                    ),
+                    onClick = { onOpen(SUB_BACKGROUND) }
                 )
                 SettingsRow(
                     icon = Icons.Filled.Cached,

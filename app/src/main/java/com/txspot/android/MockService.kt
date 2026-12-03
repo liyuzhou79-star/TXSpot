@@ -38,6 +38,7 @@ class MockService : Service() {
         const val EXTRA_STOPS_JSON = "stops_json"
         const val EXTRA_SPEED_MPS = "speed_mps"
         const val EXTRA_LOOP = "loop"
+        const val EXTRA_DISTANCE_METERS = "distance_meters"
 
         private const val CHANNEL_ID = "mocking"
         private const val NOTIFICATION_ID = 1
@@ -91,7 +92,8 @@ class MockService : Service() {
             name: String,
             stops: List<LocationPoint>,
             speedMps: Double,
-            loop: Boolean
+            loop: Boolean,
+            distanceMeters: Double = 0.0
         ) {
             val intent = Intent(context, MockService::class.java).apply {
                 action = ACTION_START_ROUTE
@@ -100,6 +102,7 @@ class MockService : Service() {
                 putExtra(EXTRA_STOPS_JSON, encodeStops(stops))
                 putExtra(EXTRA_SPEED_MPS, speedMps)
                 putExtra(EXTRA_LOOP, loop)
+                putExtra(EXTRA_DISTANCE_METERS, distanceMeters)
             }
             context.startForegroundService(intent)
         }
@@ -135,6 +138,14 @@ class MockService : Service() {
     private var point = LocationPoint(Prefs.DEFAULT_LATITUDE, Prefs.DEFAULT_LONGITUDE)
     private var intervalSeconds = 10
 
+    // When the current feed started, for the "fed X minutes"
+    // line in the notification. Kept across a resume: a
+    // resumed feed reports the original start time.
+    private var feedStartedAtMillis = 0L
+    private var lastNotifiedMinute = -1
+    private var tickCount = 0
+    private var lastSavedAutoStop = 0L
+
     // Route-walk state. Null stops means single-point mode.
     private var routeStops: List<LocationPoint>? = null
     private var routeDistance = 0.0
@@ -157,14 +168,77 @@ class MockService : Service() {
                 stopInternal(auto = true)
                 return
             }
+            // Keep the persisted feed fresh: the home screen
+            // can change the auto-stop time while a feed is
+            // running. Only rewrite when it actually changed.
+            if (routeStops == null && stopAt != lastSavedAutoStop) {
+                lastSavedAutoStop = stopAt
+                Prefs(this@MockService).saveActiveMock(
+                    ActiveMock(
+                        point.latitude, point.longitude,
+                        feedStartedAtMillis, stopAt
+                    )
+                )
+            }
+            // Watchdog: the mock-app pick or the location
+            // permission can be taken away while a feed is
+            // running. MockManager then fails silently per
+            // provider, so check the two gates here — about
+            // every 30 seconds in either mode — and stop
+            // with a plain-language note instead of feeding
+            // nothing forever.
+            tickCount++
+            val checkEvery = if (routeStops != null) 30 else 6
+            if (tickCount % checkEvery == 0) {
+                if (!MockManager.isMockAppSelected(this@MockService)) {
+                    stopForLostGates(noMock = true)
+                    return
+                }
+                if (!hasLocationPermission(this@MockService)) {
+                    stopForLostGates(noMock = false)
+                    return
+                }
+            }
             val stops = routeStops
             if (stops != null) {
                 stepRoute(stops)
             } else {
                 MockManager.setLocation(this@MockService, point)
+                val minutes = feedMinutes(feedStartedAtMillis, System.currentTimeMillis())
+                if (minutes != lastNotifiedMinute) {
+                    lastNotifiedMinute = minutes
+                    updateNotification()
+                }
                 handler.postDelayed(this, intervalSeconds * 1000L)
             }
         }
+    }
+
+    /**
+     * A gate closed under a running feed: stop, clear the
+     * persisted record so nothing resumes it later, and tell
+     * the user why in plain words — a notification (the app
+     * may be in the background) plus a Toast.
+     */
+    private fun stopForLostGates(noMock: Boolean) {
+        handler.removeCallbacks(feedTask)
+        MockManager.stop(this)
+        isRunning = false
+        clearRouteState()
+        Prefs(this).saveActiveMock(null)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        val text = if (noMock) {
+            getString(R.string.background_stopped_no_mock)
+        } else {
+            getString(R.string.background_stopped_no_permission)
+        }
+        postTimerNotification(
+            this,
+            getString(R.string.background_stopped_title),
+            text
+        )
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+        stopSelf()
     }
 
     /**
@@ -228,6 +302,72 @@ class MockService : Service() {
         Prefs(this).saveActiveRouteWalk(null)
     }
 
+    /**
+     * Shared start path for a single point: manual start,
+     * timer start, boot resume and a START_STICKY restart all
+     * come through here, so the persisted record and the
+     * notification can never drift apart.
+     */
+    private fun startPointInternal(newPoint: LocationPoint, startedAt: Long) {
+        point = newPoint
+        feedStartedAtMillis = startedAt
+        lastNotifiedMinute = -1
+        tickCount = 0
+        intervalSeconds = Prefs(this).intervalSeconds.coerceIn(5, 10)
+        clearRouteState()
+        lastSavedAutoStop = Prefs(this).autoStopAtMillis
+        Prefs(this).saveActiveMock(
+            ActiveMock(point.latitude, point.longitude, startedAt, lastSavedAutoStop)
+        )
+        // startForeground() throws SecurityException without a
+        // location permission (Android 12+). The UI asks first,
+        // but if it ever gets here without one, fail soft: the
+        // outer try/catch stops the service, no crash.
+        startForeground(NOTIFICATION_ID, buildNotification())
+        MockManager.start(this, point)
+        isRunning = true
+        handler.removeCallbacks(feedTask)
+        handler.post(feedTask)
+    }
+
+    /** Shared start path for a route walk, same idea. */
+    private fun startRouteInternal(
+        stops: List<LocationPoint>,
+        speed: Double,
+        loop: Boolean,
+        routeId: String,
+        name: String,
+        distanceMeters: Double
+    ) {
+        routeStops = stops
+        routeTotal = routeLengthMeters(stops)
+        routeDistance = distanceMeters.coerceIn(0.0, routeTotal)
+        routeSpeed = speed
+        routeLoop = loop
+        this.routeId = routeId
+        routeNameStr = name
+        point = pointAlongRoute(stops, routeDistance) ?: stops.first()
+        feedStartedAtMillis = System.currentTimeMillis()
+        lastNotifiedMinute = -1
+        tickCount = 0
+        intervalSeconds = Prefs(this).intervalSeconds.coerceIn(5, 10)
+        lastTickElapsed = SystemClock.elapsedRealtime()
+        lastPersistElapsed = lastTickElapsed
+        Prefs(this).saveActiveMock(null)
+        Prefs(this).saveActiveRouteWalk(
+            RouteWalkState(
+                routeId, name, stops, routeDistance,
+                speed, loop, System.currentTimeMillis()
+            )
+        )
+        startForeground(NOTIFICATION_ID, buildNotification())
+        MockManager.start(this, point)
+        setRouteStatics(true, name, stops, point, routeDistance, routeTotal, speed)
+        isRunning = true
+        handler.removeCallbacks(feedTask)
+        handler.post(feedTask)
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -236,18 +376,10 @@ class MockService : Service() {
                 ACTION_START -> {
                     val lat = intent.getDoubleExtra(EXTRA_LAT, Prefs.DEFAULT_LATITUDE)
                     val lon = intent.getDoubleExtra(EXTRA_LON, Prefs.DEFAULT_LONGITUDE)
-                    point = LocationPoint(lat, lon)
-                    intervalSeconds = Prefs(this).intervalSeconds.coerceIn(5, 10)
-                    clearRouteState()
-                    // startForeground() throws SecurityException
-                    // without a location permission (Android 12+).
-                    // The UI asks first, but if it ever gets here
-                    // without one, fail soft: no crash, just stop.
-                    startForeground(NOTIFICATION_ID, buildNotification())
-                    MockManager.start(this, point)
-                    isRunning = true
-                    handler.removeCallbacks(feedTask)
-                    handler.post(feedTask)
+                    startPointInternal(
+                        LocationPoint(lat, lon),
+                        System.currentTimeMillis()
+                    )
                 }
                 ACTION_START_ROUTE -> {
                     val stops = decodeStops(intent.getStringExtra(EXTRA_STOPS_JSON) ?: "[]")
@@ -256,73 +388,81 @@ class MockService : Service() {
                         stopSelf()
                         return START_STICKY
                     }
-                    routeStops = stops
-                    routeDistance = 0.0
-                    routeTotal = routeLengthMeters(stops)
-                    routeSpeed = speed
-                    routeLoop = intent.getBooleanExtra(EXTRA_LOOP, false)
-                    routeId = intent.getStringExtra(EXTRA_ROUTE_ID) ?: ""
-                    routeNameStr = intent.getStringExtra(EXTRA_ROUTE_NAME) ?: ""
-                    point = stops.first()
-                    intervalSeconds = Prefs(this).intervalSeconds.coerceIn(5, 10)
-                    lastTickElapsed = SystemClock.elapsedRealtime()
-                    lastPersistElapsed = lastTickElapsed
-                    Prefs(this).saveActiveRouteWalk(
-                        RouteWalkState(
-                            routeId, routeNameStr, stops, 0.0,
-                            speed, routeLoop, System.currentTimeMillis()
-                        )
+                    startRouteInternal(
+                        stops, speed,
+                        intent.getBooleanExtra(EXTRA_LOOP, false),
+                        intent.getStringExtra(EXTRA_ROUTE_ID) ?: "",
+                        intent.getStringExtra(EXTRA_ROUTE_NAME) ?: "",
+                        intent.getDoubleExtra(EXTRA_DISTANCE_METERS, 0.0)
                     )
-                    startForeground(NOTIFICATION_ID, buildNotification())
-                    MockManager.start(this, point)
-                    setRouteStatics(true, routeNameStr, stops, point, 0.0, routeTotal, speed)
-                    isRunning = true
-                    handler.removeCallbacks(feedTask)
-                    handler.post(feedTask)
                 }
                 ACTION_STOP -> {
                     stopInternal(auto = false)
                 }
                 // A START_STICKY restart arrives with a null
-                // intent. If a route walk was in progress, pick
-                // it up where it left off (the persisted
-                // progress is at most 5 seconds stale); a
-                // single-point feed has nothing to resume, so
-                // stop right away instead of waiting out the
-                // foreground-service timeout.
+                // intent. If a feed was in progress — a route
+                // walk or a single point — pick it up where it
+                // left off; the persisted record is at most a
+                // few seconds stale. Nothing persisted means
+                // the user stopped it, so stop right away
+                // instead of waiting out the foreground-service
+                // timeout.
                 else -> {
-                    val walk = Prefs(this).activeRouteWalk()
-                    if (walk != null && MockManager.isMockAppSelected(this) &&
-                        hasLocationPermission(this)
-                    ) {
-                        routeStops = walk.stops
-                        routeDistance = walk.distanceMeters.coerceIn(0.0, routeLengthMeters(walk.stops))
-                        routeTotal = routeLengthMeters(walk.stops)
-                        routeSpeed = walk.speedMps
-                        routeLoop = walk.loop
-                        routeId = walk.routeId
-                        routeNameStr = walk.name
-                        point = pointAlongRoute(walk.stops, routeDistance) ?: walk.stops.first()
-                        lastTickElapsed = SystemClock.elapsedRealtime()
-                        lastPersistElapsed = lastTickElapsed
-                        startForeground(NOTIFICATION_ID, buildNotification())
-                        MockManager.start(this, point)
-                        setRouteStatics(
-                            true, routeNameStr, walk.stops, point,
-                            routeDistance, routeTotal, routeSpeed
-                        )
-                        isRunning = true
-                        handler.removeCallbacks(feedTask)
-                        handler.post(feedTask)
-                    } else {
-                        Prefs(this).saveActiveRouteWalk(null)
-                        stopSelf()
+                    val prefs = Prefs(this)
+                    val decision = resumeDecision(
+                        prefs.activeMock(),
+                        prefs.activeRouteWalk(),
+                        System.currentTimeMillis(),
+                        prefs.autoStopAtMillis
+                    )
+                    when {
+                        decision is ResumeDecision.ResumePoint &&
+                            MockManager.isMockAppSelected(this) &&
+                            hasLocationPermission(this) -> {
+                            val startedAt = prefs.activeMock()?.startedAtMillis
+                                ?: System.currentTimeMillis()
+                            startPointInternal(decision.point, startedAt)
+                        }
+                        decision is ResumeDecision.ResumeRoute &&
+                            MockManager.isMockAppSelected(this) &&
+                            hasLocationPermission(this) -> {
+                            val walk = decision.walk
+                            startRouteInternal(
+                                walk.stops, walk.speedMps, walk.loop,
+                                walk.routeId, walk.name, walk.distanceMeters
+                            )
+                        }
+                        decision is ResumeDecision.None -> {
+                            prefs.saveActiveMock(null)
+                            prefs.saveActiveRouteWalk(null)
+                            stopSelf()
+                        }
+                        else -> {
+                            // A record exists but a gate closed
+                            // under it while the service was
+                            // dead: clear it and say why, so
+                            // the feed does not die silently.
+                            val noMock = !MockManager.isMockAppSelected(this)
+                            prefs.saveActiveMock(null)
+                            prefs.saveActiveRouteWalk(null)
+                            postTimerNotification(
+                                this,
+                                getString(R.string.background_stopped_title),
+                                if (noMock) {
+                                    getString(R.string.background_stopped_no_mock)
+                                } else {
+                                    getString(R.string.background_stopped_no_permission)
+                                }
+                            )
+                            stopSelf()
+                        }
                     }
                 }
             }
         } catch (_: Exception) {
             handler.removeCallbacks(feedTask)
             clearRouteState()
+            Prefs(this).saveActiveMock(null)
             isRunning = false
             try {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -356,6 +496,7 @@ class MockService : Service() {
         MockManager.stop(this)
         isRunning = false
         clearRouteState()
+        Prefs(this).saveActiveMock(null)
         stopForeground(STOP_FOREGROUND_REMOVE)
         if (auto) {
             Prefs(this).autoStopAtMillis = 0L
@@ -426,7 +567,12 @@ class MockService : Service() {
             val station = stationIndexAtDistance(routeStops!!, routeDistance)
             getString(R.string.notification_route, routeNameStr, station, routeStops!!.size)
         } else {
-            formatPoint(point)
+            val minutes = feedMinutes(feedStartedAtMillis, System.currentTimeMillis())
+            if (minutes > 0) {
+                getString(R.string.notification_mocking, formatPoint(point), minutes)
+            } else {
+                formatPoint(point)
+            }
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)

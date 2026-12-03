@@ -152,4 +152,33 @@ class Prefs(context: Context) {
     var defaultAutoStopMinutes: Int
         get() = prefs.getInt("default_auto_stop_minutes", 0)
         set(value) = prefs.edit().putInt("default_auto_stop_minutes", value).apply()
+
+    /**
+     * The single-point feed in progress, if any. Written when
+     * a feed starts, cleared when it stops, so a killed service
+     * or a reboot can pick it back up.
+     */
+    var activeMockJson: String?
+        get() = prefs.getString("active_mock_json", null)
+        set(value) = prefs.edit().putString("active_mock_json", value).apply()
+
+    fun activeMock(): ActiveMock? =
+        activeMockJson?.let { ActiveMock.fromJson(it) }
+
+    fun saveActiveMock(state: ActiveMock?) {
+        activeMockJson = state?.toJson()
+    }
+
+    /**
+     * Resume the pre-reboot feed after a reboot. On by
+     * default; the settings page can switch it off.
+     */
+    var autoResumeOnBoot: Boolean
+        get() = prefs.getBoolean("auto_resume_on_boot", true)
+        set(value) = prefs.edit().putBoolean("auto_resume_on_boot", value).apply()
+
+    /** The battery-whitelist guide has been shown once. */
+    var batteryGuideShown: Boolean
+        get() = prefs.getBoolean("battery_guide_shown", false)
+        set(value) = prefs.edit().putBoolean("battery_guide_shown", value).apply()
 }

@@ -185,12 +185,57 @@ class TimerReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intent?.action != Intent.ACTION_BOOT_COMPLETED &&
+            intent?.action != "android.intent.action.QUICKBOOT_POWERON"
+        ) return
         try {
-            // Re-arm the alarms only. Auto-feeding after boot
-            // is v0.5.0's job, not this one.
             TimerScheduler.scheduleAll(context)
         } catch (_: Exception) {
+        }
+        // Auto-resume after a reboot: pick the feed back up in
+        // the state it was in when the phone turned off, when
+        // the user left that switch on. Starting a foreground
+        // service from a BOOT_COMPLETED broadcast is on the
+        // system's exemption list, and the service calls
+        // startForeground at once in onStartCommand. No
+        // notification here — a note at boot would startle;
+        // the home screen says what is running when opened.
+        try {
+            val prefs = Prefs(context)
+            if (!prefs.autoResumeOnBoot) return
+            val decision = resumeDecision(
+                prefs.activeMock(),
+                prefs.activeRouteWalk(),
+                System.currentTimeMillis(),
+                prefs.autoStopAtMillis
+            )
+            if (!MockManager.isMockAppSelected(context) ||
+                !hasLocationPermission(context)
+            ) {
+                // A gate closed while the phone was off: drop
+                // the stale record instead of resuming into a
+                // feed that cannot feed.
+                if (decision !is ResumeDecision.None) {
+                    prefs.saveActiveMock(null)
+                    prefs.saveActiveRouteWalk(null)
+                }
+                return
+            }
+            when (decision) {
+                is ResumeDecision.ResumePoint -> {
+                    MockService.start(context, decision.point)
+                }
+                is ResumeDecision.ResumeRoute -> {
+                    val walk = decision.walk
+                    MockService.startRoute(
+                        context, walk.routeId, walk.name, walk.stops,
+                        walk.speedMps, walk.loop, walk.distanceMeters
+                    )
+                }
+                ResumeDecision.None -> Unit
+            }
+        } catch (_: Exception) {
+            // A boot resume must never crash the app.
         }
     }
 }

@@ -1,0 +1,112 @@
+package com.txspot.android
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BackgroundTest {
+
+    private val point = LocationPoint(39.9042, 116.4074)
+    private val now = 1_700_000_000_000L
+
+    private fun walk(distance: Double = 0.0): RouteWalkState =
+        RouteWalkState(
+            "route-1", "Test route",
+            listOf(
+                LocationPoint(39.9042, 116.4074),
+                LocationPoint(39.9142, 116.4174)
+            ),
+            distance, 1.39, false, now
+        )
+
+    @Test
+    fun activeMock_encodeDecode_roundTrip() {
+        val mock = ActiveMock(39.9042, 116.4074, now, now + 600_000L)
+        val decoded = ActiveMock.fromJson(mock.toJson())
+        assertEquals(mock, decoded)
+    }
+
+    @Test
+    fun activeMock_badJson_isNull() {
+        assertNull(ActiveMock.fromJson("{not json"))
+        assertNull(ActiveMock.fromJson(""))
+        assertNull(ActiveMock.fromJson("   "))
+        assertNull(ActiveMock.fromJson("{\"lat\": 39.9}"))
+    }
+
+    @Test
+    fun resumeDecision_nothing_isNone() {
+        assertEquals(
+            ResumeDecision.None,
+            resumeDecision(null, null, now, 0L)
+        )
+    }
+
+    @Test
+    fun resumeDecision_point_notExpired_resumes() {
+        val decision = resumeDecision(
+            ActiveMock(39.9042, 116.4074, now - 60_000L, 0L),
+            null, now, 0L
+        )
+        assertEquals(ResumeDecision.ResumePoint(point), decision)
+    }
+
+    @Test
+    fun resumeDecision_point_expiredAutoStop_isNone() {
+        assertEquals(
+            ResumeDecision.None,
+            resumeDecision(
+                ActiveMock(39.9042, 116.4074, now - 600_000L, now - 1_000L),
+                null, now, now - 1_000L
+            )
+        )
+    }
+
+    @Test
+    fun resumeDecision_autoStopExpired_blocksRouteToo() {
+        assertEquals(
+            ResumeDecision.None,
+            resumeDecision(null, walk(), now, now - 1_000L)
+        )
+    }
+
+    @Test
+    fun resumeDecision_route_winsOverPoint() {
+        val decision = resumeDecision(
+            ActiveMock(39.9042, 116.4074, now - 60_000L, 0L),
+            walk(100.0), now, 0L
+        )
+        assertEquals(ResumeDecision.ResumeRoute(walk(100.0)), decision)
+    }
+
+    @Test
+    fun resumeDecision_routeTooShort_isIgnored() {
+        val shortWalk = walk().copy(
+            stops = listOf(LocationPoint(39.9042, 116.4074))
+        )
+        assertEquals(
+            ResumeDecision.None,
+            resumeDecision(null, shortWalk, now, 0L)
+        )
+    }
+
+    @Test
+    fun feedMinutes_roundsDown() {
+        assertEquals(0, feedMinutes(now, now))
+        assertEquals(0, feedMinutes(now, now + 59_000L))
+        assertEquals(1, feedMinutes(now, now + 61_000L))
+        assertEquals(1, feedMinutes(now, now + 119_000L))
+        assertEquals(2, feedMinutes(now, now + 120_000L))
+        assertEquals(0, feedMinutes(now, now - 1_000L))
+    }
+
+    @Test
+    fun resumeDecision_autoStopZero_neverExpires() {
+        val decision = resumeDecision(
+            ActiveMock(39.9042, 116.4074, now - 3_600_000L, 0L),
+            null, now + 3_600_000L, 0L
+        )
+        assertTrue(decision is ResumeDecision.ResumePoint)
+    }
+}
