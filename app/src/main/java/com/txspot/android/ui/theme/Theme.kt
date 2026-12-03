@@ -1,5 +1,10 @@
-package com.txspot.android.ui.theme
+package com.txspot.android
 
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -31,7 +36,7 @@ private val DarkColors = darkColorScheme(
 @Composable
 fun TXSpotTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = LightColors,
+        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
         content = content
     )
 }

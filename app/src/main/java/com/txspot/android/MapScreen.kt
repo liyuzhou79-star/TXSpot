@@ -1,0 +1,500 @@
+package com.txspot.android
+
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.MapEventsOverlay
+import org.osmdroid.views.overlay.Marker
+import java.io.File
+
+/**
+ * Home screen: the map fills the screen, the controls float at
+ * the bottom. v0.1.0 scope only — favorites, history, routes and
+ * timers land in v0.2.0–v0.4.0, so no button for them exists yet.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MapScreen(onOpenSettings: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { Prefs(context) }
+    val scope = rememberCoroutineScope()
+
+    var point by remember { mutableStateOf(prefs.lastPoint()) }
+    var mocking by remember { mutableStateOf(MockService.isRunning) }
+    var mockingSince by remember { mutableStateOf<Long?>(null) }
+    var mockingMinutes by remember { mutableStateOf(0) }
+    var mockSelected by remember { mutableStateOf(MockManager.isMockAppSelected(context)) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var searchResults by remember { mutableStateOf<List<SearchResult>>(emptyList()) }
+    var searchActive by remember { mutableStateOf(false) }
+    var searchJob by remember { mutableStateOf<Job?>(null) }
+    var showCoordinateDialog by remember { mutableStateOf(false) }
+    var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
+
+    var mapViewRef by remember { mutableStateOf<MapView?>(null) }
+    var markerRef by remember { mutableStateOf<Marker?>(null) }
+
+    // Refresh the "mock app selected" flag every time the screen
+    // comes back — the user may have just picked it in Settings.
+    LaunchedEffect(Unit) {
+        mockSelected = MockManager.isMockAppSelected(context)
+        mocking = MockService.isRunning
+    }
+
+    // Minutes counter while mocking.
+    LaunchedEffect(mocking) {
+        if (mocking) {
+            val start = mockingSince ?: System.currentTimeMillis()
+            if (mockingSince == null) mockingSince = start
+            while (true) {
+                mockingMinutes = ((System.currentTimeMillis() - start) / 60_000).toInt()
+                delay(10_000)
+            }
+        } else {
+            mockingSince = null
+            mockingMinutes = 0
+        }
+    }
+
+    fun moveMarkerTo(newPoint: LocationPoint, animate: Boolean) {
+        point = newPoint
+        prefs.saveLastPoint(newPoint)
+        markerRef?.let { marker ->
+            marker.position = GeoPoint(newPoint.latitude, newPoint.longitude)
+            mapViewRef?.invalidate()
+        }
+        if (animate) {
+            mapViewRef?.controller?.animateTo(
+                GeoPoint(newPoint.latitude, newPoint.longitude)
+            )
+        }
+    }
+
+    fun startMocking() {
+        if (!mockSelected) return
+        MockService.start(context, point)
+        mocking = true
+        mockingSince = System.currentTimeMillis()
+    }
+
+    fun stopMocking() {
+        MockService.stop(context)
+        mocking = false
+    }
+
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text(stringResource(R.string.app_name)) },
+                actions = {
+                    IconButton(onClick = { searchActive = !searchActive }) {
+                        Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    Configuration.getInstance().load(
+                        ctx,
+                        ctx.getSharedPreferences("osmdroid", Context.MODE_PRIVATE)
+                    )
+                    Configuration.getInstance().userAgentValue = "TXSpot/0.1.0"
+                    Configuration.getInstance().osmdroidBasePath =
+                        File(ctx.filesDir, "osmdroid")
+                    Configuration.getInstance().tileFileSystemCacheMaxBytes =
+                        200L * 1024 * 1024
+                    val mapView = MapView(ctx).apply {
+                        setTileSource(tileSourceFor(tileLayer))
+                        setMultiTouchControls(true)
+                        setBuiltInZoomControls(false)
+                        controller.setZoom(prefs.lastZoom)
+                        controller.setCenter(
+                            GeoPoint(point.latitude, point.longitude)
+                        )
+                    }
+                    val events = MapEventsOverlay(object : MapEventsReceiver {
+                        override fun singleTapConfirmedHelper(p: GeoPoint): Boolean = false
+                        override fun longPressHelper(p: GeoPoint): Boolean {
+                            moveMarkerTo(LocationPoint(p.latitude, p.longitude), false)
+                            return true
+                        }
+                    })
+                    mapView.overlays.add(events)
+                    val marker = Marker(mapView).apply {
+                        position = GeoPoint(point.latitude, point.longitude)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    }
+                    mapView.overlays.add(marker)
+                    markerRef = marker
+                    mapViewRef = mapView
+                    mapView
+                },
+                update = { mapView ->
+                    val wanted = tileSourceFor(tileLayer)
+                    if (mapView.tileProvider.tileSource.name() != wanted.name()) {
+                        mapView.setTileSource(wanted)
+                    }
+                },
+                onRelease = { it.onDetach() }
+            )
+
+            // Search field + results, shown when the search icon is tapped.
+            if (searchActive) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { value ->
+                            searchQuery = value
+                            searchJob?.cancel()
+                            if (value.isBlank()) {
+                                searchResults = emptyList()
+                            } else {
+                                searching = true
+                                searchJob = scope.launch {
+                                    delay(400)
+                                    searchResults = searchPlaces(value)
+                                    searching = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(stringResource(R.string.search_hint)) },
+                        singleLine = true,
+                        trailingIcon = {
+                            IconButton(onClick = {
+                                searchActive = false
+                                searchQuery = ""
+                                searchResults = emptyList()
+                            }) {
+                                Icon(Icons.Filled.Close, contentDescription = null)
+                            }
+                        }
+                    )
+                    if (searching) {
+                        Text(
+                            text = stringResource(R.string.searching),
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (searchResults.isNotEmpty()) {
+                        Card(
+                            modifier = Modifier
+                                .padding(top = 8.dp)
+                                .heightIn(max = 320.dp)
+                        ) {
+                            LazyColumn {
+                                items(searchResults) { result ->
+                                    TextButton(
+                                        onClick = {
+                                            moveMarkerTo(result.point, true)
+                                            searchActive = false
+                                            searchQuery = ""
+                                            searchResults = emptyList()
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalAlignment = Alignment.Start
+                                        ) {
+                                            Text(result.name)
+                                            Text(
+                                                result.detail,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (searchQuery.isNotBlank() && !searching) {
+                        Text(
+                            text = stringResource(R.string.search_no_result),
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+
+            // Mock-app-not-selected guide, under the top bar.
+            if (!mockSelected && !searchActive) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.mock_guide_title),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = stringResource(R.string.mock_guide_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                        Button(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                                )
+                            },
+                            modifier = Modifier.padding(top = 12.dp)
+                        ) {
+                            Text(stringResource(R.string.go_to_settings))
+                        }
+                    }
+                }
+            }
+
+            // Layer switch, top-right of the map.
+            FilledIconButton(
+                onClick = {
+                    tileLayer = if (tileLayer == Prefs.LAYER_OSM) {
+                        Prefs.LAYER_ESRI
+                    } else {
+                        Prefs.LAYER_OSM
+                    }
+                    prefs.tileLayer = tileLayer
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+            ) {
+                Icon(Icons.Filled.Layers, contentDescription = stringResource(R.string.map_layer))
+            }
+
+            // Zoom buttons, bottom-right above the bottom card.
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 210.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledIconButton(onClick = { mapViewRef?.controller?.zoomIn() }) {
+                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.zoom_in))
+                }
+                FilledIconButton(onClick = { mapViewRef?.controller?.zoomOut() }) {
+                    Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.zoom_out))
+                }
+            }
+
+            // Bottom card: coordinates + Start/Stop + status.
+            Card(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.latitude),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = String.format(java.util.Locale.US, "%.6f", point.latitude),
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Text(
+                                text = stringResource(R.string.longitude),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                            Text(
+                                text = String.format(java.util.Locale.US, "%.6f", point.longitude),
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                        }
+                        if (mocking) {
+                            Button(onClick = ::stopMocking) {
+                                Text(stringResource(R.string.stop))
+                            }
+                        } else {
+                            Button(
+                                onClick = ::startMocking,
+                                enabled = mockSelected
+                            ) {
+                                Text(stringResource(R.string.start_mock))
+                            }
+                        }
+                    }
+                    Text(
+                        text = if (mocking) {
+                            stringResource(R.string.status_mocking, mockingMinutes)
+                        } else {
+                            stringResource(R.string.status_not_started)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    Row(modifier = Modifier.padding(top = 8.dp)) {
+                        OutlinedButton(onClick = { showCoordinateDialog = true }) {
+                            Icon(Icons.Filled.LocationOn, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.input_coordinates))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCoordinateDialog) {
+        CoordinateDialog(
+            initial = point,
+            onDismiss = { showCoordinateDialog = false },
+            onConfirm = { newPoint ->
+                showCoordinateDialog = false
+                moveMarkerTo(newPoint, true)
+            }
+        )
+    }
+}
+
+@Composable
+fun CoordinateDialog(
+    initial: LocationPoint,
+    onDismiss: () -> Unit,
+    onConfirm: (LocationPoint) -> Unit
+) {
+    var latText by remember { mutableStateOf(String.format(java.util.Locale.US, "%.6f", initial.latitude)) }
+    var lonText by remember { mutableStateOf(String.format(java.util.Locale.US, "%.6f", initial.longitude)) }
+    var error by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.input_coordinates)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = latText,
+                    onValueChange = { latText = it },
+                    label = { Text(stringResource(R.string.latitude)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = lonText,
+                    onValueChange = { lonText = it },
+                    label = { Text(stringResource(R.string.longitude)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (error) {
+                    Text(
+                        text = stringResource(R.string.invalid_coordinates),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val lat = latText.toDoubleOrNull()
+                val lon = lonText.toDoubleOrNull()
+                if (lat == null || lon == null || !isValidPoint(LocationPoint(lat, lon))) {
+                    error = true
+                } else {
+                    onConfirm(LocationPoint(lat, lon))
+                }
+            }) {
+                Text(stringResource(R.string.confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
