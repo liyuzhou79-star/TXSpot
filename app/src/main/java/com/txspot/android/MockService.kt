@@ -45,6 +45,7 @@ class MockService : Service() {
         const val EXTRA_MARKS_POINTS_JSON = "marks_points_json"
         const val EXTRA_DISGUISE_JSON = "disguise_json"
         const val EXTRA_MARKS_INDEX = "marks_index"
+        const val EXTRA_MARKS_DISTANCE = "marks_distance"
         const val EXTRA_MARKS_DWELL_UNTIL = "marks_dwell_until"
         const val EXTRA_STARTED_AT = "started_at"
 
