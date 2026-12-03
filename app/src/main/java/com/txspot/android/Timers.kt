@@ -23,7 +23,7 @@ data class MockTimer(
     val createdAt: Long
 ) {
     val point: LocationPoint get() = LocationPoint(latitude, longitude)
-    val isStart: Boolean get() = action == ACTION_START
+    val isStart: Boolean get() = action == TIMER_ACTION_START
 }
 
 const val TIMER_ACTION_START = "start"
