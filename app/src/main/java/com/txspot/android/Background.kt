@@ -52,13 +52,15 @@ sealed interface ResumeDecision {
     data object None : ResumeDecision
     data class ResumePoint(val point: LocationPoint) : ResumeDecision
     data class ResumeRoute(val walk: RouteWalkState) : ResumeDecision
+    data class ResumeMarks(val walk: MarksWalkState) : ResumeDecision
 }
 
 /**
- * Pure: decide whether a persisted feed may resume. A route
- * walk wins over a single point (the two should never coexist;
- * this is the guard for dirty data). An expired auto-stop
- * blocks both. The boot switch (autoResumeOnBoot) is checked
+ * Pure: decide whether a persisted feed may resume. A
+ * marks walk wins over a route walk, which wins over a
+ * single point (the three should never coexist; this is
+ * the guard for dirty data). An expired auto-stop blocks
+ * all three. The boot switch (autoResumeOnBoot) is checked
  * at the call site (BootReceiver) only — a service restarted
  * by the system while the phone is on resumes from the record
  * alone, without consulting it.
@@ -67,9 +69,13 @@ fun resumeDecision(
     activeMock: ActiveMock?,
     activeWalk: RouteWalkState?,
     now: Long,
-    autoStopAtMillis: Long
+    autoStopAtMillis: Long,
+    activeMarksWalk: MarksWalkState? = null
 ): ResumeDecision {
     if (autoStopAtMillis > 0 && now >= autoStopAtMillis) return ResumeDecision.None
+    if (activeMarksWalk != null && activeMarksWalk.points.isNotEmpty()) {
+        return ResumeDecision.ResumeMarks(activeMarksWalk)
+    }
     if (activeWalk != null && activeWalk.stops.size >= MIN_ROUTE_STOPS) {
         return ResumeDecision.ResumeRoute(activeWalk)
     }
@@ -126,7 +132,8 @@ fun resumeFeedIfNeeded(context: Context): Long? {
         prefs.activeMock(),
         prefs.activeRouteWalk(),
         System.currentTimeMillis(),
-        prefs.autoStopAtMillis
+        prefs.autoStopAtMillis,
+        prefs.activeMarksWalk()
     )
     if (!MockManager.isMockAppSelected(context) || !hasLocationPermission(context)) {
         return null
@@ -142,6 +149,15 @@ fun resumeFeedIfNeeded(context: Context): Long? {
                 MockService.startRoute(
                     context, walk.routeId, walk.name, walk.stops,
                     walk.speedMps, walk.loop, walk.distanceMeters
+                )
+                walk.startedAt
+            }
+            is ResumeDecision.ResumeMarks -> {
+                val walk = decision.walk
+                MockService.startMarks(
+                    context, walk.templateId, walk.name, walk.points,
+                    walk.disguise, walk.distanceMeters, walk.index,
+                    walk.dwellUntilMillis, walk.startedAt
                 )
                 walk.startedAt
             }

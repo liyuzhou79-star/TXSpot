@@ -31,6 +31,7 @@ class MockService : Service() {
         const val ACTION_START = "com.txspot.android.START_MOCK"
         const val ACTION_STOP = "com.txspot.android.STOP_MOCK"
         const val ACTION_START_ROUTE = "com.txspot.android.START_ROUTE"
+        const val ACTION_START_MARKS = "com.txspot.android.START_MARKS"
         const val EXTRA_LAT = "lat"
         const val EXTRA_LON = "lon"
         const val EXTRA_ROUTE_ID = "route_id"
@@ -39,6 +40,13 @@ class MockService : Service() {
         const val EXTRA_SPEED_MPS = "speed_mps"
         const val EXTRA_LOOP = "loop"
         const val EXTRA_DISTANCE_METERS = "distance_meters"
+        const val EXTRA_MARKS_ID = "marks_id"
+        const val EXTRA_MARKS_NAME = "marks_name"
+        const val EXTRA_MARKS_POINTS_JSON = "marks_points_json"
+        const val EXTRA_DISGUISE_JSON = "disguise_json"
+        const val EXTRA_MARKS_INDEX = "marks_index"
+        const val EXTRA_MARKS_DWELL_UNTIL = "marks_dwell_until"
+        const val EXTRA_STARTED_AT = "started_at"
 
         private const val CHANNEL_ID = "mocking"
         private const val NOTIFICATION_ID = 1
@@ -77,6 +85,44 @@ class MockService : Service() {
         var routeSpeedMps = 0.0
             private set
 
+        /** Read-only multi-mark walk state for the UI (home + marks page). */
+        @Volatile
+        var isMarksWalking = false
+            private set
+
+        @Volatile
+        var marksName: String? = null
+            private set
+
+        @Volatile
+        var marksStopsSnapshot: List<LocationPoint> = emptyList()
+            private set
+
+        @Volatile
+        var currentMarksPoint: LocationPoint? = null
+            private set
+
+        /** 0-based: the mark being fed, or the one being walked towards. */
+        @Volatile
+        var marksIndex = 0
+            private set
+
+        @Volatile
+        var marksCovered = 0.0
+            private set
+
+        @Volatile
+        var marksTotal = 0.0
+            private set
+
+        @Volatile
+        var marksSpeedMps = 0.0
+            private set
+
+        @Volatile
+        var marksMoveMode: String = MOVE_SMOOTH
+            private set
+
         fun start(context: Context, point: LocationPoint) {
             val intent = Intent(context, MockService::class.java).apply {
                 action = ACTION_START
@@ -107,6 +153,31 @@ class MockService : Service() {
             context.startForegroundService(intent)
         }
 
+        fun startMarks(
+            context: Context,
+            templateId: String,
+            name: String,
+            points: List<LocationPoint>,
+            disguise: DisguiseSettings,
+            distanceMeters: Double = 0.0,
+            index: Int = 0,
+            dwellUntilMillis: Long = 0L,
+            startedAt: Long = System.currentTimeMillis()
+        ) {
+            val intent = Intent(context, MockService::class.java).apply {
+                action = ACTION_START_MARKS
+                putExtra(EXTRA_MARKS_ID, templateId)
+                putExtra(EXTRA_MARKS_NAME, name)
+                putExtra(EXTRA_MARKS_POINTS_JSON, encodeStops(points))
+                putExtra(EXTRA_DISGUISE_JSON, encodeDisguise(disguise))
+                putExtra(EXTRA_MARKS_DISTANCE, distanceMeters)
+                putExtra(EXTRA_MARKS_INDEX, index)
+                putExtra(EXTRA_MARKS_DWELL_UNTIL, dwellUntilMillis)
+                putExtra(EXTRA_STARTED_AT, startedAt)
+            }
+            context.startForegroundService(intent)
+        }
+
         fun stop(context: Context) {
             val intent = Intent(context, MockService::class.java).apply {
                 action = ACTION_STOP
@@ -131,6 +202,29 @@ class MockService : Service() {
             routeDistanceCovered = covered
             routeTotalLength = total
             routeSpeedMps = speed
+        }
+
+        /** Called by the UI when a marks walk starts; keeps the statics in step. */
+        fun setMarksStatics(
+            walking: Boolean,
+            name: String?,
+            stops: List<LocationPoint>,
+            point: LocationPoint?,
+            index: Int,
+            covered: Double,
+            total: Double,
+            speed: Double,
+            moveMode: String
+        ) {
+            isMarksWalking = walking
+            marksName = name
+            marksStopsSnapshot = stops
+            currentMarksPoint = point
+            marksIndex = index
+            marksCovered = covered
+            marksTotal = total
+            marksSpeedMps = speed
+            marksMoveMode = moveMode
         }
     }
 
@@ -157,6 +251,13 @@ class MockService : Service() {
     private var lastTickElapsed = 0L
     private var lastPersistElapsed = 0L
 
+    // Multi-mark walk state. Null means no marks walk is
+    // running; the walk itself carries its progress, so a
+    // resume only has to hand it back.
+    private var marksWalk: MarksWalkState? = null
+    private var marksNameStr = ""
+    private val marksRandom = java.util.Random()
+
     private val feedTask = object : Runnable {
         override fun run() {
             // Auto-stop: the feed ends itself once the set
@@ -171,7 +272,7 @@ class MockService : Service() {
             // Keep the persisted feed fresh: the home screen
             // can change the auto-stop time while a feed is
             // running. Only rewrite when it actually changed.
-            if (routeStops == null && stopAt != lastSavedAutoStop) {
+            if (routeStops == null && marksWalk == null && stopAt != lastSavedAutoStop) {
                 lastSavedAutoStop = stopAt
                 Prefs(this@MockService).saveActiveMock(
                     ActiveMock(
@@ -188,7 +289,7 @@ class MockService : Service() {
             // with a plain-language note instead of feeding
             // nothing forever.
             tickCount++
-            val checkEvery = if (routeStops != null) 30 else 6
+            val checkEvery = if (routeStops != null || marksWalk != null) 30 else 6
             if (tickCount % checkEvery == 0) {
                 if (!MockManager.isMockAppSelected(this@MockService)) {
                     stopForLostGates(noMock = true)
@@ -199,8 +300,11 @@ class MockService : Service() {
                     return
                 }
             }
+            val marks = marksWalk
             val stops = routeStops
-            if (stops != null) {
+            if (marks != null) {
+                stepMarks(marks)
+            } else if (stops != null) {
                 stepRoute(stops)
             } else {
                 MockManager.setLocation(this@MockService, point)
@@ -225,6 +329,7 @@ class MockService : Service() {
         MockManager.stop(this)
         isRunning = false
         clearRouteState()
+        clearMarksState()
         Prefs(this).saveActiveMock(null)
         stopForeground(STOP_FOREGROUND_REMOVE)
         val text = if (noMock) {
@@ -288,6 +393,165 @@ class MockService : Service() {
         )
     }
 
+    /**
+     * One multi-mark step, once a second. Two ways to move:
+     * smooth walks the polyline like a route (same dt clamp
+     * and leg-speed math), jump teleports from mark to mark.
+     * Both sit on each mark for the dwell seconds, and both
+     * jitter the fed coordinate when the disguise says so —
+     * the stored true points never move, only what the
+     * system is fed.
+     */
+    private fun stepMarks(state: MarksWalkState) {
+        val now = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val points = state.points
+        val disguise = state.disguise
+        val total = routeLengthMeters(points)
+        val jitterMeters =
+            if (disguise.jitterEnabled) jitterMetersFor(disguise.jitterLevel) else 0.0
+        fun fed(raw: LocationPoint): LocationPoint =
+            if (jitterMeters > 0) jitterPoint(raw, jitterMeters, marksRandom) else raw
+
+        if (disguise.moveMode == MOVE_JUMP) {
+            if (now < state.dwellUntilMillis) {
+                point = fed(points[state.index])
+                MockManager.setLocation(this@MockService, point)
+                setMarksStatics(true, state.name, points, point, state.index, state.distanceMeters, total, state.legSpeedMps, MOVE_JUMP)
+                updateNotification()
+                handler.postDelayed(feedTask, 1000L)
+                return
+            }
+            val nextIndex = nextJumpIndex(state.index, points.size, disguise.loop)
+            if (nextIndex == null) {
+                point = fed(points.last())
+                MockManager.setLocation(this@MockService, point)
+                setMarksStatics(true, state.name, points, point, points.size - 1, total, total, state.legSpeedMps, MOVE_JUMP)
+                finishMarks()
+                return
+            }
+            val dwellUntil =
+                if (disguise.dwellSeconds > 0) now + disguise.dwellSeconds * 1000L else 0L
+            val next = state.copy(index = nextIndex, dwellUntilMillis = dwellUntil)
+            marksWalk = next
+            point = fed(points[nextIndex])
+            MockManager.setLocation(this@MockService, point)
+            setMarksStatics(true, state.name, points, point, nextIndex, state.distanceMeters, total, state.legSpeedMps, MOVE_JUMP)
+            persistMarksProgress(nowElapsed)
+            updateNotification()
+            handler.postDelayed(feedTask, 1000L)
+            return
+        }
+
+        // Smooth mode: sitting on a mark until the dwell is up.
+        if (now < state.dwellUntilMillis) {
+            point = fed(points[state.index])
+            MockManager.setLocation(this@MockService, point)
+            setMarksStatics(true, state.name, points, point, state.index, state.distanceMeters, total, state.legSpeedMps, MOVE_SMOOTH)
+            updateNotification()
+            handler.postDelayed(feedTask, 1000L)
+            return
+        }
+        val dtSeconds = if (lastTickElapsed == 0L) {
+            0.0
+        } else {
+            ((nowElapsed - lastTickElapsed) / 1000.0).coerceIn(0.0, 10.0)
+        }
+        lastTickElapsed = nowElapsed
+        val next = nextRouteDistance(
+            state.distanceMeters, state.legSpeedMps, dtSeconds, total, disguise.loop
+        )
+        if (next == null) {
+            point = fed(points.last())
+            MockManager.setLocation(this@MockService, point)
+            setMarksStatics(true, state.name, points, point, points.size - 1, total, total, state.legSpeedMps, MOVE_SMOOTH)
+            finishMarks()
+            return
+        }
+        val crossed = crossedStopIndex(state.distanceMeters, next, points)
+        if (crossed >= 0 && disguise.dwellSeconds > 0) {
+            // Reached a mark: sit on it for the dwell seconds.
+            val atStop = cumulativeDistanceToIndex(points, crossed)
+            val legSpeed = effectiveSpeedMps(
+                speedToMps(disguise.speedKmh),
+                disguise.speedJitterEnabled, marksRandom
+            )
+            val updated = state.copy(
+                distanceMeters = atStop,
+                index = crossed,
+                dwellUntilMillis = now + disguise.dwellSeconds * 1000L,
+                legSpeedMps = legSpeed
+            )
+            marksWalk = updated
+            point = fed(points[crossed])
+            MockManager.setLocation(this@MockService, point)
+            setMarksStatics(true, state.name, points, point, crossed, atStop, total, legSpeed, MOVE_SMOOTH)
+            persistMarksProgress(nowElapsed)
+            updateNotification()
+            handler.postDelayed(feedTask, 1000L)
+            return
+        }
+        var legSpeed = state.legSpeedMps
+        if (crossed >= 0) {
+            // Crossed a mark with no dwell: re-roll the leg speed.
+            legSpeed = effectiveSpeedMps(
+                speedToMps(disguise.speedKmh),
+                disguise.speedJitterEnabled, marksRandom
+            )
+        }
+        val headingFor = (stationIndexAtDistance(points, next) - 1)
+            .coerceIn(0, points.size - 1)
+        val updated = state.copy(
+            distanceMeters = next,
+            index = headingFor,
+            dwellUntilMillis = 0L,
+            legSpeedMps = legSpeed
+        )
+        marksWalk = updated
+        point = fed(pointAlongRoute(points, next) ?: points.last())
+        MockManager.setLocation(this@MockService, point)
+        setMarksStatics(true, state.name, points, point, headingFor, next, total, legSpeed, MOVE_SMOOTH)
+        persistMarksProgress(nowElapsed)
+        updateNotification()
+        handler.postDelayed(feedTask, 1000L)
+    }
+
+    /** Keep the persisted marks walk fresh (at most every 5 s). */
+    private fun persistMarksProgress(nowElapsed: Long) {
+        if (nowElapsed - lastPersistElapsed < 5_000) return
+        lastPersistElapsed = nowElapsed
+        val state = marksWalk ?: return
+        Prefs(this).saveActiveMarksWalk(state)
+    }
+
+    private fun clearMarksState() {
+        marksWalk = null
+        marksNameStr = ""
+        setMarksStatics(false, null, emptyList(), null, 0, 0.0, 0.0, 0.0, MOVE_SMOOTH)
+        Prefs(this).saveActiveMarksWalk(null)
+    }
+
+    /** The marks walk reached its last mark (not looping). */
+    private fun finishMarks() {
+        handler.removeCallbacks(feedTask)
+        MockManager.stop(this)
+        isRunning = false
+        val name = marksNameStr
+        clearMarksState()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        postTimerNotification(
+            this,
+            getString(R.string.marks_finished_title),
+            getString(R.string.marks_finished, name)
+        )
+        Toast.makeText(
+            this,
+            getString(R.string.marks_finished, name),
+            Toast.LENGTH_SHORT
+        ).show()
+        stopSelf()
+    }
+
     private fun clearRouteState() {
         routeStops = null
         routeDistance = 0.0
@@ -315,6 +579,7 @@ class MockService : Service() {
         tickCount = 0
         intervalSeconds = Prefs(this).intervalSeconds.coerceIn(5, 10)
         clearRouteState()
+        clearMarksState()
         lastSavedAutoStop = Prefs(this).autoStopAtMillis
         Prefs(this).saveActiveMock(
             ActiveMock(point.latitude, point.longitude, startedAt, lastSavedAutoStop)
@@ -354,6 +619,7 @@ class MockService : Service() {
         lastTickElapsed = SystemClock.elapsedRealtime()
         lastPersistElapsed = lastTickElapsed
         Prefs(this).saveActiveMock(null)
+        clearMarksState()
         Prefs(this).saveActiveRouteWalk(
             RouteWalkState(
                 routeId, name, stops, routeDistance,
@@ -363,6 +629,60 @@ class MockService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
         MockManager.start(this, point)
         setRouteStatics(true, name, stops, point, routeDistance, routeTotal, speed)
+        isRunning = true
+        handler.removeCallbacks(feedTask)
+        handler.post(feedTask)
+    }
+
+    /** Shared start path for a multi-mark walk, same idea. */
+    private fun startMarksInternal(
+        points: List<LocationPoint>,
+        disguise: DisguiseSettings,
+        templateId: String,
+        name: String,
+        distanceMeters: Double,
+        index: Int,
+        dwellUntilMillis: Long,
+        startedAt: Long
+    ) {
+        val total = routeLengthMeters(points)
+        val legSpeed = effectiveSpeedMps(
+            speedToMps(disguise.speedKmh),
+            disguise.speedJitterEnabled, marksRandom
+        )
+        // Start by sitting on the first mark for the dwell
+        // seconds, unless a resume hands back a live dwell.
+        val dwellUntil = if (dwellUntilMillis > 0) {
+            dwellUntilMillis
+        } else if (disguise.dwellSeconds > 0) {
+            System.currentTimeMillis() + disguise.dwellSeconds * 1000L
+        } else {
+            0L
+        }
+        val state = MarksWalkState(
+            templateId, name, points, disguise,
+            distanceMeters.coerceIn(0.0, total),
+            index.coerceIn(0, points.size - 1),
+            dwellUntil, legSpeed, startedAt
+        )
+        marksWalk = state
+        marksNameStr = name
+        point = points[state.index]
+        feedStartedAtMillis = startedAt
+        lastNotifiedMinute = -1
+        tickCount = 0
+        intervalSeconds = Prefs(this).intervalSeconds.coerceIn(5, 10)
+        lastTickElapsed = SystemClock.elapsedRealtime()
+        lastPersistElapsed = lastTickElapsed
+        clearRouteState()
+        Prefs(this).saveActiveMock(null)
+        Prefs(this).saveActiveMarksWalk(state)
+        startForeground(NOTIFICATION_ID, buildNotification())
+        MockManager.start(this, point)
+        setMarksStatics(
+            true, name, points, point, state.index,
+            state.distanceMeters, total, legSpeed, disguise.moveMode
+        )
         isRunning = true
         handler.removeCallbacks(feedTask)
         handler.post(feedTask)
@@ -396,6 +716,27 @@ class MockService : Service() {
                         intent.getDoubleExtra(EXTRA_DISTANCE_METERS, 0.0)
                     )
                 }
+                ACTION_START_MARKS -> {
+                    val points = decodeStops(
+                        intent.getStringExtra(EXTRA_MARKS_POINTS_JSON) ?: "[]"
+                    )
+                    val disguise = DisguiseSettings.fromJsonString(
+                        intent.getStringExtra(EXTRA_DISGUISE_JSON) ?: "{}"
+                    )
+                    if (points.isEmpty() || !isValidSpeedKmh(disguise.speedKmh)) {
+                        stopSelf()
+                        return START_STICKY
+                    }
+                    startMarksInternal(
+                        points, disguise,
+                        intent.getStringExtra(EXTRA_MARKS_ID) ?: "draft",
+                        intent.getStringExtra(EXTRA_MARKS_NAME) ?: "",
+                        intent.getDoubleExtra(EXTRA_MARKS_DISTANCE, 0.0),
+                        intent.getIntExtra(EXTRA_MARKS_INDEX, 0),
+                        intent.getLongExtra(EXTRA_MARKS_DWELL_UNTIL, 0L),
+                        intent.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis())
+                    )
+                }
                 ACTION_STOP -> {
                     stopInternal(auto = false)
                 }
@@ -413,7 +754,8 @@ class MockService : Service() {
                         prefs.activeMock(),
                         prefs.activeRouteWalk(),
                         System.currentTimeMillis(),
-                        prefs.autoStopAtMillis
+                        prefs.autoStopAtMillis,
+                        prefs.activeMarksWalk()
                     )
                     when {
                         decision is ResumeDecision.ResumePoint &&
@@ -422,6 +764,16 @@ class MockService : Service() {
                             val startedAt = prefs.activeMock()?.startedAtMillis
                                 ?: System.currentTimeMillis()
                             startPointInternal(decision.point, startedAt)
+                        }
+                        decision is ResumeDecision.ResumeMarks &&
+                            MockManager.isMockAppSelected(this) &&
+                            hasLocationPermission(this) -> {
+                            val walk = decision.walk
+                            startMarksInternal(
+                                walk.points, walk.disguise, walk.templateId,
+                                walk.name, walk.distanceMeters, walk.index,
+                                walk.dwellUntilMillis, walk.startedAt
+                            )
                         }
                         decision is ResumeDecision.ResumeRoute &&
                             MockManager.isMockAppSelected(this) &&
@@ -435,6 +787,7 @@ class MockService : Service() {
                         decision is ResumeDecision.None -> {
                             prefs.saveActiveMock(null)
                             prefs.saveActiveRouteWalk(null)
+                            prefs.saveActiveMarksWalk(null)
                             stopSelf()
                         }
                         else -> {
@@ -445,6 +798,7 @@ class MockService : Service() {
                             val noMock = !MockManager.isMockAppSelected(this)
                             prefs.saveActiveMock(null)
                             prefs.saveActiveRouteWalk(null)
+                            prefs.saveActiveMarksWalk(null)
                             postTimerNotification(
                                 this,
                                 getString(R.string.background_stopped_title),
@@ -462,6 +816,7 @@ class MockService : Service() {
         } catch (_: Exception) {
             handler.removeCallbacks(feedTask)
             clearRouteState()
+            clearMarksState()
             Prefs(this).saveActiveMock(null)
             isRunning = false
             try {
@@ -483,6 +838,7 @@ class MockService : Service() {
         MockManager.stop(this)
         isRunning = false
         setRouteStatics(false, null, emptyList(), null, 0.0, 0.0, 0.0)
+        setMarksStatics(false, null, emptyList(), null, 0, 0.0, 0.0, 0.0, MOVE_SMOOTH)
         super.onDestroy()
     }
 
@@ -496,6 +852,7 @@ class MockService : Service() {
         MockManager.stop(this)
         isRunning = false
         clearRouteState()
+        clearMarksState()
         Prefs(this).saveActiveMock(null)
         stopForeground(STOP_FOREGROUND_REMOVE)
         if (auto) {
@@ -563,7 +920,10 @@ class MockService : Service() {
             Intent(this, MockService::class.java).apply { action = ACTION_STOP },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val text = if (routeStops != null) {
+        val text = if (marksWalk != null) {
+            val walk = marksWalk!!
+            getString(R.string.notification_marks, marksNameStr, walk.index + 1, walk.points.size)
+        } else if (routeStops != null) {
             val station = stationIndexAtDistance(routeStops!!, routeDistance)
             getString(R.string.notification_route, routeNameStr, station, routeStops!!.size)
         } else {

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PinDrop
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
@@ -126,8 +127,11 @@ fun MapScreen(
     onOpenHistory: () -> Unit,
     onOpenTimers: () -> Unit,
     onOpenRoutes: () -> Unit,
+    onOpenMarks: () -> Unit,
     routeEditMode: Boolean,
     onRouteEditModeChange: (Boolean) -> Unit,
+    marksEditMode: Boolean,
+    onMarksEditModeChange: (Boolean) -> Unit,
     pendingPoint: PendingPoint?,
     onPendingConsumed: () -> Unit
 ) {
@@ -166,6 +170,13 @@ fun MapScreen(
     var routeTotal by remember { mutableStateOf(MockService.routeTotalLength) }
     var routeWalkName by remember { mutableStateOf(MockService.routeName) }
     var routeWalkStops by remember { mutableStateOf(MockService.routeStopsSnapshot) }
+    // The draft marks, and the marks walk in progress (if any).
+    var draftMarks by remember { mutableStateOf(prefs.draftMarks()) }
+    var marksWalking by remember { mutableStateOf(MockService.isMarksWalking) }
+    var marksWalked by remember { mutableStateOf(MockService.marksCovered) }
+    var marksWalkStops by remember { mutableStateOf(MockService.marksStopsSnapshot) }
+    var marksWalkName by remember { mutableStateOf(MockService.marksName) }
+    var marksWalkIndex by remember { mutableStateOf(MockService.marksIndex) }
     // Signature of the route overlays currently drawn, so a
     // search keystroke does not rebuild them for nothing.
     // Plain refs, not snapshot state: the AndroidView update
@@ -183,7 +194,9 @@ fun MapScreen(
         favorites = prefs.favorites()
         hiddenCities = prefs.hiddenCities
         draftStops = prefs.draftRoute()
+        draftMarks = prefs.draftMarks()
         routeWalking = MockService.isRouteWalking
+        marksWalking = MockService.isMarksWalking
         // The process may have been killed while a feed was
         // running: bring the persisted feed back so the home
         // screen never shows "not started" for a feed that is
@@ -214,7 +227,31 @@ fun MapScreen(
                 } else {
                     null
                 }
-                if (MockService.isRouteWalking) {
+                if (MockService.isMarksWalking) {
+                    marksWalking = true
+                    marksWalked = MockService.marksCovered
+                    marksWalkStops = MockService.marksStopsSnapshot
+                    marksWalkName = MockService.marksName
+                    marksWalkIndex = MockService.marksIndex
+                    MockService.currentMarksPoint?.let { walked ->
+                        point = walked
+                        markerRef?.let { marker ->
+                            marker.position = GeoPoint(walked.latitude, walked.longitude)
+                            mapViewRef?.invalidate()
+                        }
+                    }
+                } else if (marksWalking) {
+                    // The marks walk just ended (finished or
+                    // stopped): keep the last fed point, then
+                    // fall back to the idle state.
+                    marksWalking = false
+                    marksWalked = 0.0
+                    marksWalkStops = emptyList()
+                    marksWalkName = null
+                    marksWalkIndex = 0
+                    prefs.saveLastPoint(point)
+                    mocking = MockService.isRunning
+                } else if (MockService.isRouteWalking) {
                     routeWalking = true
                     routeWalked = MockService.routeDistanceCovered
                     routeTotal = MockService.routeTotalLength
@@ -246,6 +283,7 @@ fun MapScreen(
             mockingMinutes = 0
             autoStopRemaining = null
             routeWalking = false
+            marksWalking = false
         }
     }
 
@@ -420,6 +458,24 @@ fun MapScreen(
                                     draftStops = updated
                                     prefs.saveDraftRoute(updated)
                                 }
+                            } else if (marksEditMode) {
+                                // Marking points: a long-press
+                                // adds a mark instead of moving
+                                // the pin.
+                                val updated = addMark(
+                                    draftMarks,
+                                    LocationPoint(p.latitude, p.longitude)
+                                )
+                                if (updated == null) {
+                                    Toast.makeText(
+                                        ctx,
+                                        ctx.getString(R.string.marks_full),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    draftMarks = updated
+                                    prefs.saveDraftMarks(updated)
+                                }
                             } else {
                                 moveMarkerTo(LocationPoint(p.latitude, p.longitude), false)
                             }
@@ -444,9 +500,32 @@ fun MapScreen(
                     // Route overlays: rebuilt only when the
                     // route, the walked distance, or the mode
                     // changed, so typing in search does not
-                    // redraw them for nothing.
-                    val shownStops = if (routeWalking) routeWalkStops else draftStops
-                    val walkedMeters = if (routeWalking) routeWalked.toInt() else -1
+                    // redraw them for nothing. A marks walk or
+                    // a marks draft takes the stage instead of
+                    // the route draft; in jump mode the "walked"
+                    // distance is the leg sum up to the current
+                    // mark, so the next mark gets the white ring.
+                    val shownStops = if (marksWalking) {
+                        marksWalkStops
+                    } else if (routeWalking) {
+                        routeWalkStops
+                    } else if (marksEditMode) {
+                        draftMarks
+                    } else {
+                        draftStops
+                    }
+                    val walkedMeters = if (marksWalking) {
+                        if (MockService.marksMoveMode == MOVE_JUMP) {
+                            cumulativeDistanceToIndex(marksWalkStops, marksWalkIndex).toInt()
+                        } else {
+                            marksWalked.toInt()
+                        }
+                    } else if (routeWalking) {
+                        routeWalked.toInt()
+                    } else {
+                        -1
+                    }
+                    val walking = marksWalking || routeWalking
                     val key = buildString {
                         append(shownStops.joinToString(";") {
                             String.format(
@@ -455,13 +534,14 @@ fun MapScreen(
                             )
                         })
                         append("#").append(walkedMeters)
+                        append("#").append(walking)
                     }
                     if (key != routeOverlayState.key) {
                         routeOverlayState.key = key
                         mapView.overlays.removeAll(routeOverlayState.overlays)
                         routeOverlayState.overlays = buildRouteOverlays(
                             mapView, context, shownStops, walkedMeters,
-                            routeWalking, routeLineColor, routeWalkedColor
+                            walking, routeLineColor, routeWalkedColor
                         )
                         mapView.overlays.addAll(routeOverlayState.overlays)
                         mapView.invalidate()
@@ -584,6 +664,32 @@ fun MapScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Button(onClick = onOpenRoutes) {
                                     Text(stringResource(R.string.go_to_routes))
+                                }
+                            }
+                        }
+                    }
+                }
+                if (marksEditMode && !searchActive) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = stringResource(R.string.marks_editing),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = stringResource(R.string.marks_count, draftMarks.size) +
+                                    " · " + stringResource(R.string.marks_edit_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            Row(modifier = Modifier.padding(top = 12.dp)) {
+                                OutlinedButton(onClick = { onMarksEditModeChange(false) }) {
+                                    Text(stringResource(R.string.route_done_editing))
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Button(onClick = onOpenMarks) {
+                                    Text(stringResource(R.string.go_to_marks))
                                 }
                             }
                         }
@@ -718,7 +824,14 @@ fun MapScreen(
                         }
                     }
                     Text(
-                        text = if (routeWalking) {
+                        text = if (marksWalking) {
+                            stringResource(R.string.marks_walking, marksWalkName ?: "") +
+                                " · " + stringResource(
+                                    R.string.marks_status_short,
+                                    marksWalkIndex + 1,
+                                    marksWalkStops.size
+                                )
+                        } else if (routeWalking) {
                             val remaining = remainingMeters(routeWalkStops, routeWalked)
                             stringResource(R.string.route_walking, routeWalkName ?: "") +
                                 " · " + stringResource(
@@ -794,6 +907,11 @@ fun MapScreen(
                             Icon(Icons.Filled.Route, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.route))
+                        }
+                        OutlinedButton(onClick = onOpenMarks) {
+                            Icon(Icons.Filled.PinDrop, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.marks))
                         }
                         if (mocking) {
                             OutlinedButton(onClick = { showAutoStopDialog = true }) {

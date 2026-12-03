@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Cached
 import androidx.compose.material.icons.filled.Info
@@ -36,6 +38,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -43,6 +46,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.io.File
 
@@ -75,6 +80,7 @@ private const val SUB_CITIES = "cities"
 private const val SUB_INTERVAL = "interval"
 private const val SUB_TIMER = "timer"
 private const val SUB_BACKGROUND = "background"
+private const val SUB_DISGUISE = "disguise"
 private const val SUB_CACHE = "cache"
 private const val SUB_ABOUT = "about"
 
@@ -90,12 +96,15 @@ private const val SUB_ABOUT = "about"
 fun SettingsScreen(
     onBack: () -> Unit,
     onLanguageChanged: () -> Unit,
-    onOpenTimers: () -> Unit = {}
+    onOpenTimers: () -> Unit = {},
+    openDisguise: Boolean = false
 ) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
 
-    var sub by remember { mutableStateOf(SUB_MAIN) }
+    var sub by remember(openDisguise) {
+        mutableStateOf(if (openDisguise) SUB_DISGUISE else SUB_MAIN)
+    }
     var language by remember { mutableStateOf(prefs.language) }
     var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
     var interval by remember { mutableStateOf(prefs.intervalSeconds) }
@@ -105,6 +114,37 @@ fun SettingsScreen(
     var autoResume by remember { mutableStateOf(prefs.autoResumeOnBoot) }
     var batteryWhitelisted by remember { mutableStateOf(isBatteryWhitelisted(context)) }
     var feedRunning by remember { mutableStateOf(MockService.isRunning) }
+    // Disguise knobs, shared with the marks page.
+    var disguise by remember { mutableStateOf(prefs.disguiseSettings()) }
+    var disguiseSpeedIndex by remember {
+        mutableIntStateOf(
+            when (disguise.speedKmh) {
+                SPEED_WALK_KMH -> 0
+                SPEED_BIKE_KMH -> 1
+                SPEED_CAR_KMH -> 2
+                else -> 3
+            }
+        )
+    }
+    var disguiseCustomSpeedText by remember {
+        mutableStateOf(if (disguiseSpeedIndex == 3) disguise.speedKmh.toString() else "")
+    }
+    var disguiseCustomSpeedError by remember { mutableStateOf(false) }
+    var disguiseDwellIndex by remember {
+        mutableIntStateOf(
+            when (disguise.dwellSeconds) {
+                0 -> 0
+                5 -> 1
+                10 -> 2
+                30 -> 3
+                else -> 4
+            }
+        )
+    }
+    var disguiseCustomDwellText by remember {
+        mutableStateOf(if (disguiseDwellIndex == 4) disguise.dwellSeconds.toString() else "")
+    }
+    var disguiseCustomDwellError by remember { mutableStateOf(false) }
     var cacheMb by remember {
         mutableStateOf(formatCacheMb(dirSizeBytes(osmdroidCacheDir(context))))
     }
@@ -117,10 +157,16 @@ fun SettingsScreen(
         autoResume = prefs.autoResumeOnBoot
         batteryWhitelisted = isBatteryWhitelisted(context)
         feedRunning = MockService.isRunning
+        disguise = prefs.disguiseSettings()
     }
 
     fun toast(res: Int) {
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
+    }
+
+    fun applyDisguise(next: DisguiseSettings) {
+        disguise = next
+        prefs.saveDisguiseSettings(next)
     }
 
     // System back: a sub-page goes back to the settings list,
@@ -352,6 +398,234 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodyLarge
                 )
             }
+            SUB_DISGUISE -> SubPage(
+                title = stringResource(R.string.disguise),
+                onBack = { sub = SUB_MAIN }
+            ) {
+                SubNote(stringResource(R.string.disguise_note))
+                Text(
+                    text = stringResource(R.string.disguise_move_mode),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                )
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.disguise_move_smooth) to (disguise.moveMode == MOVE_SMOOTH),
+                        stringResource(R.string.disguise_move_jump) to (disguise.moveMode == MOVE_JUMP)
+                    ),
+                    onSelect = { index ->
+                        applyDisguise(
+                            disguise.copy(
+                                moveMode = if (index == 0) MOVE_SMOOTH else MOVE_JUMP
+                            )
+                        )
+                    }
+                )
+                SubNote(stringResource(R.string.disguise_move_mode_note))
+                Text(
+                    text = stringResource(R.string.disguise_jitter),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                )
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.background_on) to disguise.jitterEnabled,
+                        stringResource(R.string.background_off) to !disguise.jitterEnabled
+                    ),
+                    onSelect = { index ->
+                        applyDisguise(disguise.copy(jitterEnabled = index == 0))
+                    }
+                )
+                SubNote(stringResource(R.string.disguise_jitter_note))
+                Text(
+                    text = stringResource(R.string.disguise_jitter_level),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                )
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.disguise_jitter_small) to (disguise.jitterLevel == JITTER_SMALL),
+                        stringResource(R.string.disguise_jitter_medium) to (disguise.jitterLevel == JITTER_MEDIUM),
+                        stringResource(R.string.disguise_jitter_large) to (disguise.jitterLevel == JITTER_LARGE)
+                    ),
+                    onSelect = { index ->
+                        val level = when (index) {
+                            1 -> JITTER_MEDIUM
+                            2 -> JITTER_LARGE
+                            else -> JITTER_SMALL
+                        }
+                        applyDisguise(disguise.copy(jitterLevel = level))
+                    }
+                )
+                Text(
+                    text = stringResource(R.string.disguise_dwell),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                )
+                CapsuleRow(
+                    options = listOf(
+                        "0" to (disguiseDwellIndex == 0),
+                        "5" to (disguiseDwellIndex == 1),
+                        "10" to (disguiseDwellIndex == 2)
+                    ),
+                    onSelect = { index ->
+                        disguiseDwellIndex = index
+                        val seconds = when (index) {
+                            0 -> 0
+                            1 -> 5
+                            else -> 10
+                        }
+                        applyDisguise(disguise.copy(dwellSeconds = seconds))
+                    }
+                )
+                Spacer(Modifier.height(8.dp))
+                CapsuleRow(
+                    options = listOf(
+                        "30" to (disguiseDwellIndex == 3),
+                        stringResource(R.string.auto_stop_custom) to (disguiseDwellIndex == 4)
+                    ),
+                    onSelect = { index ->
+                        disguiseDwellIndex = index + 3
+                        if (index == 0) {
+                            applyDisguise(disguise.copy(dwellSeconds = 30))
+                        }
+                    }
+                )
+                if (disguiseDwellIndex == 4) {
+                    OutlinedTextField(
+                        value = disguiseCustomDwellText,
+                        onValueChange = {
+                            disguiseCustomDwellText = it
+                            disguiseCustomDwellError = false
+                        },
+                        label = { Text(stringResource(R.string.disguise_dwell_custom_hint)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                    )
+                    if (disguiseCustomDwellError) {
+                        Text(
+                            text = stringResource(R.string.disguise_dwell_invalid),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            val seconds = disguiseCustomDwellText.toIntOrNull()
+                                ?.takeIf { it in 1..300 }
+                            if (seconds == null) {
+                                disguiseCustomDwellError = true
+                            } else {
+                                applyDisguise(disguise.copy(dwellSeconds = seconds))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.confirm))
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.route_speed),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                )
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.speed_walk) to (disguiseSpeedIndex == 0),
+                        stringResource(R.string.speed_bike) to (disguiseSpeedIndex == 1)
+                    ),
+                    onSelect = { index ->
+                        disguiseSpeedIndex = index
+                        val kmh = if (index == 0) SPEED_WALK_KMH else SPEED_BIKE_KMH
+                        applyDisguise(disguise.copy(speedKmh = kmh))
+                    }
+                )
+                Spacer(Modifier.height(8.dp))
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.speed_car) to (disguiseSpeedIndex == 2),
+                        stringResource(R.string.speed_custom) to (disguiseSpeedIndex == 3)
+                    ),
+                    onSelect = { index ->
+                        disguiseSpeedIndex = if (index == 0) 2 else 3
+                        if (index == 0) {
+                            applyDisguise(disguise.copy(speedKmh = SPEED_CAR_KMH))
+                        }
+                    }
+                )
+                if (disguiseSpeedIndex == 3) {
+                    OutlinedTextField(
+                        value = disguiseCustomSpeedText,
+                        onValueChange = {
+                            disguiseCustomSpeedText = it
+                            disguiseCustomSpeedError = false
+                        },
+                        label = { Text(stringResource(R.string.speed_custom_hint)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                    )
+                    if (disguiseCustomSpeedError) {
+                        Text(
+                            text = stringResource(R.string.speed_custom_invalid),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            val kmh = disguiseCustomSpeedText.toDoubleOrNull()
+                                ?.takeIf { isValidSpeedKmh(it) }
+                            if (kmh == null) {
+                                disguiseCustomSpeedError = true
+                            } else {
+                                applyDisguise(disguise.copy(speedKmh = kmh))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.confirm))
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.disguise_speed_jitter),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                )
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.background_on) to disguise.speedJitterEnabled,
+                        stringResource(R.string.background_off) to !disguise.speedJitterEnabled
+                    ),
+                    onSelect = { index ->
+                        applyDisguise(disguise.copy(speedJitterEnabled = index == 0))
+                    }
+                )
+                SubNote(stringResource(R.string.disguise_speed_jitter_note))
+                Text(
+                    text = stringResource(R.string.route_end),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                )
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.route_end_stop) to (!disguise.loop),
+                        stringResource(R.string.route_end_loop) to disguise.loop
+                    ),
+                    onSelect = { index ->
+                        applyDisguise(disguise.copy(loop = index == 1))
+                    }
+                )
+            }
             SUB_CACHE -> SubPage(
                 title = stringResource(R.string.tile_cache),
                 onBack = { sub = SUB_MAIN }
@@ -409,6 +683,7 @@ fun SettingsScreen(
                 hiddenCities = hiddenCities,
                 timerCount = timerCount,
                 autoResume = autoResume,
+                disguise = disguise,
                 onBack = onBack,
                 onOpen = { sub = it }
             )
@@ -425,6 +700,7 @@ fun SettingsMainPage(
     hiddenCities: Set<String>,
     timerCount: Int,
     autoResume: Boolean,
+    disguise: DisguiseSettings,
     onBack: () -> Unit,
     onOpen: (String) -> Unit
 ) {
@@ -510,6 +786,12 @@ fun SettingsMainPage(
                         )
                     ),
                     onClick = { onOpen(SUB_BACKGROUND) }
+                )
+                SettingsRow(
+                    icon = Icons.Filled.AutoFixHigh,
+                    title = stringResource(R.string.disguise),
+                    summary = disguiseSummaryText(disguise),
+                    onClick = { onOpen(SUB_DISGUISE) }
                 )
                 SettingsRow(
                     icon = Icons.Filled.Cached,

@@ -181,4 +181,113 @@ class Prefs(context: Context) {
     var batteryGuideShown: Boolean
         get() = prefs.getBoolean("battery_guide_shown", false)
         set(value) = prefs.edit().putBoolean("battery_guide_shown", value).apply()
+
+    // ---- Multi-mark disguise (v0.6.0) ----
+    // One set of knobs, shared by the marks page and the
+    // settings disguise sub-page; a template snapshots them.
+
+    /** "smooth" walks the line, "jump" teleports stop to stop. */
+    var disguiseMoveMode: String
+        get() = prefs.getString("disguise_move_mode", MOVE_SMOOTH)
+            ?.takeIf { it == MOVE_SMOOTH || it == MOVE_JUMP } ?: MOVE_SMOOTH
+        set(value) = prefs.edit().putString("disguise_move_mode", value).apply()
+
+    var disguiseJitterEnabled: Boolean
+        get() = prefs.getBoolean("disguise_jitter", false)
+        set(value) = prefs.edit().putBoolean("disguise_jitter", value).apply()
+
+    /** "small" 10 m / "medium" 30 m / "large" 80 m. */
+    var disguiseJitterLevel: String
+        get() = prefs.getString("disguise_jitter_level", JITTER_SMALL)
+            ?.takeIf {
+                it == JITTER_SMALL || it == JITTER_MEDIUM || it == JITTER_LARGE
+            } ?: JITTER_SMALL
+        set(value) = prefs.edit().putString("disguise_jitter_level", value).apply()
+
+    /** Seconds to sit on each mark, 0–300. */
+    var disguiseDwellSeconds: Int
+        get() = prefs.getInt("disguise_dwell_seconds", 5).coerceIn(0, 300)
+        set(value) = prefs.edit().putInt("disguise_dwell_seconds", value).apply()
+
+    var disguiseSpeedKmh: Double
+        get() = prefs.getString("disguise_speed_kmh", null)?.toDoubleOrNull()
+            ?.takeIf { isValidSpeedKmh(it) } ?: SPEED_WALK_KMH
+        set(value) = prefs.edit().putString("disguise_speed_kmh", value.toString()).apply()
+
+    var disguiseSpeedJitterEnabled: Boolean
+        get() = prefs.getBoolean("disguise_speed_jitter", false)
+        set(value) = prefs.edit().putBoolean("disguise_speed_jitter", value).apply()
+
+    var disguiseLoop: Boolean
+        get() = prefs.getBoolean("disguise_loop", false)
+        set(value) = prefs.edit().putBoolean("disguise_loop", value).apply()
+
+    fun disguiseSettings(): DisguiseSettings = DisguiseSettings(
+        moveMode = disguiseMoveMode,
+        jitterEnabled = disguiseJitterEnabled,
+        jitterLevel = disguiseJitterLevel,
+        dwellSeconds = disguiseDwellSeconds,
+        speedKmh = disguiseSpeedKmh,
+        speedJitterEnabled = disguiseSpeedJitterEnabled,
+        loop = disguiseLoop
+    )
+
+    fun saveDisguiseSettings(settings: DisguiseSettings) {
+        disguiseMoveMode = settings.moveMode
+        disguiseJitterEnabled = settings.jitterEnabled
+        disguiseJitterLevel = settings.jitterLevel
+        disguiseDwellSeconds = settings.dwellSeconds
+        disguiseSpeedKmh = settings.speedKmh
+        disguiseSpeedJitterEnabled = settings.speedJitterEnabled
+        disguiseLoop = settings.loop
+    }
+
+    /** The marks being edited: just points, up to 100. */
+    var draftMarksJson: String
+        get() = prefs.getString("draft_marks_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("draft_marks_json", value).apply()
+
+    fun draftMarks(): List<LocationPoint> = decodePointsArray(
+        try {
+            org.json.JSONArray(draftMarksJson)
+        } catch (_: Exception) {
+            null
+        }
+    ).take(MAX_MARKS)
+
+    fun saveDraftMarks(points: List<LocationPoint>) {
+        draftMarksJson = org.json.JSONArray().apply {
+            points.take(MAX_MARKS).forEach { point ->
+                put(org.json.JSONObject().apply {
+                    put("lat", point.latitude)
+                    put("lon", point.longitude)
+                })
+            }
+        }.toString()
+    }
+
+    var savedTemplatesJson: String
+        get() = prefs.getString("saved_templates_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("saved_templates_json", value).apply()
+
+    fun templates(): List<MarksTemplate> = decodeMarksTemplates(savedTemplatesJson)
+    fun saveTemplates(list: List<MarksTemplate>) {
+        savedTemplatesJson = encodeMarksTemplates(list)
+    }
+
+    /**
+     * The marks walk in progress, if any. Written every few
+     * seconds while walking so a killed service can resume
+     * it; cleared on stop or finish.
+     */
+    var activeMarksWalkJson: String?
+        get() = prefs.getString("active_marks_walk_json", null)
+        set(value) = prefs.edit().putString("active_marks_walk_json", value).apply()
+
+    fun activeMarksWalk(): MarksWalkState? =
+        activeMarksWalkJson?.let { decodeMarksWalkState(it) }
+
+    fun saveActiveMarksWalk(state: MarksWalkState?) {
+        activeMarksWalkJson = state?.let { encodeMarksWalkState(it) }
+    }
 }

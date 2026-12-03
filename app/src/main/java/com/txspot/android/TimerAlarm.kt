@@ -207,7 +207,8 @@ class BootReceiver : BroadcastReceiver() {
                 prefs.activeMock(),
                 prefs.activeRouteWalk(),
                 System.currentTimeMillis(),
-                prefs.autoStopAtMillis
+                prefs.autoStopAtMillis,
+                prefs.activeMarksWalk()
             )
             if (!MockManager.isMockAppSelected(context) ||
                 !hasLocationPermission(context)
@@ -218,12 +219,21 @@ class BootReceiver : BroadcastReceiver() {
                 if (decision !is ResumeDecision.None) {
                     prefs.saveActiveMock(null)
                     prefs.saveActiveRouteWalk(null)
+                    prefs.saveActiveMarksWalk(null)
                 }
                 return
             }
             when (decision) {
                 is ResumeDecision.ResumePoint -> {
                     MockService.start(context, decision.point)
+                }
+                is ResumeDecision.ResumeMarks -> {
+                    val walk = decision.walk
+                    MockService.startMarks(
+                        context, walk.templateId, walk.name, walk.points,
+                        walk.disguise, walk.distanceMeters, walk.index,
+                        walk.dwellUntilMillis, walk.startedAt
+                    )
                 }
                 is ResumeDecision.ResumeRoute -> {
                     val walk = decision.walk
