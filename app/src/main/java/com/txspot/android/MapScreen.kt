@@ -195,6 +195,31 @@ fun MapScreen(
         prefs.saveHistory(recordHistory(prefs.history(), entry, now))
     }
 
+    fun toast(res: Int) {
+        Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
+    }
+
+    // Declared before startMocking: a local fun cannot see a
+    // val declared after it, so the callback does the start
+    // inline instead of calling startMocking.
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val locationGranted =
+            result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        val pending = pendingStart
+        pendingStart = null
+        if (locationGranted && pending != null) {
+            MockService.start(context, pending.point)
+            mocking = true
+            mockingSince = System.currentTimeMillis()
+            recordUse(pending.point, pending.name)
+        } else if (pending != null) {
+            toast(R.string.location_permission_needed)
+        }
+    }
+
     fun startMocking(mockPoint: LocationPoint = point, name: String? = null) {
         if (!mockSelected) return
         // Android 12+: a location foreground service without a
@@ -216,24 +241,6 @@ fun MapScreen(
         mocking = false
     }
 
-    fun toast(res: Int) {
-        Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        val locationGranted =
-            result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        val pending = pendingStart
-        pendingStart = null
-        if (locationGranted && pending != null) {
-            startMocking(pending.point, pending.name)
-        } else if (pending != null) {
-            toast(R.string.location_permission_needed)
-        }
-    }
 
     // A point handed back from the Favorites / History page.
     LaunchedEffect(pendingPoint) {
