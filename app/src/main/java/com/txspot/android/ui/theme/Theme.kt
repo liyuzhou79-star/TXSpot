@@ -1,4 +1,4 @@
-package com.txspot.android
+package com.txspot.android.ui.theme
 
 import android.content.Context
 import android.os.Bundle
