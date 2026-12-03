@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 
 /**
@@ -65,25 +66,51 @@ class MockService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_START -> {
-                val lat = intent.getDoubleExtra(EXTRA_LAT, Prefs.DEFAULT_LATITUDE)
-                val lon = intent.getDoubleExtra(EXTRA_LON, Prefs.DEFAULT_LONGITUDE)
-                point = LocationPoint(lat, lon)
-                intervalSeconds = Prefs(this).intervalSeconds.coerceIn(5, 10)
-                startForeground(NOTIFICATION_ID, buildNotification())
-                MockManager.start(this, point)
-                isRunning = true
-                handler.removeCallbacks(feedTask)
-                handler.post(feedTask)
+        try {
+            when (intent?.action) {
+                ACTION_START -> {
+                    val lat = intent.getDoubleExtra(EXTRA_LAT, Prefs.DEFAULT_LATITUDE)
+                    val lon = intent.getDoubleExtra(EXTRA_LON, Prefs.DEFAULT_LONGITUDE)
+                    point = LocationPoint(lat, lon)
+                    intervalSeconds = Prefs(this).intervalSeconds.coerceIn(5, 10)
+                    // startForeground() throws SecurityException
+                    // without a location permission (Android 12+).
+                    // The UI asks first, but if it ever gets here
+                    // without one, fail soft: no crash, just stop.
+                    startForeground(NOTIFICATION_ID, buildNotification())
+                    MockManager.start(this, point)
+                    isRunning = true
+                    handler.removeCallbacks(feedTask)
+                    handler.post(feedTask)
+                }
+                ACTION_STOP -> {
+                    handler.removeCallbacks(feedTask)
+                    MockManager.stop(this)
+                    isRunning = false
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+                // A START_STICKY restart arrives with a null
+                // intent. It matches no branch, and a service
+                // started via startForegroundService that never
+                // calls startForeground() is killed with
+                // ForegroundServiceDidNotStartInTimeException —
+                // so stop right away instead of waiting it out.
+                else -> stopSelf()
             }
-            ACTION_STOP -> {
-                handler.removeCallbacks(feedTask)
-                MockManager.stop(this)
-                isRunning = false
+        } catch (_: Exception) {
+            handler.removeCallbacks(feedTask)
+            isRunning = false
+            try {
                 stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+            } catch (_: Exception) {
             }
+            stopSelf()
+            Toast.makeText(
+                this,
+                getString(R.string.mock_start_failed),
+                Toast.LENGTH_SHORT
+            ).show()
         }
         return START_STICKY
     }

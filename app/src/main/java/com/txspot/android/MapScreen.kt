@@ -1,9 +1,15 @@
 package com.txspot.android
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,6 +82,31 @@ import java.io.File
  * the bottom. v0.1.0 scope only — favorites, history, routes and
  * timers land in v0.2.0–v0.4.0, so no button for them exists yet.
  */
+/** True when the app already holds a location permission. */
+fun hasLocationPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_FINE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+/** What the Start button asks for: location (the hard gate
+ * for a location foreground service) plus the notification
+ * permission so the persistent notification can show. */
+fun locationPermissions(): Array<String> {
+    val list = mutableListOf(
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION
+    )
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        list.add(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    return list.toTypedArray()
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(
@@ -104,6 +135,8 @@ fun MapScreen(
     var favorites by remember { mutableStateOf(prefs.favorites()) }
     var hiddenCities by remember { mutableStateOf(prefs.hiddenCities) }
     var showNameDialog by remember { mutableStateOf(false) }
+    // A Start tap that arrived before the permission came back.
+    var pendingStart by remember { mutableStateOf<PendingPoint?>(null) }
 
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var markerRef by remember { mutableStateOf<Marker?>(null) }
@@ -164,6 +197,14 @@ fun MapScreen(
 
     fun startMocking(mockPoint: LocationPoint = point, name: String? = null) {
         if (!mockSelected) return
+        // Android 12+: a location foreground service without a
+        // location permission dies in startForeground() with a
+        // SecurityException. Ask first, start only once granted.
+        if (!hasLocationPermission(context)) {
+            pendingStart = PendingPoint(mockPoint, name, true)
+            permissionLauncher.launch(locationPermissions())
+            return
+        }
         MockService.start(context, mockPoint)
         mocking = true
         mockingSince = System.currentTimeMillis()
@@ -177,6 +218,21 @@ fun MapScreen(
 
     fun toast(res: Int) {
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val locationGranted =
+            result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        val pending = pendingStart
+        pendingStart = null
+        if (locationGranted && pending != null) {
+            startMocking(pending.point, pending.name)
+        } else if (pending != null) {
+            toast(R.string.location_permission_needed)
+        }
     }
 
     // A point handed back from the Favorites / History page.

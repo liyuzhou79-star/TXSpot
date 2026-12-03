@@ -82,4 +82,13 @@
     <string name="city_xian">Xi\'an</string>
     <string name="city_singapore">Singapore</string>
     <string name="city_tokyo">Tokyo</string>
+    <string name="location_permission_needed">Mocking needs location permission: since Android 12, a location foreground service requires it. Turn it on in Settings and try again.</string>
+    <string name="mock_start_failed">Failed to start mocking, please try again</string>
+    <string name="show">Show</string>
+    <string name="hide">Hide</string>
+    <string name="language_note">First launch follows the system language.</string>
+    <string name="layer_note">Satellite is Esri World Imagery.</string>
+    <string name="cities_note">Cities switched off will not show in the quick chips on the map.</string>
+    <string name="cities_summary">%1$d cities shown</string>
+    <string name="interval_note">More frequent feeds are steadier but use more battery.</string>
 </resources>

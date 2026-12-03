@@ -82,4 +82,13 @@
     <string name="city_xian">西安</string>
     <string name="city_singapore">新加坡</string>
     <string name="city_tokyo">东京</string>
+    <string name="location_permission_needed">开始模拟需要定位权限：Android 12 起，定位前台服务必须有定位权限。去设置里打开定位权限再试。</string>
+    <string name="mock_start_failed">开始模拟失败，请重试</string>
+    <string name="show">显示</string>
+    <string name="hide">隐藏</string>
+    <string name="language_note">首次进入跟随系统语言。</string>
+    <string name="layer_note">卫星图是 Esri World Imagery。</string>
+    <string name="cities_note">关掉的城市不会出现在主页的快捷芯片里。</string>
+    <string name="cities_summary">已显示 %1$d 个城市</string>
+    <string name="interval_note">喂得越勤越稳，费电也多一点。</string>
 </resources>

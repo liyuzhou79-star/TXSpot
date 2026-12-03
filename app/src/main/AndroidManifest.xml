@@ -20,6 +20,15 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
+    <!-- A location-type foreground service MUST hold a location
+         permission before startForeground(), or Android 12+
+         throws SecurityException and the app crashes. Both are
+         declared: since Android 12 the user can grant only
+         approximate location, and requesting fine alone would
+         show no dialog at all. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <!-- The persistent notification while mocking is running. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

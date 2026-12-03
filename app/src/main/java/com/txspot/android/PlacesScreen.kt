@@ -1,6 +1,7 @@
 package com.txspot.android
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -91,6 +92,9 @@ fun FavoritesScreen(
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
     }
 
+    BackHandler(onBack = onBack)
+
+    SwipeBackPage(onBack = onBack) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -164,6 +168,7 @@ fun FavoritesScreen(
             }
         }
     }
+    }
 
     renaming?.let { place ->
         NamePlaceDialog(
@@ -195,6 +200,9 @@ fun HistoryScreen(
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
     }
 
+    BackHandler(onBack = onBack)
+
+    SwipeBackPage(onBack = onBack) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -275,6 +283,7 @@ fun HistoryScreen(
                 item { Spacer(Modifier.height(16.dp)) }
             }
         }
+    }
     }
 
     if (showClearConfirm) {
