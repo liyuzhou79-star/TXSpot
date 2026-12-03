@@ -1,0 +1,196 @@
+package com.txspot.android
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+
+private const val TIMER_CHANNEL_ID = "timers"
+private const val TIMER_NOTIFICATION_ID = 2
+
+/**
+ * The alarm side of timers: scheduling with AlarmManager,
+ * firing from a BroadcastReceiver, and the "timer" notification
+ * channel that tells the user a timer went off.
+ *
+ * Firing works with the app closed: an exact alarm puts the
+ * app on the temporary allowlist for starting a foreground
+ * service, which is the documented route for alarm-driven
+ * foreground services. Every step here is wrapped so a
+ * timer can never crash the app — the worst case is a
+ * notification that says why it did not start.
+ */
+object TimerScheduler {
+
+    const val ACTION_TIMER_FIRE = "com.txspot.android.TIMER_FIRE"
+    const val EXTRA_TIMER_ID = "timer_id"
+
+    private fun pendingIntent(context: Context, timer: MockTimer): PendingIntent {
+        val intent = Intent(context, TimerReceiver::class.java).apply {
+            action = ACTION_TIMER_FIRE
+            putExtra(EXTRA_TIMER_ID, timer.id)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            timer.id.hashCode(),
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+    }
+
+    fun scheduleOne(context: Context, timer: MockTimer) {
+        if (!timer.enabled) return
+        val fireAt = nextFireMillis(timer, System.currentTimeMillis())
+        if (fireAt <= 0) return
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        try {
+            if (canScheduleExactAlarms(context)) {
+                alarm.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP, fireAt, pendingIntent(context, timer)
+                )
+            } else {
+                // No exact-alarm grant: inexact, may be a few
+                // minutes late. The settings page says so.
+                alarm.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP, fireAt, pendingIntent(context, timer)
+                )
+            }
+        } catch (_: Exception) {
+            // A timer that cannot be scheduled must not crash.
+        }
+    }
+
+    fun cancelOne(context: Context, timer: MockTimer) {
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        try {
+            alarm.cancel(pendingIntent(context, timer))
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Cancel everything, then re-schedule the enabled timers. */
+    fun scheduleAll(context: Context) {
+        val prefs = Prefs(context)
+        val timers = prefs.timers()
+        timers.forEach { cancelOne(context, it) }
+        timers.forEach { scheduleOne(context, it) }
+    }
+}
+
+/** True on Android 11 and below (no separate grant exists). */
+fun canScheduleExactAlarms(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+    val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    return alarm.canScheduleExactAlarms()
+}
+
+/** One short notification on the "timers" channel. */
+fun postTimerNotification(context: Context, title: String, text: String) {
+    try {
+        val manager =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = NotificationChannel(
+            TIMER_CHANNEL_ID,
+            context.getString(R.string.timer_channel_name),
+            NotificationManager.IMPORTANCE_DEFAULT
+        )
+        manager.createNotificationChannel(channel)
+        val openIntent = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val notification = NotificationCompat.Builder(context, TIMER_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(openIntent)
+            .setAutoCancel(true)
+            .setTimeoutAfter(15_000)
+            .build()
+        manager.notify(TIMER_NOTIFICATION_ID, notification)
+    } catch (_: Exception) {
+    }
+}
+
+class TimerReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        try {
+            val id = intent?.getStringExtra(TimerScheduler.EXTRA_TIMER_ID) ?: return
+            val prefs = Prefs(context)
+            val timer = prefs.timers().firstOrNull { it.id == id } ?: return
+            if (!timer.enabled) return
+
+            // A one-off timer is spent after it fires: switch it
+            // off and leave it in the list so the user can see
+            // what happened and switch it back on.
+            if (!timer.repeatDaily) {
+                prefs.saveTimers(
+                    replaceMockTimer(prefs.timers(), timer.copy(enabled = false))
+                )
+            }
+
+            if (timer.isStart) {
+                if (!MockManager.isMockAppSelected(context)) {
+                    postTimerNotification(
+                        context,
+                        context.getString(R.string.timer_start_failed_title),
+                        context.getString(R.string.timer_start_failed_no_mock)
+                    )
+                    return
+                }
+                if (!hasLocationPermission(context)) {
+                    postTimerNotification(
+                        context,
+                        context.getString(R.string.timer_start_failed_title),
+                        context.getString(R.string.timer_start_failed_no_permission)
+                    )
+                    return
+                }
+                try {
+                    MockService.start(context, timer.point)
+                    postTimerNotification(
+                        context,
+                        context.getString(R.string.timer_fired_start_title),
+                        context.getString(R.string.timer_fired_start, timer.name)
+                    )
+                } catch (_: Exception) {
+                    postTimerNotification(
+                        context,
+                        context.getString(R.string.timer_start_failed_title),
+                        context.getString(R.string.mock_start_failed)
+                    )
+                }
+            } else {
+                try {
+                    MockService.stop(context)
+                } catch (_: Exception) {
+                }
+                postTimerNotification(
+                    context,
+                    context.getString(R.string.timer_fired_stop_title),
+                    context.getString(R.string.timer_fired_stop)
+                )
+            }
+        } catch (_: Exception) {
+            // A timer firing must never crash the app.
+        }
+    }
+}
+
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        try {
+            // Re-arm the alarms only. Auto-feeding after boot
+            // is v0.5.0's job, not this one.
+            TimerScheduler.scheduleAll(context)
+        } catch (_: Exception) {
+        }
+    }
+}

@@ -1,0 +1,561 @@
+package com.txspot.android
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+
+/**
+ * Timer list + add/edit. A timer fires from AlarmManager
+ * even with the app closed, so the list is the whole UI for
+ * scheduling — the service itself never shows here.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimerScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { Prefs(context) }
+
+    var timers by remember { mutableStateOf(prefs.timers()) }
+    var editor by remember { mutableStateOf<MockTimer?>(null) }
+    var creating by remember { mutableStateOf(false) }
+
+    fun toast(res: Int) {
+        Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
+    }
+
+    fun refresh() {
+        timers = prefs.timers()
+    }
+
+    fun persist(list: List<MockTimer>) {
+        prefs.saveTimers(list)
+        TimerScheduler.scheduleAll(context)
+        refresh()
+    }
+
+    fun saveTimer(timer: MockTimer) {
+        val updated = if (timers.any { it.id == timer.id }) {
+            replaceMockTimer(timers, timer)
+        } else {
+            addMockTimer(timers, timer)
+        }
+        if (updated == null) {
+            toast(R.string.timers_full)
+            return
+        }
+        persist(updated)
+        toast(R.string.timer_saved)
+    }
+
+    fun deleteTimer(timer: MockTimer) {
+        val updated = removeMockTimer(timers, timer.id)
+        TimerScheduler.cancelOne(context, timer)
+        prefs.saveTimers(updated)
+        refresh()
+        toast(R.string.timer_deleted)
+    }
+
+    fun toggleTimer(timer: MockTimer, enabled: Boolean) {
+        persist(replaceMockTimer(timers, timer.copy(enabled = enabled)))
+        toast(if (enabled) R.string.timer_on else R.string.timer_off)
+    }
+
+    // System back: the editor goes back to the list, the
+    // list goes back to the map.
+    BackHandler {
+        if (editor != null) {
+            editor = null
+            creating = false
+        } else {
+            onBack()
+        }
+    }
+
+    val editing = editor
+    if (editing != null) {
+        TimerEditorScreen(
+            timer = editing,
+            isNew = creating,
+            favorites = prefs.favorites(),
+            defaultPoint = prefs.lastPoint(),
+            onSave = { saved ->
+                saveTimer(saved)
+                editor = null
+                creating = false
+            },
+            onDelete = if (creating) null else ({
+                deleteTimer(editing)
+                editor = null
+                creating = false
+            }),
+            onBack = {
+                editor = null
+                creating = false
+            }
+        )
+    } else {
+        SwipeBackPage(onBack = onBack) {
+            Scaffold(
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = { Text(stringResource(R.string.timer)) },
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.back)
+                                )
+                            }
+                        }
+                    )
+                }
+            ) { padding ->
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(horizontal = 16.dp)
+                ) {
+                    if (timers.isEmpty()) {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 48.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    Icons.Filled.Schedule,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.timer_empty_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.padding(top = 16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.timer_empty_body),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 8.dp)
+                                )
+                                Button(
+                                    onClick = {
+                                        editor = newMockTimer(
+                                            "",
+                                            prefs.lastPoint(),
+                                            TIMER_ACTION_START,
+                                            8, 0, true,
+                                            System.currentTimeMillis()
+                                        )
+                                        creating = true
+                                    },
+                                    modifier = Modifier.padding(top = 24.dp)
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = null)
+                                    Text(stringResource(R.string.add_timer))
+                                }
+                            }
+                        }
+                    } else {
+                        items(timers, key = { it.id }) { timer ->
+                            TimerRow(
+                                timer = timer,
+                                onEdit = {
+                                    editor = timer
+                                    creating = false
+                                },
+                                onToggle = { enabled -> toggleTimer(timer, enabled) },
+                                onDelete = { deleteTimer(timer) }
+                            )
+                        }
+                        item {
+                            Button(
+                                onClick = {
+                                    editor = newMockTimer(
+                                        "",
+                                        prefs.lastPoint(),
+                                        TIMER_ACTION_START,
+                                        8, 0, true,
+                                        System.currentTimeMillis()
+                                    )
+                                    creating = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 16.dp)
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = null)
+                                Text(stringResource(R.string.add_timer))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TimerRow(
+    timer: MockTimer,
+    onEdit: () -> Unit,
+    onToggle: (Boolean) -> Unit,
+    onDelete: () -> Unit
+) {
+    val whenText = if (timer.repeatDaily) {
+        stringResource(R.string.timer_repeat_daily)
+    } else {
+        stringResource(R.string.timer_repeat_once)
+    }
+    val actionText = if (timer.isStart) {
+        stringResource(R.string.timer_action_start)
+    } else {
+        stringResource(R.string.timer_action_stop)
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .clickable(onClick = onEdit)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = timer.name.ifBlank { formatPoint(timer.point) },
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = "$whenText ${formatTime(timer.hour, timer.minute)} · $actionText",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Text(
+                    text = if (timer.isStart) {
+                        formatPoint(timer.point)
+                    } else {
+                        stringResource(R.string.timer_stop_current)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = timer.enabled, onCheckedChange = onToggle)
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Filled.Delete, contentDescription = null)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimerEditorScreen(
+    timer: MockTimer,
+    isNew: Boolean,
+    favorites: List<SavedPlace>,
+    defaultPoint: LocationPoint,
+    onSave: (MockTimer) -> Unit,
+    onDelete: (() -> Unit)?,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+
+    var action by remember { mutableStateOf(timer.action) }
+    val timeState = rememberTimePickerState(
+        initialHour = timer.hour,
+        initialMinute = timer.minute,
+        is24Hour = true
+    )
+    var repeatDaily by remember { mutableStateOf(timer.repeatDaily) }
+    var name by remember { mutableStateOf(timer.name) }
+    var point by remember { mutableStateOf(if (timer.isStart) timer.point else defaultPoint) }
+    var showFavorites by remember { mutableStateOf(false) }
+    var timePassed by remember { mutableStateOf(false) }
+
+    fun toast(res: Int) {
+        Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
+    }
+
+    fun save() {
+        val finalName = name.trim().ifBlank { formatPoint(point) }.take(20)
+        val candidate = if (isNew) {
+            newMockTimer(
+                finalName, point, action,
+                timeState.hour, timeState.minute, repeatDaily,
+                System.currentTimeMillis()
+            )
+        } else {
+            timer.copy(
+                name = finalName,
+                latitude = point.latitude,
+                longitude = point.longitude,
+                action = action,
+                hour = timeState.hour,
+                minute = timeState.minute,
+                repeatDaily = repeatDaily
+            )
+        }
+        if (!candidate.repeatDaily &&
+            nextFireMillis(candidate, System.currentTimeMillis()) < 0
+        ) {
+            timePassed = true
+            toast(R.string.timer_time_passed)
+            return
+        }
+        onSave(candidate)
+    }
+
+    BackHandler(onBack = onBack)
+
+    SwipeBackPage(onBack = onBack) {
+        Scaffold(
+            topBar = {
+                CenterAlignedTopAppBar(
+                    title = {
+                        Text(
+                            if (isNew) stringResource(R.string.add_timer)
+                            else timer.name.ifBlank { formatPoint(timer.point) }
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back)
+                            )
+                        }
+                    }
+                )
+            }
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 24.dp)
+            ) {
+                item {
+                    Text(
+                        text = stringResource(R.string.timer),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+                    )
+                    CapsuleRow(
+                        options = listOf(
+                            stringResource(R.string.timer_action_start) to
+                                (action == TIMER_ACTION_START),
+                            stringResource(R.string.timer_action_stop) to
+                                (action == TIMER_ACTION_STOP)
+                        ),
+                        onSelect = { index ->
+                            action = if (index == 0) TIMER_ACTION_START else TIMER_ACTION_STOP
+                        }
+                    )
+                }
+                item {
+                    Text(
+                        text = stringResource(R.string.timer_time),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                    )
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            TimePicker(state = timeState)
+                        }
+                    }
+                    if (timePassed) {
+                        Text(
+                            text = stringResource(R.string.timer_time_passed),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+                item {
+                    Text(
+                        text = stringResource(R.string.timer_repeat_daily),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                    )
+                    CapsuleRow(
+                        options = listOf(
+                            stringResource(R.string.timer_repeat_daily) to repeatDaily,
+                            stringResource(R.string.timer_repeat_once) to !repeatDaily
+                        ),
+                        onSelect = { index -> repeatDaily = index == 0 }
+                    )
+                }
+                if (action == TIMER_ACTION_START) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.timer_point),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                        )
+                        Text(
+                            text = formatPoint(point),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text(stringResource(R.string.timer_name_hint)) },
+                            placeholder = { Text(formatPoint(point)) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp)
+                        )
+                        Row(
+                            modifier = Modifier.padding(top = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(onClick = {
+                                point = defaultPoint
+                                if (name.isBlank()) name = ""
+                            }) {
+                                Text(stringResource(R.string.timer_current_point))
+                            }
+                            OutlinedButton(onClick = { showFavorites = !showFavorites }) {
+                                Text(stringResource(R.string.timer_pick_favorite))
+                            }
+                        }
+                        if (showFavorites) {
+                            if (favorites.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.timer_no_favorites),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 12.dp)
+                                )
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 240.dp)
+                                        .padding(top = 8.dp)
+                                ) {
+                                    favorites.forEach { favorite ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    point = favorite.point
+                                                    name = favorite.name
+                                                    showFavorites = false
+                                                }
+                                                .padding(vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            RadioButton(
+                                                selected = samePlace(point, favorite.point),
+                                                onClick = {
+                                                    point = favorite.point
+                                                    name = favorite.name
+                                                    showFavorites = false
+                                                }
+                                            )
+                                            Column(modifier = Modifier.padding(start = 8.dp)) {
+                                                Text(
+                                                    text = favorite.name,
+                                                    style = MaterialTheme.typography.bodyLarge
+                                                )
+                                                Text(
+                                                    text = formatPoint(favorite.point),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Button(
+                        onClick = ::save,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 24.dp)
+                    ) {
+                        Text(stringResource(R.string.timer_save))
+                    }
+                    if (onDelete != null) {
+                        TextButton(
+                            onClick = onDelete,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.timer_delete),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+        }
+    }
+}

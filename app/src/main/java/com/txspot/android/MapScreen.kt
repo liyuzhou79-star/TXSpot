@@ -33,10 +33,12 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -113,6 +115,7 @@ fun MapScreen(
     onOpenSettings: () -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenTimers: () -> Unit,
     pendingPoint: PendingPoint?,
     onPendingConsumed: () -> Unit
 ) {
@@ -137,6 +140,9 @@ fun MapScreen(
     var showNameDialog by remember { mutableStateOf(false) }
     // A Start tap that arrived before the permission came back.
     var pendingStart by remember { mutableStateOf<PendingPoint?>(null) }
+    var showAutoStopDialog by remember { mutableStateOf(false) }
+    // Whole minutes left until the auto-stop fires, null = none.
+    var autoStopRemaining by remember { mutableStateOf<Int?>(null) }
 
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var markerRef by remember { mutableStateOf<Marker?>(null) }
@@ -150,18 +156,27 @@ fun MapScreen(
         hiddenCities = prefs.hiddenCities
     }
 
-    // Minutes counter while mocking.
+    // Minutes counter while mocking, plus the auto-stop
+    // countdown, refreshed on the same 10-second tick.
     LaunchedEffect(mocking) {
         if (mocking) {
             val start = mockingSince ?: System.currentTimeMillis()
             if (mockingSince == null) mockingSince = start
             while (true) {
-                mockingMinutes = ((System.currentTimeMillis() - start) / 60_000).toInt()
+                val now = System.currentTimeMillis()
+                mockingMinutes = ((now - start) / 60_000).toInt()
+                val stopAt = prefs.autoStopAtMillis
+                autoStopRemaining = if (stopAt > 0) {
+                    remainingMinutes(stopAt, now).takeIf { it > 0 }
+                } else {
+                    null
+                }
                 delay(10_000)
             }
         } else {
             mockingSince = null
             mockingMinutes = 0
+            autoStopRemaining = null
         }
     }
 
@@ -199,9 +214,24 @@ fun MapScreen(
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
     }
 
-    // Declared before startMocking: a local fun cannot see a
-    // val declared after it, so the callback does the start
-    // inline instead of calling startMocking.
+    // The single place that actually starts a feed, used by
+    // both the Start button and the permission callback, so
+    // the two paths can never drift apart. Applies the
+    // default auto-stop length when no per-session one is set.
+    fun beginMocking(mockPoint: LocationPoint, name: String?) {
+        val now = System.currentTimeMillis()
+        MockService.start(context, mockPoint)
+        mocking = true
+        mockingSince = now
+        if (prefs.autoStopAtMillis == 0L && prefs.defaultAutoStopMinutes > 0) {
+            prefs.autoStopAtMillis = now + prefs.defaultAutoStopMinutes * 60_000L
+        }
+        recordUse(mockPoint, name)
+    }
+
+    // Declared after beginMocking: the callback calls it,
+    // and a local fun cannot be seen from a val declared
+    // before it.
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -211,10 +241,7 @@ fun MapScreen(
         val pending = pendingStart
         pendingStart = null
         if (locationGranted && pending != null) {
-            MockService.start(context, pending.point)
-            mocking = true
-            mockingSince = System.currentTimeMillis()
-            recordUse(pending.point, pending.name)
+            beginMocking(pending.point, pending.name)
         } else if (pending != null) {
             toast(R.string.location_permission_needed)
         }
@@ -230,15 +257,13 @@ fun MapScreen(
             permissionLauncher.launch(locationPermissions())
             return
         }
-        MockService.start(context, mockPoint)
-        mocking = true
-        mockingSince = System.currentTimeMillis()
-        recordUse(mockPoint, name)
+        beginMocking(mockPoint, name)
     }
 
     fun stopMocking() {
         MockService.stop(context)
         mocking = false
+        prefs.autoStopAtMillis = 0L
     }
 
 
@@ -542,7 +567,13 @@ fun MapScreen(
                     }
                     Text(
                         text = if (mocking) {
-                            stringResource(R.string.status_mocking, mockingMinutes)
+                            val base = stringResource(R.string.status_mocking, mockingMinutes)
+                            val remaining = autoStopRemaining
+                            if (remaining != null) {
+                                "$base · ${stringResource(R.string.status_auto_stop, remaining)}"
+                            } else {
+                                base
+                            }
                         } else {
                             stringResource(R.string.status_not_started)
                         },
@@ -588,6 +619,23 @@ fun MapScreen(
                             Text(stringResource(R.string.history))
                         }
                     }
+                    Row(
+                        modifier = Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(onClick = onOpenTimers) {
+                            Icon(Icons.Filled.Schedule, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.timer))
+                        }
+                        if (mocking) {
+                            OutlinedButton(onClick = { showAutoStopDialog = true }) {
+                                Icon(Icons.Filled.Timer, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.auto_stop))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -623,6 +671,30 @@ fun MapScreen(
                     toast(R.string.favorite_saved)
                 }
                 showNameDialog = false
+            }
+        )
+    }
+
+    if (showAutoStopDialog) {
+        AutoStopDialog(
+            initialMinutes = autoStopRemaining,
+            onDismiss = { showAutoStopDialog = false },
+            onConfirm = { minutes ->
+                showAutoStopDialog = false
+                if (minutes == null) {
+                    prefs.autoStopAtMillis = 0L
+                    autoStopRemaining = null
+                    toast(R.string.auto_stop_off)
+                } else {
+                    prefs.autoStopAtMillis =
+                        System.currentTimeMillis() + minutes * 60_000L
+                    autoStopRemaining = minutes
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.auto_stop_set, minutes),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         )
     }
@@ -678,6 +750,107 @@ fun CoordinateDialog(
                     error = true
                 } else {
                     onConfirm(LocationPoint(lat, lon))
+                }
+            }) {
+                Text(stringResource(R.string.confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+/**
+ * Per-session auto-stop: how long this feed should keep
+ * running before it stops itself. Six capsule options in
+ * two rows of three; "custom" opens a minutes field.
+ * Returns null for "no auto-stop".
+ */
+@Composable
+fun AutoStopDialog(
+    initialMinutes: Int?,
+    onDismiss: () -> Unit,
+    onConfirm: (Int?) -> Unit
+) {
+    val minutesLabel = stringResource(R.string.auto_stop_minutes)
+    val fixed = listOf(5, 10, 30, 60)
+    val initialIndex = when (initialMinutes) {
+        null -> 0
+        5 -> 1
+        10 -> 2
+        30 -> 3
+        60 -> 4
+        else -> 5
+    }
+    var selected by remember { mutableStateOf(initialIndex) }
+    var customText by remember {
+        mutableStateOf(
+            if (initialIndex == 5) (initialMinutes ?: 0).toString() else ""
+        )
+    }
+    var error by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.auto_stop)) },
+        text = {
+            Column {
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.auto_stop_none) to (selected == 0),
+                        "5 $minutesLabel" to (selected == 1),
+                        "10 $minutesLabel" to (selected == 2)
+                    ),
+                    onSelect = { index -> selected = index }
+                )
+                Spacer(Modifier.height(8.dp))
+                CapsuleRow(
+                    options = listOf(
+                        "30 $minutesLabel" to (selected == 3),
+                        "60 $minutesLabel" to (selected == 4),
+                        stringResource(R.string.auto_stop_custom) to (selected == 5)
+                    ),
+                    onSelect = { index -> selected = index + 3 }
+                )
+                if (selected == 5) {
+                    OutlinedTextField(
+                        value = customText,
+                        onValueChange = { customText = it },
+                        label = { Text(stringResource(R.string.auto_stop_minutes)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 16.dp)
+                    )
+                    if (error) {
+                        Text(
+                            text = stringResource(R.string.auto_stop_invalid),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val minutes = when (selected) {
+                    0 -> null
+                    1 -> 5
+                    2 -> 10
+                    3 -> 30
+                    4 -> 60
+                    else -> customText.toIntOrNull()?.takeIf { it in 1..720 }
+                }
+                if (selected == 5 && minutes == null) {
+                    error = true
+                } else {
+                    onConfirm(minutes)
                 }
             }) {
                 Text(stringResource(R.string.confirm))

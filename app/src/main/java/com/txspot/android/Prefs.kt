@@ -79,4 +79,32 @@ class Prefs(context: Context) {
     fun saveHistory(list: List<SavedPlace>) {
         historyJson = encodeSavedPlaces(list)
     }
+
+    var timersJson: String
+        get() = prefs.getString("timers_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("timers_json", value).apply()
+
+    fun timers(): List<MockTimer> = decodeMockTimers(timersJson)
+    fun saveTimers(list: List<MockTimer>) {
+        timersJson = encodeMockTimers(list)
+    }
+
+    /**
+     * When the current feed should stop by itself, in
+     * epoch millis. 0 means no auto-stop is set. The service
+     * reads this on every feed tick, so the home screen can
+     * change it while a feed is running.
+     */
+    var autoStopAtMillis: Long
+        get() = prefs.getLong("auto_stop_at", 0L)
+        set(value) = prefs.edit().putLong("auto_stop_at", value).apply()
+
+    /**
+     * Default auto-stop length in minutes (0 = none, else
+     * 5/10/30/60). Applied at every manual start; the home
+     * screen dialog can override it for one session.
+     */
+    var defaultAutoStopMinutes: Int
+        get() = prefs.getInt("default_auto_stop_minutes", 0)
+        set(value) = prefs.edit().putInt("default_auto_stop_minutes", value).apply()
 }

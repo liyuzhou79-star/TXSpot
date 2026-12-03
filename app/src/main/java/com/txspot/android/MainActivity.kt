@@ -29,7 +29,8 @@ class MainActivity : ComponentActivity() {
                 when (screen) {
                     "settings" -> SettingsScreen(
                         onBack = { screen = "home" },
-                        onLanguageChanged = { recreate() }
+                        onLanguageChanged = { recreate() },
+                        onOpenTimers = { screen = "timers" }
                     )
                     "favorites" -> FavoritesScreen(
                         onBack = { screen = "home" },
@@ -45,10 +46,14 @@ class MainActivity : ComponentActivity() {
                             screen = "home"
                         }
                     )
+                    "timers" -> TimerScreen(
+                        onBack = { screen = "home" }
+                    )
                     else -> MapScreen(
                         onOpenSettings = { screen = "settings" },
                         onOpenFavorites = { screen = "favorites" },
                         onOpenHistory = { screen = "history" },
+                        onOpenTimers = { screen = "timers" },
                         pendingPoint = pending,
                         onPendingConsumed = { pending = null }
                     )

@@ -58,6 +58,16 @@ class MockService : Service() {
 
     private val feedTask = object : Runnable {
         override fun run() {
+            // Auto-stop: the feed ends itself once the set
+            // time is reached, even if the app is in the
+            // background. The check runs on every feed tick
+            // (every 5/10 seconds), so it fires within one
+            // tick of the set time.
+            val stopAt = Prefs(this@MockService).autoStopAtMillis
+            if (stopAt > 0 && System.currentTimeMillis() >= stopAt) {
+                stopInternal(auto = true)
+                return
+            }
             MockManager.setLocation(this@MockService, point)
             handler.postDelayed(this, intervalSeconds * 1000L)
         }
@@ -84,11 +94,7 @@ class MockService : Service() {
                     handler.post(feedTask)
                 }
                 ACTION_STOP -> {
-                    handler.removeCallbacks(feedTask)
-                    MockManager.stop(this)
-                    isRunning = false
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    stopInternal(auto = false)
                 }
                 // A START_STICKY restart arrives with a null
                 // intent. It matches no branch, and a service
@@ -120,6 +126,32 @@ class MockService : Service() {
         MockManager.stop(this)
         isRunning = false
         super.onDestroy()
+    }
+
+    /**
+     * Shared stop path for a manual stop and for the
+     * auto-stop timer. The auto path clears the stored stop
+     * time and tells the user it fired.
+     */
+    private fun stopInternal(auto: Boolean) {
+        handler.removeCallbacks(feedTask)
+        MockManager.stop(this)
+        isRunning = false
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        if (auto) {
+            Prefs(this).autoStopAtMillis = 0L
+            postTimerNotification(
+                this,
+                getString(R.string.timer_auto_stopped_title),
+                getString(R.string.timer_auto_stopped)
+            )
+            Toast.makeText(
+                this,
+                getString(R.string.timer_auto_stopped),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        stopSelf()
     }
 
     private fun buildNotification(): Notification {

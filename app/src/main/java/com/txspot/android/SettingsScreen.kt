@@ -3,6 +3,9 @@ package com.txspot.android
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -23,7 +26,9 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationCity
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +72,7 @@ private const val SUB_LANGUAGE = "language"
 private const val SUB_LAYER = "layer"
 private const val SUB_CITIES = "cities"
 private const val SUB_INTERVAL = "interval"
+private const val SUB_TIMER = "timer"
 private const val SUB_CACHE = "cache"
 private const val SUB_ABOUT = "about"
 
@@ -79,7 +85,11 @@ private const val SUB_ABOUT = "about"
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onLanguageChanged: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onLanguageChanged: () -> Unit,
+    onOpenTimers: () -> Unit = {}
+) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
 
@@ -88,8 +98,17 @@ fun SettingsScreen(onBack: () -> Unit, onLanguageChanged: () -> Unit) {
     var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
     var interval by remember { mutableStateOf(prefs.intervalSeconds) }
     var hiddenCities by remember { mutableStateOf(prefs.hiddenCities) }
+    var defaultAutoStop by remember { mutableStateOf(prefs.defaultAutoStopMinutes) }
+    var timerCount by remember { mutableStateOf(prefs.timers().size) }
     var cacheMb by remember {
         mutableStateOf(formatCacheMb(dirSizeBytes(osmdroidCacheDir(context))))
+    }
+
+    // The timer count can change on the timer pages, so
+    // refresh it every time the settings page changes.
+    LaunchedEffect(sub) {
+        timerCount = prefs.timers().size
+        defaultAutoStop = prefs.defaultAutoStopMinutes
     }
 
     fun toast(res: Int) {
@@ -192,6 +211,80 @@ fun SettingsScreen(onBack: () -> Unit, onLanguageChanged: () -> Unit) {
                 )
                 SubNote(stringResource(R.string.interval_note))
             }
+            SUB_TIMER -> SubPage(
+                title = stringResource(R.string.timer),
+                onBack = { sub = SUB_MAIN }
+            ) {
+                val exactOk = canScheduleExactAlarms(context)
+                Text(
+                    text = if (exactOk) {
+                        stringResource(R.string.exact_alarm_granted)
+                    } else {
+                        stringResource(R.string.exact_alarm_not_granted)
+                    },
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                SubNote(stringResource(R.string.exact_alarm_note))
+                Spacer(Modifier.height(12.dp))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Button(
+                        onClick = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.open_settings))
+                    }
+                } else {
+                    SubNote(stringResource(R.string.exact_alarm_not_needed))
+                }
+                Text(
+                    text = stringResource(R.string.default_auto_stop),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                )
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.auto_stop_none) to (defaultAutoStop == 0),
+                        "5" to (defaultAutoStop == 5),
+                        "10" to (defaultAutoStop == 10)
+                    ),
+                    onSelect = { index ->
+                        defaultAutoStop = when (index) {
+                            0 -> 0
+                            1 -> 5
+                            else -> 10
+                        }
+                        prefs.defaultAutoStopMinutes = defaultAutoStop
+                    }
+                )
+                Spacer(Modifier.height(8.dp))
+                CapsuleRow(
+                    options = listOf(
+                        "30" to (defaultAutoStop == 30),
+                        "60" to (defaultAutoStop == 60)
+                    ),
+                    onSelect = { index ->
+                        defaultAutoStop = if (index == 0) 30 else 60
+                        prefs.defaultAutoStopMinutes = defaultAutoStop
+                    }
+                )
+                SubNote(stringResource(R.string.default_auto_stop_note))
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.timers_summary, timerCount),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = onOpenTimers,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.go_to_timers))
+                }
+            }
             SUB_CACHE -> SubPage(
                 title = stringResource(R.string.tile_cache),
                 onBack = { sub = SUB_MAIN }
@@ -247,6 +340,7 @@ fun SettingsScreen(onBack: () -> Unit, onLanguageChanged: () -> Unit) {
                 tileLayer = tileLayer,
                 interval = interval,
                 hiddenCities = hiddenCities,
+                timerCount = timerCount,
                 onBack = onBack,
                 onOpen = { sub = it }
             )
@@ -261,6 +355,7 @@ fun SettingsMainPage(
     tileLayer: String,
     interval: Int,
     hiddenCities: Set<String>,
+    timerCount: Int,
     onBack: () -> Unit,
     onOpen: (String) -> Unit
 ) {
@@ -325,6 +420,12 @@ fun SettingsMainPage(
                         stringResource(R.string.interval_10s)
                     },
                     onClick = { onOpen(SUB_INTERVAL) }
+                )
+                SettingsRow(
+                    icon = Icons.Filled.Schedule,
+                    title = stringResource(R.string.timer),
+                    summary = stringResource(R.string.timers_summary, timerCount),
+                    onClick = { onOpen(SUB_TIMER) }
                 )
                 SettingsRow(
                     icon = Icons.Filled.Cached,

@@ -1,0 +1,121 @@
+package com.txspot.android
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Calendar
+
+class TimerTest {
+
+    private fun timerAt(
+        hour: Int,
+        minute: Int,
+        repeatDaily: Boolean,
+        action: String = TIMER_ACTION_START
+    ): MockTimer = MockTimer(
+        "id", "Test", 39.9042, 116.4074,
+        action, hour, minute, repeatDaily, true, 0L
+    )
+
+    /** A fixed "now": 2026-12-04 10:00 local time. */
+    private fun nowAt(hour: Int, minute: Int): Long =
+        Calendar.getInstance().apply {
+            set(2026, Calendar.DECEMBER, 4, hour, minute, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+    private fun hourMinute(millis: Long): Pair<Int, Int> =
+        Calendar.getInstance().apply { timeInMillis = millis }.let {
+            it.get(Calendar.HOUR_OF_DAY) to it.get(Calendar.MINUTE)
+        }
+
+    @Test
+    fun nextFire_daily_beforeTime_isToday() {
+        val next = nextFireMillis(timerAt(10, 30, true), nowAt(10, 0))
+        assertEquals(10 to 30, hourMinute(next))
+        assertTrue(next > nowAt(10, 0))
+    }
+
+    @Test
+    fun nextFire_daily_afterTime_isTomorrow() {
+        val next = nextFireMillis(timerAt(9, 0, true), nowAt(10, 0))
+        assertEquals(9 to 0, hourMinute(next))
+        assertTrue(next > nowAt(10, 0))
+    }
+
+    @Test
+    fun nextFire_oneOff_afterTime_isMinusOne() {
+        assertEquals(-1, nextFireMillis(timerAt(9, 0, false), nowAt(10, 0)))
+    }
+
+    @Test
+    fun nextFire_oneOff_beforeTime_isToday() {
+        val next = nextFireMillis(timerAt(11, 0, false), nowAt(10, 0))
+        assertEquals(11 to 0, hourMinute(next))
+    }
+
+    @Test
+    fun nextFire_midnightRollsOver() {
+        // Now 00:05, timer 23:55 -> today; timer 00:01 -> tomorrow.
+        val late = nextFireMillis(timerAt(23, 55, true), nowAt(0, 5))
+        assertEquals(23 to 55, hourMinute(late))
+        val early = nextFireMillis(timerAt(0, 1, true), nowAt(0, 5))
+        assertEquals(0 to 1, hourMinute(early))
+        assertTrue(early > late)
+    }
+
+    @Test
+    fun formatTime_zeroPads() {
+        assertEquals("08:30", formatTime(8, 30))
+        assertEquals("00:05", formatTime(0, 5))
+        assertEquals("23:59", formatTime(23, 59))
+    }
+
+    @Test
+    fun remainingMinutes_roundsUp() {
+        val now = 1_000_000L
+        assertEquals(2, remainingMinutes(now + 61_000, now))
+        assertEquals(1, remainingMinutes(now + 60_000, now))
+        assertEquals(1, remainingMinutes(now + 1_000, now))
+        assertEquals(0, remainingMinutes(now, now))
+        assertEquals(0, remainingMinutes(0L, now))
+    }
+
+    @Test
+    fun encodeDecode_roundTrip() {
+        val timers = listOf(
+            timerAt(8, 30, true),
+            timerAt(22, 0, false, TIMER_ACTION_STOP).copy(name = "Stop")
+        )
+        val decoded = decodeMockTimers(encodeMockTimers(timers))
+        assertEquals(2, decoded.size)
+        assertEquals(8, decoded[0].hour)
+        assertEquals(TIMER_ACTION_STOP, decoded[1].action)
+        assertEquals("Stop", decoded[1].name)
+    }
+
+    @Test
+    fun decode_badJson_isEmpty() {
+        assertTrue(decodeMockTimers("not json").isEmpty())
+        assertTrue(decodeMockTimers("[{\"action\":\"nope\"}]").isEmpty())
+        assertTrue(decodeMockTimers("").isEmpty())
+    }
+
+    @Test
+    fun addTimer_fullAt20_returnsNull() {
+        val full = (1..20).map { timerAt(8, 0, true).copy(id = "id$it") }
+        assertNull(addMockTimer(full, timerAt(9, 0, true)))
+        assertEquals(20, addMockTimer(full.take(19), timerAt(9, 0, true))?.size)
+    }
+
+    @Test
+    fun replaceAndRemove_work() {
+        val one = timerAt(8, 30, true)
+        val two = timerAt(9, 0, true).copy(id = "two")
+        val list = listOf(one, two)
+        val replaced = replaceMockTimer(list, one.copy(hour = 7))
+        assertEquals(7, replaced[0].hour)
+        assertEquals(1, removeMockTimer(list, "two").size)
+    }
+}
