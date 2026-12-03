@@ -89,6 +89,51 @@ class Prefs(context: Context) {
         timersJson = encodeMockTimers(list)
     }
 
+    /** The route being edited: just stops, no name yet. */
+    var draftRouteJson: String
+        get() = prefs.getString("draft_route_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("draft_route_json", value).apply()
+
+    fun draftRoute(): List<LocationPoint> = decodeStops(draftRouteJson)
+    fun saveDraftRoute(stops: List<LocationPoint>) {
+        draftRouteJson = encodeStops(stops)
+    }
+
+    /** Draft speed in km/h, and what happens at the last stop. */
+    var draftSpeedKmh: Double
+        get() = prefs.getString("draft_speed_kmh", null)?.toDoubleOrNull()
+            ?.takeIf { isValidSpeedKmh(it) } ?: SPEED_WALK_KMH
+        set(value) = prefs.edit().putString("draft_speed_kmh", value.toString()).apply()
+
+    var draftLoop: Boolean
+        get() = prefs.getBoolean("draft_loop", false)
+        set(value) = prefs.edit().putBoolean("draft_loop", value).apply()
+
+    var savedRoutesJson: String
+        get() = prefs.getString("saved_routes_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("saved_routes_json", value).apply()
+
+    fun savedRoutes(): List<SavedRoute> = decodeSavedRoutes(savedRoutesJson)
+    fun saveSavedRoutes(list: List<SavedRoute>) {
+        savedRoutesJson = encodeSavedRoutes(list)
+    }
+
+    /**
+     * The walk in progress, if any. Written every few
+     * seconds while walking so a killed service can resume
+     * it; cleared on stop or finish.
+     */
+    var activeRouteWalkJson: String?
+        get() = prefs.getString("active_route_walk_json", null)
+        set(value) = prefs.edit().putString("active_route_walk_json", value).apply()
+
+    fun activeRouteWalk(): RouteWalkState? =
+        activeRouteWalkJson?.let { decodeRouteWalkState(it) }
+
+    fun saveActiveRouteWalk(state: RouteWalkState?) {
+        activeRouteWalkJson = state?.let { encodeRouteWalkState(it) }
+    }
+
     /**
      * When the current feed should stop by itself, in
      * epoch millis. 0 means no auto-stop is set. The service

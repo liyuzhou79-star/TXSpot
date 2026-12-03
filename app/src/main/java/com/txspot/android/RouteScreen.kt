@@ -1,0 +1,760 @@
+package com.txspot.android
+
+import android.Manifest
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddLocation
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlin.math.ceil
+
+/** Everything needed to start one walk, handed to the permission callback. */
+private data class RouteWalkRequest(
+    val routeId: String,
+    val name: String,
+    val stops: List<LocationPoint>,
+    val speedMps: Double,
+    val loop: Boolean
+)
+
+/** "1.2 km" / "350 m", bilingual. */
+@Composable
+fun formatDistance(meters: Double): String =
+    if (meters >= 1000) {
+        stringResource(
+            R.string.distance_km,
+            String.format(java.util.Locale.US, "%.1f", meters / 1000.0)
+        )
+    } else {
+        stringResource(R.string.distance_m, meters.toInt())
+    }
+
+/** Whole minutes for a distance at a speed, rounded up. */
+fun routeMinutes(lengthMeters: Double, speedMps: Double): Int {
+    if (speedMps <= 0) return 0
+    return ceil(lengthMeters / speedMps / 60.0).toInt().coerceAtLeast(1)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RouteScreen(
+    onBack: () -> Unit,
+    onEditOnMap: () -> Unit
+) {
+    val context = LocalContext.current
+    val prefs = remember { Prefs(context) }
+
+    var draftStops by remember { mutableStateOf(prefs.draftRoute()) }
+    var speedKmh by remember { mutableStateOf(prefs.draftSpeedKmh) }
+    var speedIndex by remember {
+        mutableIntStateOf(
+            when (speedKmh) {
+                SPEED_WALK_KMH -> 0
+                SPEED_BIKE_KMH -> 1
+                SPEED_CAR_KMH -> 2
+                else -> 3
+            }
+        )
+    }
+    var customSpeedText by remember {
+        mutableStateOf(if (speedIndex == 3) speedKmh.toString() else "")
+    }
+    var customSpeedError by remember { mutableStateOf(false) }
+    var loop by remember { mutableStateOf(prefs.draftLoop) }
+    var savedRoutes by remember { mutableStateOf(prefs.savedRoutes()) }
+    var favorites by remember { mutableStateOf(prefs.favorites()) }
+    var routeName by remember {
+        mutableStateOf(context.getString(R.string.route_default_name, savedRoutes.size + 1))
+    }
+    var showClearConfirm by remember { mutableStateOf(false) }
+    var deleteSaved by remember { mutableStateOf<SavedRoute?>(null) }
+    var mockSelected by remember { mutableStateOf(MockManager.isMockAppSelected(context)) }
+    var pendingWalk by remember { mutableStateOf<RouteWalkRequest?>(null) }
+    // Ticks once a second so the walking progress below stays fresh.
+    var walkTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        mockSelected = MockManager.isMockAppSelected(context)
+        while (true) {
+            delay(1000)
+            walkTick++
+        }
+    }
+
+    fun toast(res: Int) {
+        Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
+    }
+
+    fun toastText(text: String) {
+        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    }
+
+    fun persistDraft(stops: List<LocationPoint>) {
+        draftStops = stops
+        prefs.saveDraftRoute(stops)
+    }
+
+    fun currentSpeedMps(): Double {
+        if (speedIndex != 3) return speedToMps(speedKmh)
+        val custom = customSpeedText.toDoubleOrNull()
+        return if (custom != null && isValidSpeedKmh(custom)) speedToMps(custom) else -1.0
+    }
+
+    // Declared before the launcher below: the callback calls
+    // it, and a local fun cannot be seen from a val declared
+    // before it.
+    fun beginRouteWalk(request: RouteWalkRequest) {
+        MockService.startRoute(
+            context, request.routeId, request.name,
+            request.stops, request.speedMps, request.loop
+        )
+        toast(R.string.route_started)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val locationGranted =
+            result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        val pending = pendingWalk
+        pendingWalk = null
+        if (locationGranted && pending != null) {
+            beginRouteWalk(pending)
+        } else if (pending != null) {
+            toast(R.string.location_permission_needed)
+        }
+    }
+
+    fun startRouteWalk(request: RouteWalkRequest) {
+        if (!mockSelected) {
+            toast(R.string.route_need_mock_app)
+            onBack()
+            return
+        }
+        if (!hasLocationPermission(context)) {
+            pendingWalk = request
+            permissionLauncher.launch(locationPermissions())
+            return
+        }
+        beginRouteWalk(request)
+    }
+
+    fun startDraftWalk() {
+        if (draftStops.size < MIN_ROUTE_STOPS) {
+            toast(R.string.route_need_two_stops)
+            return
+        }
+        val speed = currentSpeedMps()
+        if (speed <= 0) {
+            customSpeedError = true
+            return
+        }
+        startRouteWalk(
+            RouteWalkRequest(
+                routeId = "draft",
+                // The draft has no saved name; the notification
+                // shows the first stop instead.
+                name = formatPoint(draftStops.first()),
+                stops = draftStops,
+                speedMps = speed,
+                loop = loop
+            )
+        )
+    }
+
+    fun stopWalk() {
+        MockService.stop(context)
+        toast(R.string.route_stopped)
+    }
+
+    fun saveRoute() {
+        val name = routeName.trim()
+        if (name.isEmpty()) {
+            toast(R.string.name_length_error)
+            return
+        }
+        val updated = addSavedRoute(
+            savedRoutes,
+            newSavedRoute(name, draftStops, System.currentTimeMillis())
+        )
+        if (updated == null) {
+            toast(R.string.routes_full)
+            return
+        }
+        savedRoutes = updated
+        prefs.saveSavedRoutes(updated)
+        routeName = context.getString(R.string.route_default_name, updated.size + 1)
+        toast(R.string.route_saved)
+    }
+
+    // The walk in progress, read live from the service.
+    @Suppress("UNUSED_VARIABLE")
+    val tick = walkTick
+    val walking = MockService.isRouteWalking
+    val walkStops = MockService.routeStopsSnapshot
+    val walkCovered = MockService.routeDistanceCovered
+    val walkTotal = MockService.routeTotalLength
+
+    BackHandler(onBack = onBack)
+
+    SwipeBackPage(onBack = onBack) {
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text(stringResource(R.string.route)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back)
+                        )
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item { Spacer(Modifier.height(4.dp)) }
+
+            // Walking progress, shown while a walk is running.
+            if (walking && walkStops.size >= MIN_ROUTE_STOPS) {
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = stringResource(R.string.route_walking, MockService.routeName ?: ""),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.route_status_short,
+                                    stationIndexAtDistance(walkStops, walkCovered),
+                                    walkStops.size,
+                                    formatDistance(remainingMeters(walkStops, walkCovered)),
+                                    routeMinutes(remainingMeters(walkStops, walkCovered), MockService.routeSpeedMps)
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            LinearProgressIndicator(
+                                progress = { (walkCovered / walkTotal).toFloat().coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp)
+                            )
+                            OutlinedButton(
+                                onClick = ::stopWalk,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp)
+                            ) {
+                                Text(stringResource(R.string.stop))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Current route: the stops being edited.
+            item {
+                Text(
+                    text = stringResource(R.string.route_stops),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = stringResource(R.string.route_stops_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                OutlinedButton(
+                    onClick = onEditOnMap,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                ) {
+                    Icon(Icons.Filled.AddLocation, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.route_add_on_map))
+                }
+            }
+
+            if (draftStops.isEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            Icons.Filled.Route,
+                            contentDescription = null,
+                            modifier = Modifier.size(48.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = stringResource(R.string.route_empty_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(top = 12.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.route_empty_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                }
+            } else {
+                itemsIndexed(draftStops, key = { index, _ -> index }) { index, stop ->
+                    StopRow(
+                        index = index,
+                        point = stop,
+                        name = favorites.firstOrNull { samePlace(it.point, stop) }?.name,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < draftStops.size - 1,
+                        onMoveUp = { persistDraft(moveRouteStop(draftStops, index, -1)) },
+                        onMoveDown = { persistDraft(moveRouteStop(draftStops, index, 1)) },
+                        onDelete = { persistDraft(removeRouteStop(draftStops, index)) }
+                    )
+                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.route_summary,
+                                draftStops.size,
+                                formatDistance(routeLengthMeters(draftStops)),
+                                routeMinutes(routeLengthMeters(draftStops), currentSpeedMps().takeIf { it > 0 } ?: speedToMps(speedKmh))
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(onClick = { showClearConfirm = true }) {
+                            Text(stringResource(R.string.route_clear))
+                        }
+                    }
+                }
+            }
+
+            // Add stops from favorites.
+            item {
+                Text(
+                    text = stringResource(R.string.route_from_favorites),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                if (favorites.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.route_no_favorites),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+            }
+            items(favorites, key = { it.id }) { place ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = place.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = formatPoint(place.point),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = {
+                        val updated = addRouteStop(draftStops, place.point)
+                        if (updated == null) {
+                            toast(R.string.route_full)
+                        } else {
+                            persistDraft(updated)
+                        }
+                    }) {
+                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.route_add_on_map))
+                    }
+                }
+            }
+
+            // Speed capsules.
+            item {
+                Text(
+                    text = stringResource(R.string.route_speed),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.speed_walk) to (speedIndex == 0),
+                        stringResource(R.string.speed_bike) to (speedIndex == 1)
+                    ),
+                    onSelect = { index ->
+                        speedIndex = index
+                        speedKmh = if (index == 0) SPEED_WALK_KMH else SPEED_BIKE_KMH
+                        prefs.draftSpeedKmh = speedKmh
+                    }
+                )
+                Spacer(Modifier.height(8.dp))
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.speed_car) to (speedIndex == 2),
+                        stringResource(R.string.speed_custom) to (speedIndex == 3)
+                    ),
+                    onSelect = { index ->
+                        speedIndex = if (index == 0) 2 else 3
+                        if (index == 0) {
+                            speedKmh = SPEED_CAR_KMH
+                            prefs.draftSpeedKmh = speedKmh
+                        }
+                    }
+                )
+                if (speedIndex == 3) {
+                    OutlinedTextField(
+                        value = customSpeedText,
+                        onValueChange = {
+                            customSpeedText = it
+                            customSpeedError = false
+                        },
+                        label = { Text(stringResource(R.string.speed_custom_hint)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                    )
+                    if (customSpeedError) {
+                        Text(
+                            text = stringResource(R.string.speed_custom_invalid),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            // What happens at the last stop.
+            item {
+                Text(
+                    text = stringResource(R.string.route_end),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.route_end_stop) to (!loop),
+                        stringResource(R.string.route_end_loop) to loop
+                    ),
+                    onSelect = { index ->
+                        loop = index == 1
+                        prefs.draftLoop = loop
+                    }
+                )
+            }
+
+            // Start walking.
+            item {
+                Button(
+                    onClick = ::startDraftWalk,
+                    enabled = draftStops.size >= MIN_ROUTE_STOPS && !walking,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.route_start))
+                }
+            }
+
+            // Save the draft as a named route.
+            item {
+                Text(
+                    text = stringResource(R.string.route_save),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                OutlinedTextField(
+                    value = routeName,
+                    onValueChange = { routeName = it },
+                    placeholder = { Text(stringResource(R.string.route_name_hint)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                )
+                OutlinedButton(
+                    onClick = ::saveRoute,
+                    enabled = draftStops.size >= MIN_ROUTE_STOPS,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    Text(stringResource(R.string.route_save))
+                }
+            }
+
+            // Saved routes.
+            item {
+                Text(
+                    text = stringResource(R.string.route_saved_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                if (savedRoutes.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.route_no_saved),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+            }
+            items(savedRoutes, key = { it.id }) { route ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            persistDraft(route.stops)
+                            toast(R.string.route_loaded)
+                        }
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = route.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.route_summary,
+                                route.stops.size,
+                                formatDistance(routeLengthMeters(route.stops)),
+                                routeMinutes(routeLengthMeters(route.stops), speedToMps(speedKmh))
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { deleteSaved = route }) {
+                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.place_deleted))
+                            }
+                            FilledTonalButton(onClick = {
+                                startRouteWalk(
+                                    RouteWalkRequest(
+                                        routeId = route.id,
+                                        name = route.name,
+                                        stops = route.stops,
+                                        speedMps = currentSpeedMps().takeIf { it > 0 }
+                                            ?: speedToMps(speedKmh),
+                                        loop = loop
+                                    )
+                                )
+                                // Remember this route was used.
+                                val used = replaceSavedRoute(
+                                    savedRoutes,
+                                    route.copy(lastUsedAt = System.currentTimeMillis())
+                                )
+                                savedRoutes = used
+                                prefs.saveSavedRoutes(used)
+                            }) {
+                                Text(stringResource(R.string.route_start))
+                            }
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+    }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            title = { Text(stringResource(R.string.route_clear)) },
+            text = { Text(stringResource(R.string.route_clear_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    persistDraft(emptyList())
+                    showClearConfirm = false
+                    toast(R.string.route_cleared)
+                }) {
+                    Text(stringResource(R.string.route_clear))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    deleteSaved?.let { route ->
+        AlertDialog(
+            onDismissRequest = { deleteSaved = null },
+            title = { Text(stringResource(R.string.place_deleted)) },
+            text = { Text(route.name) },
+            confirmButton = {
+                TextButton(onClick = {
+                    savedRoutes = removeSavedRoute(savedRoutes, route.id)
+                    prefs.saveSavedRoutes(savedRoutes)
+                    deleteSaved = null
+                    toast(R.string.place_deleted)
+                }) {
+                    Text(stringResource(R.string.confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteSaved = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+}
+
+/** One stop in the draft: number badge, name/coords, reorder, delete. */
+@Composable
+fun StopRow(
+    index: Int,
+    point: LocationPoint,
+    name: String?,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(
+                        MaterialTheme.colorScheme.primary,
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "${index + 1}",
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp)
+            ) {
+                Text(
+                    text = name ?: formatPoint(point),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (name != null) {
+                    Text(
+                        text = formatPoint(point),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            IconButton(onClick = onMoveUp, enabled = canMoveUp) {
+                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null)
+            }
+            IconButton(onClick = onMoveDown, enabled = canMoveDown) {
+                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null)
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.place_deleted))
+            }
+        }
+    }
+}

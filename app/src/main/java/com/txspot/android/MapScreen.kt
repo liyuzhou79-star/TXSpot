@@ -4,6 +4,11 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
@@ -33,6 +38,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -63,6 +69,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -77,6 +84,8 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Overlay
+import org.osmdroid.views.overlay.Polyline
 import java.io.File
 
 /**
@@ -116,12 +125,17 @@ fun MapScreen(
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenTimers: () -> Unit,
+    onOpenRoutes: () -> Unit,
+    routeEditMode: Boolean,
+    onRouteEditModeChange: (Boolean) -> Unit,
     pendingPoint: PendingPoint?,
     onPendingConsumed: () -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     val scope = rememberCoroutineScope()
+    val routeLineColor = android.graphics.Color.parseColor("#9E9E9E")
+    val routeWalkedColor = MaterialTheme.colorScheme.primary.toArgb()
 
     var point by remember { mutableStateOf(prefs.lastPoint()) }
     var mocking by remember { mutableStateOf(MockService.isRunning) }
@@ -143,6 +157,18 @@ fun MapScreen(
     var showAutoStopDialog by remember { mutableStateOf(false) }
     // Whole minutes left until the auto-stop fires, null = none.
     var autoStopRemaining by remember { mutableStateOf<Int?>(null) }
+    // The draft route, and the walk in progress (if any).
+    var draftStops by remember { mutableStateOf(prefs.draftRoute()) }
+    var routeWalking by remember { mutableStateOf(MockService.isRouteWalking) }
+    var routeWalked by remember { mutableStateOf(MockService.routeDistanceCovered) }
+    var routeTotal by remember { mutableStateOf(MockService.routeTotalLength) }
+    var routeWalkName by remember { mutableStateOf(MockService.routeName) }
+    var routeWalkStops by remember { mutableStateOf(MockService.routeStopsSnapshot) }
+    // Signature of the route overlays currently drawn, so a
+    // search keystroke does not rebuild them for nothing.
+    // Plain refs, not snapshot state: the AndroidView update
+    // block writes them outside composition.
+    val routeOverlayState = remember { RouteOverlayState() }
 
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var markerRef by remember { mutableStateOf<Marker?>(null) }
@@ -154,10 +180,14 @@ fun MapScreen(
         mocking = MockService.isRunning
         favorites = prefs.favorites()
         hiddenCities = prefs.hiddenCities
+        draftStops = prefs.draftRoute()
+        routeWalking = MockService.isRouteWalking
     }
 
     // Minutes counter while mocking, plus the auto-stop
-    // countdown, refreshed on the same 10-second tick.
+    // countdown and the route-walk position, refreshed on a
+    // one-second tick so the pin follows the route instead
+    // of jumping every 10 seconds.
     LaunchedEffect(mocking) {
         if (mocking) {
             val start = mockingSince ?: System.currentTimeMillis()
@@ -171,12 +201,38 @@ fun MapScreen(
                 } else {
                     null
                 }
-                delay(10_000)
+                if (MockService.isRouteWalking) {
+                    routeWalking = true
+                    routeWalked = MockService.routeDistanceCovered
+                    routeTotal = MockService.routeTotalLength
+                    routeWalkName = MockService.routeName
+                    routeWalkStops = MockService.routeStopsSnapshot
+                    MockService.currentRoutePoint?.let { walked ->
+                        point = walked
+                        markerRef?.let { marker ->
+                            marker.position = GeoPoint(walked.latitude, walked.longitude)
+                            mapViewRef?.invalidate()
+                        }
+                    }
+                } else if (routeWalking) {
+                    // The walk just ended (finished or stopped):
+                    // keep the last walked point as the current
+                    // point, then fall back to the idle state.
+                    routeWalking = false
+                    routeWalked = 0.0
+                    routeTotal = 0.0
+                    routeWalkName = null
+                    routeWalkStops = emptyList()
+                    prefs.saveLastPoint(point)
+                    mocking = MockService.isRunning
+                }
+                delay(1_000)
             }
         } else {
             mockingSince = null
             mockingMinutes = 0
             autoStopRemaining = null
+            routeWalking = false
         }
     }
 
@@ -325,7 +381,27 @@ fun MapScreen(
                     val events = MapEventsOverlay(object : MapEventsReceiver {
                         override fun singleTapConfirmedHelper(p: GeoPoint): Boolean = false
                         override fun longPressHelper(p: GeoPoint): Boolean {
-                            moveMarkerTo(LocationPoint(p.latitude, p.longitude), false)
+                            if (routeEditMode) {
+                                // Editing a route: a long-press
+                                // adds a stop instead of moving
+                                // the pin.
+                                val updated = addRouteStop(
+                                    draftStops,
+                                    LocationPoint(p.latitude, p.longitude)
+                                )
+                                if (updated == null) {
+                                    Toast.makeText(
+                                        ctx,
+                                        ctx.getString(R.string.route_full),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    draftStops = updated
+                                    prefs.saveDraftRoute(updated)
+                                }
+                            } else {
+                                moveMarkerTo(LocationPoint(p.latitude, p.longitude), false)
+                            }
                             return true
                         }
                     })
@@ -343,6 +419,31 @@ fun MapScreen(
                     val wanted = tileSourceFor(tileLayer)
                     if (mapView.tileProvider.tileSource.name() != wanted.name()) {
                         mapView.setTileSource(wanted)
+                    }
+                    // Route overlays: rebuilt only when the
+                    // route, the walked distance, or the mode
+                    // changed, so typing in search does not
+                    // redraw them for nothing.
+                    val shownStops = if (routeWalking) routeWalkStops else draftStops
+                    val walkedMeters = if (routeWalking) routeWalked.toInt() else -1
+                    val key = buildString {
+                        append(shownStops.joinToString(";") {
+                            String.format(
+                                java.util.Locale.US, "%.6f,%.6f",
+                                it.latitude, it.longitude
+                            )
+                        })
+                        append("#").append(walkedMeters)
+                    }
+                    if (key != routeOverlayState.key) {
+                        routeOverlayState.key = key
+                        mapView.overlays.removeAll(routeOverlayState.overlays)
+                        routeOverlayState.overlays = buildRouteOverlays(
+                            mapView, context, shownStops, walkedMeters,
+                            routeWalking, routeLineColor, routeWalkedColor
+                        )
+                        mapView.overlays.addAll(routeOverlayState.overlays)
+                        mapView.invalidate()
                     }
                 },
                 onRelease = { it.onDetach() }
@@ -433,32 +534,62 @@ fun MapScreen(
                 }
             }
 
-            // Mock-app-not-selected guide, under the top bar.
-            if (!mockSelected && !searchActive) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = stringResource(R.string.mock_guide_title),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = stringResource(R.string.mock_guide_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                        Button(
-                            onClick = {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-                                )
-                            },
-                            modifier = Modifier.padding(top = 12.dp)
-                        ) {
-                            Text(stringResource(R.string.go_to_settings))
+            // Route edit banner + mock-app-not-selected guide,
+            // stacked under the top bar.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (routeEditMode && !searchActive) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = stringResource(R.string.route_editing),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = stringResource(R.string.route_stops_count, draftStops.size) +
+                                    " · " + stringResource(R.string.route_edit_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            Row(modifier = Modifier.padding(top = 12.dp)) {
+                                OutlinedButton(onClick = { onRouteEditModeChange(false) }) {
+                                    Text(stringResource(R.string.route_done_editing))
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Button(onClick = onOpenRoutes) {
+                                    Text(stringResource(R.string.go_to_routes))
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!mockSelected && !searchActive) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = stringResource(R.string.mock_guide_title),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = stringResource(R.string.mock_guide_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                            Button(
+                                onClick = {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                                    )
+                                },
+                                modifier = Modifier.padding(top = 12.dp)
+                            ) {
+                                Text(stringResource(R.string.go_to_settings))
+                            }
                         }
                     }
                 }
@@ -566,7 +697,17 @@ fun MapScreen(
                         }
                     }
                     Text(
-                        text = if (mocking) {
+                        text = if (routeWalking) {
+                            val remaining = remainingMeters(routeWalkStops, routeWalked)
+                            stringResource(R.string.route_walking, routeWalkName ?: "") +
+                                " · " + stringResource(
+                                    R.string.route_status_short,
+                                    stationIndexAtDistance(routeWalkStops, routeWalked),
+                                    routeWalkStops.size,
+                                    formatDistance(remaining),
+                                    routeMinutes(remaining, MockService.routeSpeedMps)
+                                )
+                        } else if (mocking) {
                             val base = stringResource(R.string.status_mocking, mockingMinutes)
                             val remaining = autoStopRemaining
                             if (remaining != null) {
@@ -627,6 +768,11 @@ fun MapScreen(
                             Icon(Icons.Filled.Schedule, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.timer))
+                        }
+                        OutlinedButton(onClick = onOpenRoutes) {
+                            Icon(Icons.Filled.Route, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.route))
                         }
                         if (mocking) {
                             OutlinedButton(onClick = { showAutoStopDialog = true }) {
@@ -862,4 +1008,94 @@ fun AutoStopDialog(
             }
         }
     )
+}
+
+/** Plain holder for the drawn route overlays (see MapScreen). */
+private class RouteOverlayState {
+    var key = ""
+    var overlays: List<Overlay> = emptyList()
+}
+
+/**
+ * The route drawn on the map: the whole route as a grey
+ * line, the walked part in the theme colour on top, and
+ * one numbered bubble per stop. The stop the walker is
+ * heading for gets a white ring so it stands out.
+ */
+private fun buildRouteOverlays(
+    mapView: MapView,
+    context: Context,
+    stops: List<LocationPoint>,
+    walkedMeters: Int,
+    walking: Boolean,
+    lineColor: Int,
+    walkedColor: Int
+): List<Overlay> {
+    if (stops.isEmpty()) return emptyList()
+    val out = ArrayList<Overlay>()
+    if (stops.size >= 2) {
+        val full = Polyline().apply {
+            setPoints(stops.map { GeoPoint(it.latitude, it.longitude) })
+            outlinePaint.color = lineColor
+            outlinePaint.strokeWidth = 8f
+            outlinePaint.style = Paint.Style.STROKE
+            outlinePaint.isAntiAlias = true
+        }
+        out.add(full)
+        if (walking && walkedMeters > 0) {
+            val walkedPoints = subRoutePoints(stops, walkedMeters.toDouble())
+            if (walkedPoints.size >= 2) {
+                val walked = Polyline().apply {
+                    setPoints(walkedPoints.map { GeoPoint(it.latitude, it.longitude) })
+                    outlinePaint.color = walkedColor
+                    outlinePaint.strokeWidth = 8f
+                    outlinePaint.style = Paint.Style.STROKE
+                    outlinePaint.isAntiAlias = true
+                }
+                out.add(walked)
+            }
+        }
+    }
+    val targetStation =
+        if (walking) stationIndexAtDistance(stops, walkedMeters.toDouble()) else -1
+    stops.forEachIndexed { index, stop ->
+        val marker = Marker(mapView).apply {
+            position = GeoPoint(stop.latitude, stop.longitude)
+            icon = numberedStopIcon(context, index + 1, index + 1 == targetStation)
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            // Swallow taps: the bubble is a label, not a button.
+            setOnMarkerClickListener { _, _ -> true }
+        }
+        out.add(marker)
+    }
+    return out
+}
+
+/** A purple circle with a white number, drawn in code — no asset needed. */
+private fun numberedStopIcon(context: Context, number: Int, highlight: Boolean): Drawable {
+    val size = 96
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val circle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#6750A4")
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(size / 2f, size / 2f, 42f, circle)
+    if (highlight) {
+        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+        }
+        canvas.drawCircle(size / 2f, size / 2f, 42f, ring)
+    }
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textSize = 44f
+        textAlign = Paint.Align.CENTER
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    val y = size / 2f - (text.descent() + text.ascent()) / 2f
+    canvas.drawText(number.toString(), size / 2f, y, text)
+    return BitmapDrawable(context.resources, bitmap)
 }
