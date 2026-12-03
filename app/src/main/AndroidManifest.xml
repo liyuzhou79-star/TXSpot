@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Mock location is granted by the user picking this app in
          Developer options ("Select mock location app"), not by a
-         runtime permission dialog. -->
-    <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION" />
+         runtime permission dialog. tools:ignore is deliberate:
+         lint's MockLocation check assumes a normal app, but this
+         app IS a mock location app — the release build needs
+         this permission too, not just a debug build. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_MOCK_LOCATION"
+        tools:ignore="MockLocation" />
 
     <!-- Map tiles and place search need the network. -->
     <uses-permission android:name="android.permission.INTERNET" />
