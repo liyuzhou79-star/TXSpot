@@ -279,7 +279,9 @@ fun VerticalScrollbar(
     BoxWithConstraints(modifier = modifier.fillMaxHeight()) {
         val density = LocalDensity.current
         val trackPx = with(density) { maxHeight.toPx() }
-        val viewport = state.viewportSize.toFloat()
+        // The bar fills the visible column, so the track
+        // height is the viewport height in pixels.
+        val viewport = trackPx
         val total = viewport + state.maxValue
         val fraction = (viewport / total).coerceIn(0.1f, 1f)
         val thumbPx = trackPx * fraction

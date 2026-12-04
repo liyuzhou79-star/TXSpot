@@ -178,7 +178,7 @@ private const val SUB_CHANGELOG = "changelog"
  * option to pick, so their sub-pages show the action and the
  * info instead of capsules.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -1134,9 +1134,13 @@ fun SettingsScreen(
     }
 }
 
+// An extension on SharedTransitionScope on purpose: the
+// rows call Modifier.sharedBounds, which only resolves
+// inside that scope. A plain @Composable body does not
+// have the receiver, and the build fails.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
-fun SettingsMainPage(
+fun SharedTransitionScope.SettingsMainPage(
     language: String,
     tileLayer: String,
     interval: Int,
