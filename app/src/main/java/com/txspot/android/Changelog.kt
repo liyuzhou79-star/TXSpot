@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.26",
+        date = "2026-12-05",
+        zh = listOf(
+            "逐页扫查了一轮：主界面、地图、离线地图、收藏、定时、路线、设置、权限审计、保护页全部过了一遍，没发现新的问题——这一版没有改任何功能，只是扫查轮的例行版本。",
+        ),
+        en = listOf(
+            "A full sweep of every page — home, map, offline maps, favorites, timers, routes, settings, permission audit, and app protection — found no new issues. This version changes no behaviour; it is the regular sweep-round release.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.25",
         date = "2026-12-05",
         zh = listOf(
