@@ -37,13 +37,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Offline maps page (v1.0.8 F8): seven continents, all at
@@ -58,11 +62,16 @@ import kotlinx.coroutines.delay
 fun OfflineContent(onPickRegion: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
+    val scope = rememberCoroutineScope()
 
     var states by remember { mutableStateOf(prefs.offlineStates()) }
-    var cacheMb by remember {
-        mutableStateOf(formatCacheMb(dirSizeBytes(osmdroidCacheDir(context))))
-    }
+    // The cache total is a full recursive walk of the tile
+    // cache: it starts at 0 and loads in the background, or
+    // opening this page freezes while the tree is scanned
+    // (v1.0.16 F1).
+    var cacheMb by remember { mutableStateOf(formatCacheMb(0)) }
+    /** A cache wipe is running (v1.0.16 F1): the button stays disabled until it lands. */
+    var clearingCache by remember { mutableStateOf(false) }
     // A delete runs async in the service and only writes
     // its state at the end (v1.0.12 S2): refresh the rows
     // until this time after a delete confirm, or the row
@@ -83,10 +92,18 @@ fun OfflineContent(onPickRegion: () -> Unit) {
      * tile cache: thousands of files. It must not run on
      * the main thread every second while a download runs
      * (v1.0.10 F2) — the states refresh stays at 1 s,
-     * the size only every 10th tick.
+     * the size only every 10th tick — and it must not run
+     * on the main thread at all: the scan itself moves to
+     * Dispatchers.IO, only the assignment comes back
+     * (v1.0.16 F1).
      */
     fun refreshCache() {
-        cacheMb = formatCacheMb(dirSizeBytes(osmdroidCacheDir(context)))
+        scope.launch(Dispatchers.IO) {
+            val bytes = dirSizeBytes(osmdroidCacheDir(context))
+            withContext(Dispatchers.Main) {
+                cacheMb = formatCacheMb(bytes)
+            }
+        }
     }
 
     fun refresh() {
@@ -98,6 +115,7 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     // under us: poll once a second so the progress bar
     // moves without leaving the page.
     LaunchedEffect(Unit) {
+        refreshCache()
         var ticks = 0
         while (true) {
             delay(1000)
@@ -311,16 +329,29 @@ fun OfflineContent(onPickRegion: () -> Unit) {
             // Wiping the cache also wipes the downloaded
             // packs, so their states go back to "not
             // downloaded" together — a cleared cache must
-            // never claim a pack is still there.
-            val dir = osmdroidCacheDir(context)
-            dir.listFiles()?.forEach { it.deleteRecursively() }
-            prefs.saveOfflineStates(emptyList())
-            refresh()
-            toast(R.string.cache_cleared)
+            // never claim a pack is still there. Deleting
+            // the whole tree can take seconds on a full
+            // cache, so it runs off the main thread
+            // (v1.0.16 F1): the button stays disabled
+            // until it lands, so a second tap cannot
+            // start a second wipe.
+            if (clearingCache) return@OutlinedButton
+            clearingCache = true
+            scope.launch(Dispatchers.IO) {
+                osmdroidCacheDir(context).listFiles()
+                    ?.forEach { it.deleteRecursively() }
+                withContext(Dispatchers.Main) {
+                    prefs.saveOfflineStates(emptyList())
+                    refreshStates()
+                    refreshCache()
+                    toast(R.string.cache_cleared)
+                    clearingCache = false
+                }
+            }
         },
         // A running download would have the tiles pulled
         // out from under it (v1.0.9 F6).
-        enabled = !anyDownloading(),
+        enabled = !anyDownloading() && !clearingCache,
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(stringResource(R.string.clear_cache))

@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.16",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了一个越用越卡的毛病：离线地图的缓存大小统计和「清除缓存」，以前都在主界面上慢慢扫整棵瓦片缓存，下得越多进页越卡、清缓存时界面能卡住几秒；现在大小在后台算、清除也在后台删，页面不卡了。",
+        ),
+        en = listOf(
+            "Fixed a slowdown that grew with use: the offline-map cache size and the “Clear cache” button used to scan and delete the whole tile tree on the main thread, so the pages got slower the more maps you had downloaded, and clearing the cache could freeze the screen for seconds. Sizes are now computed in the background and clearing runs there too, so the pages stay smooth.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.15",
         date = "2026-12-05",
         zh = listOf(

@@ -105,18 +105,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.io.File
 
-/** Tile-cache folder size, in MB with one decimal. Pure, unit-tested. */
-fun formatCacheMb(bytes: Long): String =
-    String.format(java.util.Locale.US, "%.1f", bytes / 1024.0 / 1024.0)
-
-fun dirSizeBytes(dir: File): Long {
-    if (!dir.exists()) return 0
-    if (dir.isFile) return dir.length()
-    var total = 0L
-    dir.listFiles()?.forEach { total += dirSizeBytes(it) }
-    return total
-}
-
 fun osmdroidCacheDir(context: Context): File = File(context.filesDir, "osmdroid")
 
 /** "Not downloaded", or how much offline map is on the phone in total. */
@@ -270,9 +258,7 @@ fun SettingsScreen(
         mutableStateOf(if (disguiseDwellIndex == 4) disguise.dwellSeconds.toString() else "")
     }
     var disguiseCustomDwellError by remember { mutableStateOf(false) }
-    var cacheMb by remember {
-        mutableStateOf(formatCacheMb(dirSizeBytes(osmdroidCacheDir(context))))
-    }
+    var cacheMb by remember { mutableStateOf(formatCacheMb(0)) }
     // Offline packs: how much is downloaded in total.
     var offlineSummary by remember {
         mutableStateOf(offlineSummaryText(context, prefs))
@@ -293,13 +279,30 @@ fun SettingsScreen(
     var pendingTilesDir by remember { mutableStateOf<File?>(null) }
     val ioScope = rememberCoroutineScope()
 
+    /**
+     * Cache size, off the main thread (v1.0.16 F1): the tile
+     * cache is a full recursive walk, and it used to run
+     * during composition, on entering the backup page, and
+     * after every import — freezing the page on a full
+     * cache. One scan refreshes both displays.
+     */
+    fun refreshCacheSize() {
+        ioScope.launch(Dispatchers.IO) {
+            val bytes = dirSizeBytes(osmdroidCacheDir(context))
+            withContext(Dispatchers.Main) {
+                cacheMb = formatCacheMb(bytes)
+                backupCacheBytes = bytes
+            }
+        }
+    }
+
     // The timer count can change on the timer pages, so
     // refresh it every time the settings page changes.
     LaunchedEffect(sub) {
+        refreshCacheSize()
         if (sub == SUB_BACKUP) {
             backupDataBytes = buildBackupJson(collectBackupData(prefs))
                 .toByteArray(Charsets.UTF_8).size.toLong()
-            backupCacheBytes = dirSizeBytes(osmdroidCacheDir(context))
         }
         timerCount = prefs.timers().size
         defaultAutoStop = prefs.defaultAutoStopMinutes
@@ -426,9 +429,13 @@ fun SettingsScreen(
                 }
             } finally {
                 staged.deleteRecursively()
+                // Already on IO here: scan the (possibly new)
+                // cache on this thread, only the assignment
+                // goes back to Main (v1.0.16 F1).
+                val bytes = dirSizeBytes(osmdroidCacheDir(context))
                 withContext(Dispatchers.Main) {
-                    cacheMb = formatCacheMb(dirSizeBytes(osmdroidCacheDir(context)))
-                    backupCacheBytes = dirSizeBytes(osmdroidCacheDir(context))
+                    cacheMb = formatCacheMb(bytes)
+                    backupCacheBytes = bytes
                 }
             }
         }
@@ -460,10 +467,13 @@ fun SettingsScreen(
         defaultAutoStop = prefs.defaultAutoStopMinutes
         autoResume = prefs.autoResumeOnBoot
         disguise = prefs.disguiseSettings()
-        cacheMb = formatCacheMb(dirSizeBytes(osmdroidCacheDir(context)))
+        // The tile swap (if any) is still moving in the
+        // background: refresh the cache size async instead
+        // of scanning the whole tree on the main thread
+        // here (v1.0.16 F1).
+        refreshCacheSize()
         backupDataBytes = buildBackupJson(collectBackupData(prefs))
             .toByteArray(Charsets.UTF_8).size.toLong()
-        backupCacheBytes = dirSizeBytes(osmdroidCacheDir(context))
         if (oldLanguage != prefs.language) onLanguageChanged()
         val total = counts.favorites + counts.history + counts.routes +
             counts.templates + counts.walkConfigs + counts.timers

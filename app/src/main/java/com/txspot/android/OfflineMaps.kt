@@ -2,6 +2,7 @@ package com.txspot.android
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.atan
 import kotlin.math.cos
@@ -317,6 +318,19 @@ fun closeOfflinePolygon(points: List<LocationPoint>): List<LocationPoint> {
 
 /** Rough download size for a tile count, at ~15 KB per tile. */
 fun offlineEstimatedBytes(tiles: Long): Long = tiles * OFFLINE_BYTES_PER_TILE
+
+/** Tile-cache folder size, in bytes. A full recursive walk: thousands of files on a full cache — never run it on the main thread (v1.0.16 F1). Pure, unit-tested. */
+fun dirSizeBytes(dir: File): Long {
+    if (!dir.exists()) return 0
+    if (dir.isFile) return dir.length()
+    var total = 0L
+    dir.listFiles()?.forEach { total += dirSizeBytes(it) }
+    return total
+}
+
+/** Tile-cache folder size, in MB with one decimal. Pure, unit-tested. */
+fun formatCacheMb(bytes: Long): String =
+    String.format(java.util.Locale.US, "%.1f", bytes / 1024.0 / 1024.0)
 
 /** "0 B" / "14 MB" / "1.5 GB" — one decimal, trailing .0 dropped. */
 fun formatOfflineSize(bytes: Long): String {
