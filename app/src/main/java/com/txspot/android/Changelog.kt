@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.31",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了一个转屏丢选择的小毛病：路线、多标点、伪装页里选了「自定义」速度或停留、填好数字，转一下手机，选择就跳回预设档、填的数字也藏起来了。现在转屏后档位和数字都在，点开始走的还是你填的那个速度。",
+            "逐页扫查了一轮，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed a small rotation bug: on the route, marks and disguise pages, picking a custom speed or dwell time and typing a value, then rotating the phone, dropped the selection back to a preset and hid the typed value. The choice and the number now survive the rotation, and starting still uses the custom value.",
+            "Swept every page once more; nothing else new turned up."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.30",
         date = "2026-12-05",
         zh = listOf(

@@ -235,7 +235,7 @@ fun SettingsScreen(
     var ballError by remember { mutableStateOf(prefs.floatBallLastError) }
     // Disguise knobs, shared with the marks page.
     var disguise by remember { mutableStateOf(prefs.disguiseSettings()) }
-    var disguiseSpeedIndex by remember {
+    var disguiseSpeedIndex by rememberSaveable {
         mutableIntStateOf(
             when (disguise.speedMps) {
                 SPEED_WALK_MPS -> 0
@@ -249,7 +249,7 @@ fun SettingsScreen(
         mutableStateOf(if (disguiseSpeedIndex == 3) disguise.speedMps.toString() else "")
     }
     var disguiseCustomSpeedError by rememberSaveable { mutableStateOf(false) }
-    var disguiseDwellIndex by remember {
+    var disguiseDwellIndex by rememberSaveable {
         mutableIntStateOf(
             when (disguise.dwellSeconds) {
                 0 -> 0

@@ -145,7 +145,7 @@ fun MarksScreen(
     // page only writes new ones there.
     var walkConfigs by remember { mutableStateOf(prefs.walkConfigs()) }
     var favorites by remember { mutableStateOf(prefs.favorites()) }
-    var speedIndex by remember {
+    var speedIndex by rememberSaveable {
         mutableIntStateOf(
             when (disguise.speedMps) {
                 SPEED_WALK_MPS -> 0

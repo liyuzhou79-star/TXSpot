@@ -144,7 +144,7 @@ fun RouteScreen(
 
     var draftStops by remember { mutableStateOf(prefs.draftRoute()) }
     var speedMps by remember { mutableStateOf(prefs.draftSpeedMps) }
-    var speedIndex by remember {
+    var speedIndex by rememberSaveable {
         mutableIntStateOf(
             when (speedMps) {
                 SPEED_WALK_MPS -> 0
