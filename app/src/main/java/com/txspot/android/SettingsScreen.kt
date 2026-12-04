@@ -206,6 +206,9 @@ fun SettingsScreen(
     var autoResume by remember { mutableStateOf(prefs.autoResumeOnBoot) }
     var batteryWhitelisted by remember { mutableStateOf(isBatteryWhitelisted(context)) }
     var feedRunning by remember { mutableStateOf(MockService.isRunning) }
+    // Floating status ball (v1.0.7 F6).
+    var floatBallEnabled by remember { mutableStateOf(prefs.floatBallEnabled) }
+    var overlayGranted by remember { mutableStateOf(canDrawOverlays(context)) }
     // Disguise knobs, shared with the marks page.
     var disguise by remember { mutableStateOf(prefs.disguiseSettings()) }
     var disguiseSpeedIndex by remember {
@@ -269,6 +272,10 @@ fun SettingsScreen(
         autoResume = prefs.autoResumeOnBoot
         batteryWhitelisted = isBatteryWhitelisted(context)
         feedRunning = MockService.isRunning
+        // The overlay permission can be granted in the
+        // system page and back, so re-read it on entry.
+        overlayGranted = canDrawOverlays(context)
+        floatBallEnabled = prefs.floatBallEnabled
         disguise = prefs.disguiseSettings()
         // The speed / dwell capsules keep their own index
         // state: re-derive it from the reloaded disguise, or
@@ -715,6 +722,52 @@ fun SettingsScreen(
                         ),
                     style = MaterialTheme.typography.bodyLarge
                 )
+                // Floating status ball (v1.0.7 F6): a dark
+                // glass ball on the desktop while a feed is
+                // running. Without the overlay permission
+                // it simply does not show — no error, no
+                // prompt, only this entry.
+                Text(
+                    text = stringResource(R.string.float_ball_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                )
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.background_on) to floatBallEnabled,
+                        stringResource(R.string.background_off) to !floatBallEnabled
+                    ),
+                    onSelect = { index ->
+                        floatBallEnabled = index == 0
+                        prefs.floatBallEnabled = floatBallEnabled
+                    }
+                )
+                SubNote(stringResource(R.string.float_ball_note))
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = stringResource(
+                        if (overlayGranted) {
+                            R.string.float_ball_permission_granted
+                        } else {
+                            R.string.float_ball_permission_missing
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                if (!overlayGranted) {
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = {
+                            try {
+                                context.startActivity(overlayPermissionIntent(context))
+                            } catch (_: Exception) {
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.float_ball_open_permission))
+                    }
+                }
             }
             SUB_DISGUISE -> SubPage(
                 sharedBoundsModifier = Modifier.sharedBounds(

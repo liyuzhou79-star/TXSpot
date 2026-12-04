@@ -1,0 +1,89 @@
+package com.txspot.android
+
+/**
+ * Pure logic for the floating status ball (v1.0.7 F6).
+ * No Android imports, so it compiles in the local
+ * kotlinc check — see FloatBallTest.
+ */
+
+/** What the ball's small line shows. */
+sealed interface FloatBallLine {
+    /** Single-point feed: no station to count. */
+    data object Mocking : FloatBallLine
+
+    /** Route walk: which stop (1-based) of how many. */
+    data class RouteStation(val number: Int, val total: Int) : FloatBallLine
+
+    /** Multi-mark walk: which mark (1-based) of how many. */
+    data class MarksIndex(val number: Int, val total: Int) : FloatBallLine
+}
+
+/**
+ * Pick the ball's line from the live feed state. A marks
+ * walk wins over a route walk — the same priority as
+ * resumeDecision, and the two can never run together
+ * anyway.
+ */
+fun floatBallLine(
+    isMarksWalking: Boolean,
+    marksIndex: Int,
+    marksTotal: Int,
+    isRouteWalking: Boolean,
+    routeStation: Int,
+    routeTotal: Int
+): FloatBallLine = when {
+    isMarksWalking -> FloatBallLine.MarksIndex(marksIndex + 1, marksTotal)
+    isRouteWalking -> FloatBallLine.RouteStation(routeStation, routeTotal)
+    else -> FloatBallLine.Mocking
+}
+
+/**
+ * Connected duration for the top of the single-point
+ * ball: "05:32", past an hour "1:05:32". Negative input
+ * (clock skew) reads as zero.
+ */
+fun formatBallDuration(elapsedSeconds: Long): String {
+    val total = elapsedSeconds.coerceAtLeast(0L)
+    val seconds = total % 60
+    val minutes = (total / 60) % 60
+    val hours = total / 3600
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%02d:%02d".format(minutes, seconds)
+    }
+}
+
+/**
+ * Seconds the feed has actually been connected at
+ * [nowMillis]: wall-clock since [startedAtMillis] minus
+ * all paused stretches. While paused, the stretch since
+ * [pausedSinceMillis] (0 when not paused) is excluded
+ * too, so the number freezes the moment it pauses.
+ */
+fun ballElapsedSeconds(
+    nowMillis: Long,
+    startedAtMillis: Long,
+    pausedTotalMillis: Long,
+    pausedSinceMillis: Long
+): Long {
+    val pausedPart = pausedTotalMillis +
+        if (pausedSinceMillis > 0) nowMillis - pausedSinceMillis else 0L
+    return ((nowMillis - startedAtMillis - pausedPart) / 1000).coerceAtLeast(0L)
+}
+
+/**
+ * Keep the ball inside the screen: clamp the top-left
+ * corner so the whole window stays visible. A window
+ * bigger than the screen pins to (0, 0).
+ */
+fun clampFloatBallPosition(
+    x: Int,
+    y: Int,
+    screenW: Int,
+    screenH: Int,
+    windowW: Int,
+    windowH: Int
+): Pair<Int, Int> =
+    x.coerceIn(0, (screenW - windowW).coerceAtLeast(0)) to
+        y.coerceIn(0, (screenH - windowH).coerceAtLeast(0))

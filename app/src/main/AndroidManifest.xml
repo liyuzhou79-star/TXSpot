@@ -29,6 +29,11 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- The desktop status ball (v1.0.7): shown while a feed is
+         running. Granted in the system settings page, never asked
+         for by a dialog; without it the ball simply does not show. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <!-- The persistent notification while mocking is running. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

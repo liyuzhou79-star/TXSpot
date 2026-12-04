@@ -67,17 +67,6 @@ data class PendingWalk(
     val disguise: DisguiseSettings
 )
 
-/** "3 min ago" style label for a history row. Pure, unit-tested. */
-fun relativeTimeParts(lastUsedAt: Long, now: Long): Pair<Long, Int> {
-    val minutes = ((now - lastUsedAt) / 60_000).coerceAtLeast(0)
-    return when {
-        minutes < 1 -> Pair(0, 0)
-        minutes < 60 -> Pair(minutes, 1)
-        minutes < 60 * 24 -> Pair(minutes / 60, 2)
-        else -> Pair(minutes / (60 * 24), 3)
-    }
-}
-
 @Composable
 fun relativeTimeText(lastUsedAt: Long): String {
     val (amount, unit) = relativeTimeParts(lastUsedAt, System.currentTimeMillis())

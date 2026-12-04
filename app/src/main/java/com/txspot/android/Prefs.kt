@@ -399,4 +399,23 @@ class Prefs(context: Context) {
     var lastSeenVersion: String
         get() = prefs.getString("last_seen_version", "") ?: ""
         set(value) = prefs.edit().putString("last_seen_version", value).apply()
+
+    // ---- Floating status ball (v1.0.7 F6) ----
+    // Shown on the desktop while a feed is running. On
+    // by default; it only appears once the user grants
+    // the overlay permission in the system settings,
+    // and never nags about it.
+
+    var floatBallEnabled: Boolean
+        get() = prefs.getBoolean("float_ball_enabled", true)
+        set(value) = prefs.edit().putBoolean("float_ball_enabled", value).apply()
+
+    /** Last dragged position of the ball, in screen pixels. -1 = never dragged. */
+    var floatBallX: Int
+        get() = prefs.getInt("float_ball_x", -1)
+        set(value) = prefs.edit().putInt("float_ball_x", value).apply()
+
+    var floatBallY: Int
+        get() = prefs.getInt("float_ball_y", -1)
+        set(value) = prefs.edit().putInt("float_ball_y", value).apply()
 }

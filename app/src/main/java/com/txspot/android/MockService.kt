@@ -280,6 +280,13 @@ class MockService : Service() {
     private var lastPersistElapsed = 0L
     private var lastHeartbeatElapsed = 0L
 
+    // Pause (v1.0.7 F6): the feed is frozen — nothing
+    // is fed — but the service stays alive. In-memory
+    // only: a killed service resumes unpaused.
+    private var paused = false
+    private var pausedSinceMillis = 0L
+    private var pausedTotalMillis = 0L
+
     // Multi-mark walk state. Null means no marks walk is
     // running; the walk itself carries its progress, so a
     // resume only has to hand it back.
@@ -292,6 +299,112 @@ class MockService : Service() {
     // legs, so a corner cannot make the walker jump.
     private var marksTriggerDistances: List<Double>? = null
     private val marksRandom = java.util.Random()
+
+    /** The desktop status ball while a feed is running (v1.0.7 F6). */
+    private var floatBallManager: FloatBallManager? = null
+
+    /** Build the ball's current display model from the live feed state. */
+    private fun floatBallUi(): FloatBallUi {
+        // The station index follows the notification: a
+        // ping-pong walk heading back counts down.
+        val station = if (routeReversed) {
+            stationIndexWhenReversing(routeStopsSnapshot, routeDistanceCovered)
+        } else {
+            stationIndexAtDistance(routeStopsSnapshot, routeDistanceCovered)
+        }
+        val line = floatBallLine(
+            isMarksWalking, marksIndex, marksStopsSnapshot.size,
+            isRouteWalking, station, routeStopsSnapshot.size
+        )
+        val name = when {
+            isMarksWalking -> marksName
+            isRouteWalking -> routeName
+            else -> null
+        }
+        val speed = when {
+            isMarksWalking -> marksSpeedMps
+            isRouteWalking -> routeSpeedMps
+            else -> null
+        }
+        val reversed = if (isMarksWalking) marksReversed else routeReversed
+        return FloatBallUi(
+            line, name, speed,
+            feedStartedAtMillis, pausedTotalMillis, pausedSinceMillis,
+            paused, reversed
+        )
+    }
+
+    /**
+     * Show the desktop status ball if the switch is on and
+     * the overlay permission is granted, update it while it
+     * is up, or take it down when the feed is off. Called
+     * on every start and every feed tick, so toggling the
+     * switch in Settings takes effect within a tick and a
+     * permission granted mid-feed shows the ball.
+     */
+    private fun updateFloatBall() {
+        if (!isRunning || !Prefs(this).floatBallEnabled || !canDrawOverlays(this)) {
+            hideFloatBall()
+            return
+        }
+        val ui = floatBallUi()
+        val manager = floatBallManager
+        if (manager == null) {
+            floatBallManager = FloatBallManager(
+                this,
+                onStop = { MockService.stop(this) },
+                onTogglePause = { togglePause() },
+                onOpenApp = { openApp() }
+            ).also { it.update(ui) }
+        } else {
+            manager.update(ui)
+        }
+    }
+
+    private fun hideFloatBall() {
+        floatBallManager?.hide()
+        floatBallManager = null
+    }
+
+    /**
+     * Pause / resume from the status ball (v1.0.7 F6).
+     * Pause stops the test providers, so other apps see
+     * the real location again; resume feeds the point
+     * again. The service itself never stops.
+     */
+    fun togglePause() {
+        if (!isRunning) return
+        if (paused) {
+            paused = false
+            pausedTotalMillis += System.currentTimeMillis() - pausedSinceMillis
+            pausedSinceMillis = 0L
+            MockManager.start(this, point)
+            lastTickElapsed = SystemClock.elapsedRealtime()
+        } else {
+            paused = true
+            pausedSinceMillis = System.currentTimeMillis()
+            MockManager.stop(this)
+        }
+        updateNotification()
+        updateFloatBall()
+    }
+
+    private fun clearPauseState() {
+        paused = false
+        pausedSinceMillis = 0L
+        pausedTotalMillis = 0L
+    }
+
+    /** Open the app from the ball's menu. */
+    private fun openApp() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
 
     private val feedTask = object : Runnable {
         override fun run() {
@@ -314,6 +427,18 @@ class MockService : Service() {
                 lastHeartbeatElapsed = nowElapsed
                 Prefs(this@MockService).lastFeedAliveMillis =
                     System.currentTimeMillis()
+            }
+            // Paused (v1.0.7 F6): the feed is frozen — no
+            // steps, no points fed, no gate checks. Only
+            // the clock is kept honest (lastTickElapsed is
+            // refreshed, so resuming does not teleport) and
+            // the ball is updated. The auto-stop check
+            // above still fires while paused.
+            if (paused) {
+                lastTickElapsed = nowElapsed
+                handler.postDelayed(this, 1000L)
+                updateFloatBall()
+                return
             }
             // Re-read the feed interval every tick in
             // single-point mode, so a change in Settings
@@ -369,6 +494,11 @@ class MockService : Service() {
                 }
                 handler.postDelayed(this, intervalSeconds * 1000L)
             }
+            // The ball follows the feed: content updates
+            // every tick, and a switch toggled in Settings
+            // takes effect within a tick. Finished walks
+            // stopped the service above, so this hides.
+            updateFloatBall()
         }
     }
 
@@ -382,6 +512,8 @@ class MockService : Service() {
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
+        hideFloatBall()
+        clearPauseState()
         Prefs(this).feedWasRunning = false
         clearRouteState()
         clearMarksState()
@@ -684,6 +816,8 @@ class MockService : Service() {
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
+        hideFloatBall()
+        clearPauseState()
         Prefs(this).feedWasRunning = false
         val name = marksNameStr
         clearMarksState()
@@ -753,6 +887,8 @@ class MockService : Service() {
         Prefs(this).feedWasRunning = true
         handler.removeCallbacks(feedTask)
         handler.post(feedTask)
+        clearPauseState()
+        updateFloatBall()
     }
 
     /** Shared start path for a route walk, same idea. */
@@ -799,6 +935,8 @@ class MockService : Service() {
         Prefs(this).feedWasRunning = true
         handler.removeCallbacks(feedTask)
         handler.post(feedTask)
+        clearPauseState()
+        updateFloatBall()
     }
 
     /** Shared start path for a multi-mark walk, same idea. */
@@ -866,6 +1004,8 @@ class MockService : Service() {
         Prefs(this).feedWasRunning = true
         handler.removeCallbacks(feedTask)
         handler.post(feedTask)
+        clearPauseState()
+        updateFloatBall()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -1011,6 +1151,8 @@ class MockService : Service() {
             Prefs(this).autoStopAtMillis = 0L
             Prefs(this).feedWasRunning = false
             isRunning = false
+        hideFloatBall()
+        clearPauseState()
             try {
                 stopForeground(STOP_FOREGROUND_REMOVE)
             } catch (_: Exception) {
@@ -1029,6 +1171,8 @@ class MockService : Service() {
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
+        hideFloatBall()
+        clearPauseState()
         routeReversed = false
         marksReversed = false
         marksCornerArc = false
@@ -1046,6 +1190,8 @@ class MockService : Service() {
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
+        hideFloatBall()
+        clearPauseState()
         Prefs(this).feedWasRunning = false
         clearRouteState()
         clearMarksState()
@@ -1075,6 +1221,8 @@ class MockService : Service() {
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
+        hideFloatBall()
+        clearPauseState()
         Prefs(this).feedWasRunning = false
         val name = routeNameStr
         clearRouteState()
@@ -1139,10 +1287,17 @@ class MockService : Service() {
                 formatPoint(point)
             }
         }
+        // Paused (v1.0.7 F6): say so up front, so the
+        // notification never pretends the feed is live.
+        val displayText = if (paused) {
+            getString(R.string.float_ball_paused) + " · " + text
+        } else {
+            text
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentTitle(getString(R.string.notification_title))
-            .setContentText(text)
+            .setContentText(displayText)
             .setContentIntent(openIntent)
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,

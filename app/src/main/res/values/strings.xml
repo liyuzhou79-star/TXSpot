@@ -357,4 +357,22 @@
     <string name="update_whats_new">本次更新 v%1$s</string>
     <string name="update_got_it">知道了</string>
     <string name="marks_save_to_favorites">保存到收藏</string>
+    <!-- Floating status ball (v1.0.7 F6) -->
+    <string name="float_ball_title">悬浮窗状态球</string>
+    <string name="float_ball_note">开始模拟后，桌面上飘一个深色小球：单点模拟显示已连时长、中间点一下暂停／继续，长按转一圈光环就结束；走路线／多标点显示第几站、共几站和速度，点边缘的小箭头展开菜单，也能暂停或结束。拖一下能换位置，停止模拟后小球自己消失。</string>
+    <string name="float_ball_permission_granted">悬浮窗权限：已开启</string>
+    <string name="float_ball_permission_missing">悬浮窗权限：未开启</string>
+    <string name="float_ball_open_permission">去开启悬浮窗权限</string>
+    <string name="float_ball_station">第 %1$d/%2$d 站</string>
+    <string name="float_ball_mark">第 %1$d/%2$d 个点</string>
+    <string name="float_ball_speed">速度 %1$s 米/秒</string>
+    <string name="float_ball_speed_short">%1$s 米/秒</string>
+    <string name="float_ball_pause">暂停</string>
+    <string name="float_ball_resume">继续</string>
+    <string name="float_ball_open_app">打开 App</string>
+    <string name="float_ball_end">结束模拟</string>
+    <string name="float_ball_paused">已暂停</string>
+    <string name="float_ball_forward">前进</string>
+    <string name="float_ball_backward">倒退</string>
+    <string name="float_ball_duration">已连 %1$s</string>
 </resources>

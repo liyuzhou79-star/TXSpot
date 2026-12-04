@@ -1,0 +1,73 @@
+package com.txspot.android
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** App protection (v1.0.7 F9). */
+class AppProtectionTest {
+
+    @Test
+    fun pinVerifies() {
+        val salt = generatePinSalt()
+        val hash = hashPin("1234", salt)
+        assertTrue(verifyPin("1234", salt, hash))
+    }
+
+    @Test
+    fun pinWrongFails() {
+        val salt = generatePinSalt()
+        val hash = hashPin("1234", salt)
+        assertFalse(verifyPin("1235", salt, hash))
+    }
+
+    @Test
+    fun pinSaltChangesHash() {
+        assertNotEquals(hashPin("1234", "aaa"), hashPin("1234", "bbb"))
+    }
+
+    @Test
+    fun lockoutAfterFiveFailures() {
+        val now = 1_000_000L
+        assertEquals(now + 30_000L, lockoutUntilForFailures(now, 5))
+        assertEquals(0L, lockoutUntilForFailures(now, 4))
+    }
+
+    @Test
+    fun lockoutActiveWhileRunning() {
+        assertTrue(isLockoutActive(1_000_000L, 1_010_000L))
+    }
+
+    @Test
+    fun lockoutExpired() {
+        assertFalse(isLockoutActive(1_020_000L, 1_010_000L))
+    }
+
+    @Test
+    fun shouldLockImmediately() {
+        assertTrue(shouldLock(1_000_000L, 999_000L, 0))
+    }
+
+    @Test
+    fun shouldLockByTimeout() {
+        // 60 s timeout: back within 30 s → no lock; back after 90 s → lock.
+        assertFalse(shouldLock(1_030_000L, 1_000_000L, 60))
+        assertTrue(shouldLock(1_090_000L, 1_000_000L, 60))
+    }
+
+    @Test
+    fun screenshotNames() {
+        assertTrue(isScreenshotName("Screenshot_20261204.png", "/DCIM/Screenshots/"))
+        assertTrue(isScreenshotName("截屏_20261204.jpg", "/Pictures/"))
+        assertFalse(isScreenshotName("IMG_001.jpg", "/DCIM/Camera/"))
+    }
+
+    @Test
+    fun recordingNames() {
+        assertTrue(isScreenRecordingName("Screen_recording_20261204.mp4", "/Movies/"))
+        assertTrue(isScreenRecordingName("录屏.mp4", "/Movies/"))
+        assertFalse(isScreenRecordingName("IMG_001.mp4", "/DCIM/Camera/"))
+    }
+}

@@ -1,0 +1,72 @@
+package com.txspot.android
+
+import java.security.MessageDigest
+import java.security.SecureRandom
+
+/** App protection (v1.0.7 F9). Pure logic, no Android imports. */
+
+const val PIN_MIN_LENGTH = 4
+const val PIN_MAX_LENGTH = 6
+const val LOCKOUT_AFTER_FAILURES = 5
+const val LOCKOUT_MILLIS = 30_000L
+
+/** A PIN is 4–6 digits. */
+fun isValidPin(pin: String): Boolean =
+    pin.length in PIN_MIN_LENGTH..PIN_MAX_LENGTH && pin.all { it.isDigit() }
+
+/** Fresh random salt, hex-encoded (16 bytes). */
+fun generatePinSalt(): String {
+    val bytes = ByteArray(16)
+    SecureRandom().nextBytes(bytes)
+    return bytes.joinToString("") { "%02x".format(it) }
+}
+
+/** salted SHA-256 of a PIN. The PIN itself is never stored. */
+fun hashPin(pin: String, salt: String): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val bytes = digest.digest((salt + ":" + pin).toByteArray(Charsets.UTF_8))
+    return bytes.joinToString("") { "%02x".format(it) }
+}
+
+fun verifyPin(pin: String, salt: String, hash: String): Boolean {
+    if (salt.isEmpty() || hash.isEmpty()) return false
+    return hashPin(pin, salt) == hash
+}
+
+/** True while the lockout from too many wrong PINs is still running. */
+fun isLockoutActive(nowMillis: Long, lockoutUntilMillis: Long): Boolean =
+    lockoutUntilMillis > nowMillis
+
+/** When the next lockout ends, given the failure count just reached (0 = no lockout). */
+fun lockoutUntilForFailures(nowMillis: Long, failures: Int): Long =
+    if (failures >= LOCKOUT_AFTER_FAILURES) nowMillis + LOCKOUT_MILLIS else 0L
+
+/**
+ * Auto-lock: true when the app has been in the background longer than
+ * the timeout. timeoutSeconds <= 0 means "immediately"; an unknown
+ * background time locks too (fresh process start).
+ */
+fun shouldLock(nowMillis: Long, backgroundSinceMillis: Long, timeoutSeconds: Int): Boolean {
+    if (timeoutSeconds <= 0) return true
+    if (backgroundSinceMillis <= 0) return true
+    return nowMillis - backgroundSinceMillis >= timeoutSeconds * 1000L
+}
+
+/** A new screenshot file? Name or path mentions screenshots. */
+fun isScreenshotName(name: String, path: String): Boolean {
+    val hay = "$name $path".lowercase()
+    return hay.contains("screenshot") || hay.contains("截屏")
+}
+
+/**
+ * A saved screen-recording file? Name or path says so. This only fires
+ * AFTER the recording is saved — Android has no public API that reports
+ * a recording while it is running.
+ */
+fun isScreenRecordingName(name: String, path: String): Boolean {
+    val hay = "$name $path".lowercase()
+    return hay.contains("screen_recording") ||
+        hay.contains("screenrecord") ||
+        hay.contains("screen record") ||
+        hay.contains("录屏")
+}

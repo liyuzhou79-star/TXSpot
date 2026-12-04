@@ -1,0 +1,87 @@
+package com.txspot.android
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class FloatBallTest {
+
+    @Test
+    fun line_routeStation() {
+        assertEquals(
+            FloatBallLine.RouteStation(3, 5),
+            floatBallLine(false, 0, 0, true, 3, 5)
+        )
+    }
+
+    @Test
+    fun line_marksIndex() {
+        assertEquals(
+            FloatBallLine.MarksIndex(2, 4),
+            floatBallLine(true, 1, 4, false, 0, 0)
+        )
+    }
+
+    @Test
+    fun line_marksWinsOverRoute() {
+        assertEquals(
+            FloatBallLine.MarksIndex(1, 3),
+            floatBallLine(true, 0, 3, true, 2, 5)
+        )
+    }
+
+    @Test
+    fun line_singlePoint() {
+        assertEquals(
+            FloatBallLine.Mocking,
+            floatBallLine(false, 0, 0, false, 0, 0)
+        )
+    }
+
+    @Test
+    fun duration_zero() {
+        assertEquals("00:00", formatBallDuration(0))
+    }
+
+    @Test
+    fun duration_seconds() {
+        assertEquals("00:59", formatBallDuration(59))
+    }
+
+    @Test
+    fun duration_minutes() {
+        assertEquals("01:01", formatBallDuration(61))
+    }
+
+    @Test
+    fun duration_hours() {
+        assertEquals("1:01:01", formatBallDuration(3661))
+    }
+
+    @Test
+    fun elapsed_running() {
+        // Started at 1000, now 65_000: 64 seconds connected.
+        assertEquals(64L, ballElapsedSeconds(65_000L, 1_000L, 0L, 0L))
+    }
+
+    @Test
+    fun elapsed_pausedFreezes() {
+        // Started at 1000, 10 s of earlier pauses, paused
+        // again at 21_000, now 61_000: 60 s wall-clock
+        // minus 50 s paused = 10 s.
+        assertEquals(10L, ballElapsedSeconds(61_000L, 1_000L, 10_000L, 21_000L))
+    }
+
+    @Test
+    fun clamp_insideUnchanged() {
+        assertEquals(100 to 200, clampFloatBallPosition(100, 200, 1080, 2400, 200, 200))
+    }
+
+    @Test
+    fun clamp_outsideClamped() {
+        assertEquals(0 to 0, clampFloatBallPosition(-50, -10, 1080, 2400, 200, 200))
+        assertEquals(
+            880 to 2200,
+            clampFloatBallPosition(2000, 3000, 1080, 2400, 200, 200)
+        )
+    }
+}

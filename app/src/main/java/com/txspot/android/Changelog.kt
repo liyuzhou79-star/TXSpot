@@ -22,12 +22,14 @@ val CHANGELOG: List<ChangelogEntry> = listOf(
             "定时到点开始模拟后，主页会马上显示「模拟中」：以前定时响了、服务已经在喂，主页还写着「还没开始」，直到切出去再回来才刷新，现在两秒内就跟上。",
             "底部「开始走多标点」和横幅里的按钮一样了：正在走路线时点它，也会先弹框问你一句，不会悄悄把正在走的路线顶掉。",
             "检查更新修好了：以前好时坏，失败只弹一句笼统的话；现在每次点都重新联网查、不拿旧结果顶数，失败时也说清真原因——没网、超时、还是 GitHub 那边限额了。",
+            "新增悬浮窗状态球：开始模拟后，桌面上飘一个深色小球。单点模拟时上面显示已连时长，中间点一下暂停／继续，长按转一圈白色光环就结束模拟；走路线／多标点时显示第几站、共几站和速度，底下有个箭头表示前进还是倒退，点球边缘的小箭头展开菜单，也能暂停、打开 App 或结束模拟。拖一下能换位置。悬浮窗权限在设置 → 后台常驻里开，没开就不飘、也不报错。",
         ),
         en = listOf(
             "Cancelling a backup import no longer swaps the map cache: the cache used to be replaced before the conflict dialog was answered, so cancelling still left the backup's tiles in place. Tiles now only move in once the import is confirmed.",
             "When a timer starts mocking, the home screen now shows \"Mocking\" right away: it used to keep saying \"Not started\" until you left the page and came back, even though the feed was already running.",
             "The bottom sheet's \"Start marks walk\" button now asks first, like the banner button: starting it while a route is walking no longer silently replaces the walk.",
             "Update check fixed: it used to work one time and fail the next with one blanket message. Every tap now checks online again with no cached answer, and a failure says the real reason — no network, a timeout, or GitHub rate-limiting the check.",
+            "New: floating status ball. While mocking, a dark ball floats on the desktop. Single-point mocking shows the connected time, a pause / resume toggle in the middle, and a long-press turns a white ring once round it to end mocking. Route / marks walks show which stop of how many and the live speed, with an arrow for forward or backward, and a small arrow on the ball's edge opens a menu to pause, open the app or end mocking. Drag it to move it. The overlay permission lives in Settings → Background; without it the ball simply stays hidden.",
         ),
     ),
     ChangelogEntry(

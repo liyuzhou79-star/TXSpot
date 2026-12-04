@@ -357,4 +357,22 @@
     <string name="update_whats_new">What’s new in v%1$s</string>
     <string name="update_got_it">Got it</string>
     <string name="marks_save_to_favorites">Save to favorites</string>
+    <!-- Floating status ball (v1.0.7 F6) -->
+    <string name="float_ball_title">Floating status ball</string>
+    <string name="float_ball_note">After mocking starts, a dark ball floats on the desktop: single-point mocking shows the connected time with a pause / resume toggle in the middle — long-press to turn a ring once round it and stop. Route / marks walks show which stop of how many and the live speed; tap the small arrow on its edge to open a menu, where you can pause or end it too. Drag it to move it; it disappears when mocking stops.</string>
+    <string name="float_ball_permission_granted">Overlay permission: granted</string>
+    <string name="float_ball_permission_missing">Overlay permission: not granted</string>
+    <string name="float_ball_open_permission">Open overlay permission settings</string>
+    <string name="float_ball_station">Stop %1$d/%2$d</string>
+    <string name="float_ball_mark">Point %1$d/%2$d</string>
+    <string name="float_ball_speed">Speed %1$s m/s</string>
+    <string name="float_ball_speed_short">%1$s m/s</string>
+    <string name="float_ball_pause">Pause</string>
+    <string name="float_ball_resume">Resume</string>
+    <string name="float_ball_open_app">Open app</string>
+    <string name="float_ball_end">End mocking</string>
+    <string name="float_ball_paused">Paused</string>
+    <string name="float_ball_forward">Forward</string>
+    <string name="float_ball_backward">Backward</string>
+    <string name="float_ball_duration">Connected %1$s</string>
 </resources>
