@@ -107,6 +107,60 @@ fun overlayPermissionIntent(context: Context): Intent =
         Uri.parse("package:${context.packageName}")
     )
 
+/**
+ * Flyme's per-app permission page, where the
+ * "后台弹出界面" (background pop-up) switch lives.
+ * This is a vendor-private intent, NOT a public API:
+ * no official doc backs it, and a Flyme version may
+ * rename the activity or stop exporting it — so the
+ * caller must check resolveActivity first and fall
+ * back to [appDetailsIntent]. Only the package name
+ * goes in; nothing about the app is exposed.
+ */
+fun meizuPopupIntent(packageName: String): Intent =
+    Intent("com.meizu.safe.security.SHOW_APPSEC").apply {
+        setClassName("com.meizu.safe", "com.meizu.safe.security.AppSecActivity")
+        putExtra("packageName", packageName)
+    }
+
+/** The system app-details page for this app. */
+fun appDetailsIntent(packageName: String): Intent =
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.fromParts("package", packageName, null)
+    }
+
+/**
+ * Open the page where the user flips Meizu's
+ * "后台弹出界面" (background pop-up) switch (v1.0.12
+ * F1): the ball is refused without it, and the
+ * overlay permission alone is not enough. Tries the
+ * Flyme permission page first, then the public app
+ * details page (on Flyme it has a "权限管理" entry
+ * leading to the same switch). Returns true when a
+ * page actually opened; false when neither intent
+ * resolves — the caller then says so instead of
+ * going quiet. Never throws.
+ */
+fun openMeizuBackgroundPopupSettings(context: Context): Boolean {
+    try {
+        val meizu = meizuPopupIntent(context.packageName)
+        if (meizu.resolveActivity(context.packageManager) != null) {
+            context.startActivity(meizu)
+            return true
+        }
+    } catch (_: Exception) {
+    }
+    try {
+        val details = appDetailsIntent(context.packageName)
+        if (details.resolveActivity(context.packageManager) != null) {
+            context.startActivity(details)
+            return true
+        }
+    } catch (_: Exception) {
+    }
+    return false
+}
+
 /** What the ball shows right now; recomposed only when this changes. */
 data class FloatBallUi(
     val line: FloatBallLine,

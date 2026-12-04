@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,6 +63,11 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     var cacheMb by remember {
         mutableStateOf(formatCacheMb(dirSizeBytes(osmdroidCacheDir(context))))
     }
+    // A delete runs async in the service and only writes
+    // its state at the end (v1.0.12 S2): refresh the rows
+    // until this time after a delete confirm, or the row
+    // keeps saying "downloaded" until the user leaves.
+    var deleteRefreshUntilMillis by remember { mutableStateOf(0L) }
     var expandedId by remember { mutableStateOf<String?>(null) }
     var levelDialogFor by remember { mutableStateOf<String?>(null) }
     var deleteConfirmFor by remember { mutableStateOf<String?>(null) }
@@ -95,13 +101,15 @@ fun OfflineContent(onPickRegion: () -> Unit) {
         var ticks = 0
         while (true) {
             delay(1000)
-            if (prefs.offlineStates().any {
-                    it.status == OfflinePackageStatus.DOWNLOADING
-                }
-            ) {
+            val downloading = prefs.offlineStates().any {
+                it.status == OfflinePackageStatus.DOWNLOADING
+            }
+            if (downloading) {
                 refreshStates()
                 ticks++
                 if (ticks % 10 == 0) refreshCache()
+            } else if (System.currentTimeMillis() < deleteRefreshUntilMillis) {
+                refreshStates()
             }
         }
     }
@@ -336,6 +344,7 @@ fun OfflineContent(onPickRegion: () -> Unit) {
                 TextButton(onClick = {
                     deleteConfirmFor = null
                     OfflineDownloadService.deletePackage(context, packageId)
+                    deleteRefreshUntilMillis = System.currentTimeMillis() + 8_000
                     refresh()
                 }) {
                     Text(stringResource(R.string.delete))
@@ -612,6 +621,18 @@ private fun OfflineLevelDialog(
                             text = formatOfflineSize(estimateFor(level, layers)),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        // v1.0.12 S1: the rows used to show no
+                        // selection at all — tapping low /
+                        // medium / high changed `selected`
+                        // silently, so the user could not tell
+                        // what they had picked.
+                        RadioButton(
+                            selected = selected == level,
+                            onClick = {
+                                hapticClick(context)
+                                selected = level
+                            }
                         )
                     }
                 }

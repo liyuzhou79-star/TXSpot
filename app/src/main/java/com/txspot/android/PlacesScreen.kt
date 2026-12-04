@@ -127,8 +127,13 @@ fun FavoritesScreen(
     }
 
     fun switchTab(index: Int) {
+        // Switching tabs only changes which list is shown:
+        // nothing is interrupted, so no confirm dialog —
+        // asking "GPS may pause" here was a false alarm
+        // (v1.0.12 S3). The confirm stays on the actions
+        // that really interrupt a feed (starting a walk).
         if (index == tab) return
-        runOrConfirm { tab = index }
+        tab = index
     }
 
     fun deleteWalk(config: WalkConfig) {

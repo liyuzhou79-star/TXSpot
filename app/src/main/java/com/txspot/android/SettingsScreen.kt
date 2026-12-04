@@ -869,6 +869,31 @@ fun SettingsScreen(
                         )
                     ) {
                         SubNote(stringResource(R.string.float_ball_error_security))
+                        // v1.0.12 F1: the hint alone left the
+                        // user to dig through settings on
+                        // their own — show the exact steps
+                        // and a button that tries to jump
+                        // straight to the Flyme permission
+                        // page (private vendor intent first,
+                        // public app-details page as the
+                        // fallback; both guarded, and a toast
+                        // when neither opens). The button only
+                        // shows while a failure is recorded:
+                        // there is no API to read whether the
+                        // "background pop-up" switch is on,
+                        // so nothing here pretends to know.
+                        SubNote(stringResource(R.string.float_ball_popup_guide))
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = {
+                                if (!openMeizuBackgroundPopupSettings(context)) {
+                                    toast(R.string.float_ball_popup_no_page)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.float_ball_open_popup))
+                        }
                     }
                 }
                 Spacer(Modifier.height(16.dp))

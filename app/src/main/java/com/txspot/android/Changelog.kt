@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.12",
+        date = "2026-12-04",
+        zh = listOf(
+            "悬浮窗状态球再攻坚：球被拦下时，设置里球开关下面现在有清楚的步骤和一个「去开后台弹出界面」按钮，点一下尽量直接跳到魅族的权限页，跳不过去就按步骤自己走：系统设置 → 应用管理 → TXSpot → 权限管理 → 后台弹出界面 → 允许，开完回来重新开始模拟，球就会自己飘出来。",
+            "修了几个小毛病：离线地图选清晰度的时候，点低、中、高现在能看到圆钮跟着变，选了哪档一目了然；删完一个离线地图包，行里 1 秒内就变成「未下载」，不用离开页面再回来才变；收藏页正在模拟时切「座标」「路线」两栏，不会再弹「可能断一下 GPS」了——切栏本来就不会断 GPS，只有真正开始走路线时才会弹。",
+        ),
+        en = listOf(
+            "Floating status ball, another round: when the ball is refused, Settings now shows clear steps and an “Allow background pop-ups” button under the ball switch — it tries to jump straight to the Meizu permission page, and if it lands elsewhere the steps tell you the way: system Settings → App management → TXSpot → Permission management → Background pop-ups → Allow. Come back, start mocking again, and the ball appears on its own.",
+            "A few small fixes: picking the offline download quality now shows a radio button on the level you tapped, so you can see what you picked; deleting an offline map pack updates the row to “not downloaded” within a second, no need to leave the page; and switching between the Coordinates and Routes tabs in Favorites no longer asks whether GPS may pause — switching tabs never interrupted GPS, only actually starting a walk does.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.11",
         date = "2026-12-04",
         zh = listOf(
