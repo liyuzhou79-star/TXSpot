@@ -491,6 +491,31 @@ fun MapScreen(
             routeWalking = false
             marksWalking = false
             followLocked = false
+            // A feed can start outside this screen — a timer
+            // firing, a boot resume, a START_STICKY restart —
+            // and none of the refresh points above runs while
+            // the home screen is already open and idle. Poll
+            // for it, so the status line and the Start/Stop
+            // button catch up within two seconds instead of
+            // waiting for the next resume (v1.0.7 F2). Only
+            // volatile flags and the persisted record are read
+            // here; flipping mocking restarts this effect into
+            // the tick loop, which ends the polling. The record
+            // has to exist too: right after a manual stop the
+            // service may still read as running for a moment,
+            // and adopting that would flash "mocking" back on.
+            while (true) {
+                delay(2_000)
+                if (MockService.isRunning) {
+                    val startedAt = prefs.activeMock()?.startedAtMillis
+                        ?: prefs.activeRouteWalk()?.startedAt
+                        ?: prefs.activeMarksWalk()?.startedAt
+                    if (startedAt != null) {
+                        mockingSince = startedAt
+                        mocking = true
+                    }
+                }
+            }
         }
     }
 
@@ -1539,11 +1564,21 @@ fun MapScreen(
                                 PressButton(
                                     onClick = {
                                         if (marksEditMode && draftMarks.isNotEmpty()) {
-                                            startMarksWalk(
-                                                draftMarks,
-                                                prefs.disguiseSettings(),
-                                                formatPoint(draftMarks.first())
-                                            )
+                                            // Same rule as the marks
+                                            // banner button (v1.0.6
+                                            // F3): starting while any
+                                            // feed runs asks first,
+                                            // so a walk is never
+                                            // killed silently.
+                                            if (MockService.isRunning) {
+                                                showMarksInterruptConfirm = true
+                                            } else {
+                                                startMarksWalk(
+                                                    draftMarks,
+                                                    prefs.disguiseSettings(),
+                                                    formatPoint(draftMarks.first())
+                                                )
+                                            }
                                         } else {
                                             startMocking()
                                         }

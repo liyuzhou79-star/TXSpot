@@ -295,7 +295,7 @@ fun TimerRow(
             }
             Switch(checked = timer.enabled, onCheckedChange = onToggle)
             IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = null)
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
             }
         }
     }

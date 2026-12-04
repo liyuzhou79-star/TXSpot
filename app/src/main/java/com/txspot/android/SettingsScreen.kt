@@ -248,6 +248,12 @@ fun SettingsScreen(
     var backupCacheBytes by remember { mutableStateOf(0L) }
     var backupConflicts by remember { mutableStateOf<List<BackupConflict>?>(null) }
     var pendingImport by remember { mutableStateOf<BackupData?>(null) }
+    // Tiles staged from an imported backup, waiting for the
+    // user to confirm the import. Nothing is written to the
+    // live cache until applyImport runs — cancelling the
+    // conflict dialog must leave the cache untouched
+    // (v1.0.7 F1).
+    var pendingTilesDir by remember { mutableStateOf<File?>(null) }
     val ioScope = rememberCoroutineScope()
 
     // The timer count can change on the timer pages, so
@@ -302,11 +308,32 @@ fun SettingsScreen(
         prefs.saveDisguiseSettings(next)
     }
 
+    /** Move staged tiles into the live cache, if any. */
+    fun applyPendingTiles() {
+        val staged = pendingTilesDir ?: return
+        pendingTilesDir = null
+        if (staged.exists() && staged.listFiles()?.isNotEmpty() == true) {
+            val target = osmdroidCacheDir(context)
+            target.deleteRecursively()
+            staged.copyRecursively(target)
+        }
+        staged.deleteRecursively()
+    }
+
+    /** Drop staged tiles without applying them (import cancelled). */
+    fun discardPendingTiles() {
+        pendingTilesDir?.deleteRecursively()
+        pendingTilesDir = null
+    }
+
     /** Merge an imported backup in, then refresh what this page shows. */
     fun applyImport(incoming: BackupData, overwrite: Boolean) {
         val (merged, counts) = mergeBackup(collectBackupData(prefs), incoming, overwrite)
         val oldLanguage = prefs.language
         applyBackupData(prefs, merged)
+        // The import is confirmed now: only here do the
+        // staged tiles move into the live cache.
+        applyPendingTiles()
         language = prefs.language
         tileLayer = prefs.tileLayer
         interval = prefs.intervalSeconds
@@ -327,6 +354,11 @@ fun SettingsScreen(
     /** Read a backup zip: data first, then tiles if the zip carries any. */
     fun importBackup(uri: Uri) {
         ioScope.launch(Dispatchers.IO) {
+            // Tiles are only staged in a temp dir here; they
+            // move into the live cache in applyImport, after
+            // the user confirms — cancelling the conflict
+            // dialog must change nothing at all (v1.0.7 F1).
+            val tmp = File(context.cacheDir, "txspot-import-tiles")
             try {
                 val json = context.contentResolver.openInputStream(uri)?.use { input ->
                     readBackupZip(input, null)
@@ -337,21 +369,18 @@ fun SettingsScreen(
                     return@launch
                 }
                 // Second pass, into a temp dir: a zip with tiles
-                // restores them, a zip without tiles never wipes
-                // the live cache.
+                // stages them, a zip without tiles stages
+                // nothing — the live cache is never touched here.
                 context.contentResolver.openInputStream(uri)?.use { input ->
-                    val tmp = File(context.cacheDir, "txspot-import-tiles")
                     tmp.deleteRecursively()
                     readBackupZip(input, tmp)
-                    if (tmp.exists() && tmp.listFiles()?.isNotEmpty() == true) {
-                        val target = osmdroidCacheDir(context)
-                        target.deleteRecursively()
-                        tmp.copyRecursively(target)
-                    }
-                    tmp.deleteRecursively()
                 }
+                val staged =
+                    if (tmp.exists() && tmp.listFiles()?.isNotEmpty() == true) tmp else null
+                if (staged == null) tmp.deleteRecursively()
                 val conflicts = findConflicts(collectBackupData(prefs), incoming)
                 withContext(Dispatchers.Main) {
+                    pendingTilesDir = staged
                     if (conflicts.isEmpty()) {
                         applyImport(incoming, overwrite = true)
                     } else {
@@ -360,7 +389,11 @@ fun SettingsScreen(
                     }
                 }
             } catch (_: Exception) {
-                withContext(Dispatchers.Main) { toast(R.string.backup_bad_file) }
+                tmp.deleteRecursively()
+                withContext(Dispatchers.Main) {
+                    discardPendingTiles()
+                    toast(R.string.backup_bad_file)
+                }
             }
         }
     }
@@ -401,15 +434,46 @@ fun SettingsScreen(
         if (updateChecking) return
         updateChecking = true
         ioScope.launch {
-            val result = withContext(Dispatchers.IO) { fetchLatestRelease() }
-            updateChecking = false
-            val release = result.getOrNull()
-            if (release == null) {
-                toast(R.string.update_check_failed)
-            } else if (isNewerVersion(release.tag, BuildConfig.VERSION_NAME)) {
-                updateDialog = release
-            } else {
-                toast(R.string.update_latest)
+            try {
+                val result = withContext(Dispatchers.IO) { fetchLatestRelease() }
+                val release = result.getOrNull()
+                if (release != null) {
+                    if (isNewerVersion(release.tag, BuildConfig.VERSION_NAME)) {
+                        updateDialog = release
+                    } else {
+                        toast(R.string.update_latest)
+                    }
+                } else {
+                    // Say the real reason, not one blanket
+                    // line: no network, a timeout, GitHub's
+                    // own error (rate limit above all — the
+                    // unauthenticated API is capped at 60
+                    // checks an hour per IP) and a bad
+                    // response are four different problems.
+                    when (val failure = result.exceptionOrNull()) {
+                        is UpdateCheckFailure.HttpStatus ->
+                            if (isRateLimitMessage(failure.githubMessage)) {
+                                toast(R.string.update_check_rate_limit)
+                            } else {
+                                toastText(
+                                    context.getString(
+                                        R.string.update_check_github, failure.code
+                                    )
+                                )
+                            }
+                        is UpdateCheckFailure.NoNetwork ->
+                            toast(R.string.update_check_no_network)
+                        is UpdateCheckFailure.Timeout ->
+                            toast(R.string.update_check_timeout)
+                        else -> toast(R.string.update_check_failed)
+                    }
+                }
+            } finally {
+                // Reset even when the check is cancelled
+                // mid-flight (leaving Settings while it runs):
+                // without this the flag sticks and later taps
+                // silently do nothing.
+                updateChecking = false
             }
         }
     }
@@ -1102,7 +1166,13 @@ fun SettingsScreen(
     val incoming = pendingImport
     if (conflicts != null && incoming != null) {
         AlertDialog(
-            onDismissRequest = { backupConflicts = null; pendingImport = null },
+            onDismissRequest = {
+                // Cancelling changes nothing at all: the data
+                // stays, and the staged tiles go away with it.
+                backupConflicts = null
+                pendingImport = null
+                discardPendingTiles()
+            },
             title = { Text(stringResource(R.string.backup_import_title)) },
             text = {
                 Column {

@@ -44,4 +44,41 @@ class UpdateCheckTest {
         assertNull(parseLatestRelease("{\"name\":\"no tag\"}"))
         assertNull(parseLatestRelease("not json"))
     }
+
+    @Test
+    fun classifyUpdateError_unknownHost_isNoNetwork() {
+        assertTrue(classifyUpdateError(java.net.UnknownHostException()) is UpdateCheckFailure.NoNetwork)
+    }
+
+    @Test
+    fun classifyUpdateError_connectRefused_isNoNetwork() {
+        assertTrue(classifyUpdateError(java.net.ConnectException()) is UpdateCheckFailure.NoNetwork)
+    }
+
+    @Test
+    fun classifyUpdateError_socketTimeout_isTimeout() {
+        assertTrue(classifyUpdateError(java.net.SocketTimeoutException()) is UpdateCheckFailure.Timeout)
+    }
+
+    @Test
+    fun classifyUpdateError_plainIo_isNoNetwork() {
+        assertTrue(classifyUpdateError(java.io.IOException("reset")) is UpdateCheckFailure.NoNetwork)
+    }
+
+    @Test
+    fun githubErrorMessage_rateLimit_detected() {
+        val json = "{\"message\":\"API rate limit exceeded for 1.2.3.4. (But here's the good news: Authenticated requests get a higher rate limit. Check out the documentation for more details.)\",\"documentation_url\":\"https://docs.github.com\"}"
+        val message = githubErrorMessage(json)
+        assertTrue(message != null && message.startsWith("API rate limit exceeded"))
+        assertTrue(isRateLimitMessage(message))
+    }
+
+    @Test
+    fun githubErrorMessage_plainError_notRateLimit() {
+        val json = "{\"message\":\"Not Found\",\"documentation_url\":\"https://docs.github.com\"}"
+        assertEquals("Not Found", githubErrorMessage(json))
+        assertFalse(isRateLimitMessage(githubErrorMessage(json)))
+        assertNull(githubErrorMessage("not json"))
+        assertFalse(isRateLimitMessage(null))
+    }
 }

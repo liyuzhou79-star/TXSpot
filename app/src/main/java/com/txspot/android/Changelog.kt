@@ -15,6 +15,22 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.7",
+        date = "2026-12-04",
+        zh = listOf(
+            "导入备份时取消导入，地图缓存不再被偷偷换掉：以前冲突弹窗出来后点取消，数据没导进来，缓存却已经被换成了备份里的；现在只有点了确认导入，缓存才会跟着回来。",
+            "定时到点开始模拟后，主页会马上显示「模拟中」：以前定时响了、服务已经在喂，主页还写着「还没开始」，直到切出去再回来才刷新，现在两秒内就跟上。",
+            "底部「开始走多标点」和横幅里的按钮一样了：正在走路线时点它，也会先弹框问你一句，不会悄悄把正在走的路线顶掉。",
+            "检查更新修好了：以前好时坏，失败只弹一句笼统的话；现在每次点都重新联网查、不拿旧结果顶数，失败时也说清真原因——没网、超时、还是 GitHub 那边限额了。",
+        ),
+        en = listOf(
+            "Cancelling a backup import no longer swaps the map cache: the cache used to be replaced before the conflict dialog was answered, so cancelling still left the backup's tiles in place. Tiles now only move in once the import is confirmed.",
+            "When a timer starts mocking, the home screen now shows \"Mocking\" right away: it used to keep saying \"Not started\" until you left the page and came back, even though the feed was already running.",
+            "The bottom sheet's \"Start marks walk\" button now asks first, like the banner button: starting it while a route is walking no longer silently replaces the walk.",
+            "Update check fixed: it used to work one time and fail the next with one blanket message. Every tap now checks online again with no cached answer, and a failure says the real reason — no network, a timeout, or GitHub rate-limiting the check.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.6",
         date = "2026-12-04",
         zh = listOf(
