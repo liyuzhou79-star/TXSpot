@@ -1,0 +1,129 @@
+package com.txspot.android
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+class BackupTest {
+
+    private val point = LocationPoint(39.9042, 116.4074)
+    private val place = SavedPlace("id-a", "家", 39.9042, 116.4074, 1000L, null)
+    private val timer = newMockTimer(
+        "早上", point, TIMER_ACTION_START, 8, 30, true, 1000L
+    )
+
+    private fun sampleData() = BackupData(
+        favorites = listOf(place),
+        history = listOf(place),
+        timers = listOf(timer),
+        draftRoute = listOf(point, LocationPoint(31.2304, 121.4737)),
+        settings = BackupSettings(language = "en"),
+        lastPoint = point,
+        lastZoom = 15.0,
+        exportedAt = 1234L
+    )
+
+    @Test
+    fun json_roundTrip_keepsSections() {
+        val back = parseBackupJson(buildBackupJson(sampleData()))
+        assertTrue(back != null)
+        assertEquals(listOf(place), back!!.favorites)
+        assertEquals(listOf(timer), back.timers)
+        assertEquals(2, back.draftRoute.size)
+        assertEquals("en", back.settings.language)
+        assertEquals(point, back.lastPoint)
+        assertEquals(15.0, back.lastZoom, 0.001)
+        assertEquals(1234L, back.exportedAt)
+    }
+
+    @Test
+    fun parse_rejectsWrongFormatAndVersion() {
+        assertNull(parseBackupJson("{\"format\":\"other\",\"version\":1}"))
+        assertNull(parseBackupJson("{\"format\":\"txspot-backup\",\"version\":2}"))
+        assertNull(parseBackupJson("not json"))
+        assertNull(parseBackupJson(""))
+    }
+
+    @Test
+    fun conflicts_sameNameCounts_differentNameDoesNot() {
+        val existing = sampleData()
+        val incoming = sampleData().copy(
+            favorites = listOf(place.copy(id = "id-b", name = "家")),
+            timers = listOf(timer.copy(id = "t2", name = "晚上"))
+        )
+        val conflicts = findConflicts(existing, incoming)
+        assertEquals(1, conflicts.size)
+        assertEquals("favorite", conflicts[0].kind)
+        assertEquals("家", conflicts[0].name)
+    }
+
+    @Test
+    fun merge_overwrite_replaces_skipKeeps() {
+        val existing = sampleData()
+        val incoming = sampleData().copy(
+            favorites = listOf(place.copy(id = "id-b", name = "家", latitude = 1.0)),
+            timers = listOf(timer.copy(id = "t2", name = "早上", hour = 9))
+        )
+        val (overwritten, countsOver) = mergeBackup(existing, incoming, true)
+        assertEquals(1.0, overwritten.favorites[0].latitude, 0.001)
+        assertEquals(9, overwritten.timers[0].hour)
+        assertEquals(1, countsOver.favorites)
+        val (skipped, countsSkip) = mergeBackup(existing, incoming, false)
+        assertEquals(39.9042, skipped.favorites[0].latitude, 0.001)
+        assertEquals(8, skipped.timers[0].hour)
+        assertEquals(0, countsSkip.favorites)
+    }
+
+    @Test
+    fun merge_history_deduplicatesByPlace() {
+        val existing = sampleData()
+        val incoming = sampleData().copy(
+            history = listOf(place.copy(id = "id-c", name = "另一个名字"))
+        )
+        val (merged, counts) = mergeBackup(existing, incoming, true)
+        assertEquals(1, merged.history.size)
+        assertEquals(0, counts.history)
+    }
+
+    @Test
+    fun formatBackupSize_buckets() {
+        assertEquals("0 B", formatBackupSize(0))
+        assertEquals("512 B", formatBackupSize(512))
+        assertEquals("2 KB", formatBackupSize(2048))
+        assertEquals("1.5 MB", formatBackupSize(1_572_864))
+    }
+
+    @Test
+    fun zip_roundTrip_jsonOnlyAndWithTiles() {
+        val json = buildBackupJson(sampleData())
+        val bytes = ByteArrayOutputStream().also { writeBackupZip(it, json, null) }.toByteArray()
+        assertEquals(json, readBackupZip(ByteArrayInputStream(bytes), null))
+
+        val cacheDir = File.createTempFile("cache", "").let {
+            it.delete()
+            it.mkdir()
+            it
+        }
+        File(cacheDir, "tiles").mkdir()
+        File(cacheDir, "tiles/1.txt").writeText("tile")
+        val bytes2 = ByteArrayOutputStream().also { writeBackupZip(it, json, cacheDir) }.toByteArray()
+        val outDir = File.createTempFile("out", "").let {
+            it.delete()
+            it.mkdir()
+            it
+        }
+        assertEquals(json, readBackupZip(ByteArrayInputStream(bytes2), outDir))
+        assertEquals("tile", File(outDir, "tiles/1.txt").readText())
+        cacheDir.deleteRecursively()
+        outDir.deleteRecursively()
+    }
+
+    @Test
+    fun zip_badInput_returnsNull() {
+        assertNull(readBackupZip(ByteArrayInputStream("not a zip".toByteArray()), null))
+    }
+}

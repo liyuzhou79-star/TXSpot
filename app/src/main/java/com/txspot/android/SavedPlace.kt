@@ -108,23 +108,3 @@ fun recordHistory(history: List<SavedPlace>, place: SavedPlace, now: Long): List
     val rest = history.filterNot { samePlace(it.point, place.point) }
     return (listOf(updated) + rest).take(MAX_HISTORY)
 }
-
-/** Frequent places the user pinned: at most 12, kept in order. */
-const val MAX_FREQUENT_PLACES = 12
-
-/** True when the point is already a frequent place. */
-fun isFrequentPlace(places: List<SavedPlace>, point: LocationPoint): Boolean =
-    places.any { samePlace(it.point, point) }
-
-/**
- * Add a place. Returns null when the list is already full,
- * so the caller can say so instead of silently dropping it.
- * Call [isFrequentPlace] first for the "already there" case.
- */
-fun addFrequentPlace(places: List<SavedPlace>, place: SavedPlace): List<SavedPlace>? {
-    if (places.size >= MAX_FREQUENT_PLACES) return null
-    return places + place
-}
-
-fun removeFrequentPlace(places: List<SavedPlace>, id: String): List<SavedPlace> =
-    places.filterNot { it.id == id }

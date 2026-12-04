@@ -1,0 +1,90 @@
+package com.txspot.android
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WalkConfigTest {
+
+    private val threePoints = listOf(
+        LocationPoint(0.0, 0.0),
+        LocationPoint(0.0, 0.01),
+        LocationPoint(0.0, 0.02)
+    )
+    private val disguise = DisguiseSettings(
+        moveMode = MOVE_SMOOTH, speedMps = 1.4, endMode = END_LOOP
+    )
+
+    @Test
+    fun encodeDecode_roundTrip() {
+        val config = newWalkConfig("上班路", KIND_MARKS, threePoints, disguise, 1000L)
+        val decoded = decodeWalkConfigs(encodeWalkConfigs(listOf(config)))
+        assertEquals(1, decoded.size)
+        assertEquals("上班路", decoded[0].name)
+        assertEquals(KIND_MARKS, decoded[0].kind)
+        assertEquals(threePoints, decoded[0].points)
+        assertEquals(END_LOOP, decoded[0].disguise.endMode)
+        assertEquals(1000L, decoded[0].createdAt)
+    }
+
+    @Test
+    fun badJson_isEmpty_badRowsSkipped() {
+        assertTrue(decodeWalkConfigs("not json").isEmpty())
+        assertTrue(decodeWalkConfigs("[{\"kind\":\"nope\",\"points\":[]}]").isEmpty())
+        assertTrue(decodeWalkConfigs("[{\"kind\":\"route\",\"points\":[]}]").isEmpty())
+    }
+
+    @Test
+    fun add_fullAt20_refuses() {
+        val full = (1..20).map {
+            newWalkConfig("W$it", KIND_ROUTE, threePoints, disguise, it.toLong())
+        }
+        assertNull(addWalkConfig(full, newWalkConfig("One more", KIND_ROUTE, threePoints, disguise, 99L)))
+    }
+
+    @Test
+    fun routeDisguise_isSmoothNoJitterNoDwell() {
+        val d = routeDisguise(4.0, END_PINGPONG)
+        assertEquals(MOVE_SMOOTH, d.moveMode)
+        assertFalse(d.jitterEnabled)
+        assertEquals(0, d.dwellSeconds)
+        assertEquals(4.0, d.speedMps, 0.001)
+        assertEquals(END_PINGPONG, d.endMode)
+        assertFalse(d.cornerArc)
+    }
+
+    @Test
+    fun sameWalkPoints_orderMatters() {
+        assertTrue(sameWalkPoints(threePoints, threePoints))
+        assertFalse(sameWalkPoints(threePoints, threePoints.reversed()))
+        assertFalse(sameWalkPoints(threePoints, threePoints.dropLast(1)))
+    }
+
+    @Test
+    fun migrate_templatesAndRoutes_becomeWalkConfigs() {
+        val template = newMarksTemplate("模板", threePoints, disguise, 1000L)
+        val route = newSavedRoute("路线", threePoints, 2000L)
+        val migrated = migrateWalkConfigs(listOf(template), listOf(route), 4.0, END_STOP, 3000L)
+        assertEquals(2, migrated.size)
+        assertEquals(KIND_MARKS, migrated[0].kind)
+        assertEquals("模板", migrated[0].name)
+        assertEquals(END_LOOP, migrated[0].disguise.endMode)
+        assertEquals(KIND_ROUTE, migrated[1].kind)
+        assertEquals("路线", migrated[1].name)
+        assertEquals(4.0, migrated[1].disguise.speedMps, 0.001)
+        assertEquals(END_STOP, migrated[1].disguise.endMode)
+    }
+
+    @Test
+    fun renameAndRemove_onlyTouchThatId() {
+        val a = newWalkConfig("a", KIND_ROUTE, threePoints, disguise, 1L)
+        val b = newWalkConfig("b", KIND_ROUTE, threePoints, disguise, 2L)
+        val renamed = renameWalkConfig(listOf(a, b), a.id, "A2")
+        assertEquals("A2", renamed[0].name)
+        assertEquals("b", renamed[1].name)
+        assertEquals(listOf(b), removeWalkConfig(renamed, a.id))
+        assertEquals(listOf(a, b), removeWalkConfig(listOf(a, b), "nope"))
+    }
+}

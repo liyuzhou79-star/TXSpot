@@ -242,6 +242,10 @@ fun MapScreen(
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var markerRef by remember { mutableStateOf<Marker?>(null) }
 
+    fun toast(res: Int) {
+        Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
+    }
+
     /** Post the "feed died" notification once, if the feed died in the background. */
     fun maybeNotifyFeedDied() {
         val now = System.currentTimeMillis()
@@ -484,10 +488,6 @@ fun MapScreen(
         prefs.saveHistory(recordHistory(prefs.history(), entry, now))
     }
 
-    fun toast(res: Int) {
-        Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
-    }
-
     // The single place that actually starts a feed, used by
     // both the Start button and the permission callback, so
     // the two paths can never drift apart. Applies the
@@ -567,24 +567,6 @@ fun MapScreen(
         toast(R.string.route_started)
     }
 
-    /** Start a route walk from the map, through both gates. */
-    fun startRouteWalk(stops: List<LocationPoint>, speedMps: Double, endMode: String, name: String) {
-        if (stops.size < MIN_ROUTE_STOPS) {
-            toast(R.string.route_need_two_stops)
-            return
-        }
-        if (!mockSelected) {
-            toast(R.string.route_need_mock_app)
-            return
-        }
-        if (!hasLocationPermission(context)) {
-            pendingRouteWalk = PendingRouteWalk(stops, speedMps, endMode, name)
-            permissionLauncher.launch(locationPermissions())
-            return
-        }
-        beginRouteWalk(PendingRouteWalk(stops, speedMps, endMode, name))
-    }
-
     // Declared after beginMocking / beginMarksWalk: the
     // callback calls them, and a local fun cannot be seen
     // from a val declared before it.
@@ -607,6 +589,24 @@ fun MapScreen(
             pendingMarks != null || pendingRoute != null || pending != null ->
                 toast(R.string.location_permission_needed)
         }
+    }
+
+    /** Start a route walk from the map, through both gates. */
+    fun startRouteWalk(stops: List<LocationPoint>, speedMps: Double, endMode: String, name: String) {
+        if (stops.size < MIN_ROUTE_STOPS) {
+            toast(R.string.route_need_two_stops)
+            return
+        }
+        if (!mockSelected) {
+            toast(R.string.route_need_mock_app)
+            return
+        }
+        if (!hasLocationPermission(context)) {
+            pendingRouteWalk = PendingRouteWalk(stops, speedMps, endMode, name)
+            permissionLauncher.launch(locationPermissions())
+            return
+        }
+        beginRouteWalk(PendingRouteWalk(stops, speedMps, endMode, name))
     }
 
     fun startMocking(mockPoint: LocationPoint = point, name: String? = null) {

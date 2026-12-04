@@ -1,0 +1,191 @@
+package com.txspot.android
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/**
+ * One saved walk configuration, shown in the favorites
+ * screen's "route" tab. Two kinds share this shape: a
+ * route walk ("route", a list of stops walked in order)
+ * and a marks walk ("marks", a list of marks fed with the
+ * disguise settings). This one list replaces the separate
+ * saved-route and template lists (v1.0.4): the route page
+ * and the marks page both save here, and the favorites
+ * page is the only place to browse, start, load or delete
+ * them.
+ */
+data class WalkConfig(
+    val id: String,
+    val name: String,
+    val kind: String, // KIND_ROUTE | KIND_MARKS
+    val points: List<LocationPoint>,
+    val disguise: DisguiseSettings,
+    val createdAt: Long,
+    val lastUsedAt: Long?
+)
+
+const val KIND_ROUTE = "route"
+const val KIND_MARKS = "marks"
+const val MAX_WALK_CONFIGS = 20
+
+fun newWalkConfig(
+    name: String,
+    kind: String,
+    points: List<LocationPoint>,
+    disguise: DisguiseSettings,
+    now: Long
+): WalkConfig = WalkConfig(
+    UUID.randomUUID().toString(), name, kind, points, disguise, now, null
+)
+
+/**
+ * The disguise settings a saved route walks with. A route
+ * has no jitter, no dwell and no corner arc: it walks the
+ * line smoothly at the draft speed, and does whatever the
+ * draft end mode says at the last stop.
+ */
+fun routeDisguise(speedMps: Double, endMode: String): DisguiseSettings =
+    DisguiseSettings(
+        moveMode = MOVE_SMOOTH,
+        jitterEnabled = false,
+        jitterLevel = JITTER_SMALL,
+        dwellSeconds = 0,
+        speedMps = speedMps,
+        speedJitterEnabled = false,
+        endMode = endMode,
+        cornerArc = false
+    )
+
+/** Two walks are "the same walk" when the points match in order. */
+fun sameWalkPoints(a: List<LocationPoint>, b: List<LocationPoint>): Boolean {
+    if (a.size != b.size) return false
+    return a.zip(b).all { (p, q) -> samePlace(p, q) }
+}
+
+fun walkConfigToJson(config: WalkConfig): JSONObject =
+    JSONObject().apply {
+        put("id", config.id)
+        put("name", config.name)
+        put("kind", config.kind)
+        put("points", JSONArray().apply {
+            config.points.forEach { point ->
+                put(JSONObject().apply {
+                    put("lat", point.latitude)
+                    put("lon", point.longitude)
+                })
+            }
+        })
+        put("disguise", config.disguise.toJson())
+        put("createdAt", config.createdAt)
+        if (config.lastUsedAt != null) put("lastUsedAt", config.lastUsedAt)
+    }
+
+/** A bad row is skipped, never allowed to crash the whole list. */
+fun walkConfigFromJson(obj: JSONObject): WalkConfig? {
+    return try {
+        val kind = obj.optString("kind")
+        if (kind != KIND_ROUTE && kind != KIND_MARKS) return null
+        val points = decodeStopsArray(obj.optJSONArray("points"))
+        if (points.isEmpty()) return null
+        WalkConfig(
+            id = obj.optString("id").ifEmpty { UUID.randomUUID().toString() },
+            name = obj.optString("name"),
+            kind = kind,
+            points = points,
+            disguise = DisguiseSettings.fromJson(obj.optJSONObject("disguise")),
+            createdAt = obj.optLong("createdAt", 0L),
+            lastUsedAt = if (obj.has("lastUsedAt")) obj.optLong("lastUsedAt") else null
+        )
+    } catch (_: Exception) {
+        null
+    }
+}
+
+fun encodeWalkConfigs(configs: List<WalkConfig>): String {
+    val array = JSONArray()
+    configs.forEach { array.put(walkConfigToJson(it)) }
+    return array.toString()
+}
+
+/** Damaged JSON decodes to an empty list, not a crash. */
+fun decodeWalkConfigs(json: String): List<WalkConfig> {
+    return try {
+        val array = JSONArray(json)
+        val out = ArrayList<WalkConfig>()
+        for (i in 0 until array.length()) {
+            walkConfigFromJson(array.getJSONObject(i))?.let { out.add(it) }
+        }
+        out
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+/**
+ * Add a config. Returns null when the list is already full,
+ * so the caller can say so instead of silently dropping it.
+ */
+fun addWalkConfig(configs: List<WalkConfig>, config: WalkConfig): List<WalkConfig>? {
+    if (configs.size >= MAX_WALK_CONFIGS) return null
+    return configs + config
+}
+
+fun removeWalkConfig(configs: List<WalkConfig>, id: String): List<WalkConfig> =
+    configs.filterNot { it.id == id }
+
+fun renameWalkConfig(
+    configs: List<WalkConfig>,
+    id: String,
+    newName: String
+): List<WalkConfig> =
+    configs.map { if (it.id == id) it.copy(name = newName) else it }
+
+fun replaceWalkConfig(configs: List<WalkConfig>, config: WalkConfig): List<WalkConfig> =
+    configs.map { if (it.id == config.id) config else it }
+
+fun markWalkConfigUsed(configs: List<WalkConfig>, id: String, now: Long): List<WalkConfig> =
+    configs.map { if (it.id == id) it.copy(lastUsedAt = now) else it }
+
+/**
+ * One-time migration (v1.0.4): copy the old templates and
+ * saved routes into walk configs. Templates keep their
+ * disguise; routes get a route disguise from the current
+ * draft speed and end mode. Old lists are not deleted.
+ */
+fun migrateWalkConfigs(
+    templates: List<MarksTemplate>,
+    routes: List<SavedRoute>,
+    draftSpeedMps: Double,
+    draftEndMode: String,
+    now: Long
+): List<WalkConfig> {
+    val out = ArrayList<WalkConfig>()
+    templates.forEach { template ->
+        out.add(
+            WalkConfig(
+                id = UUID.randomUUID().toString(),
+                name = template.name,
+                kind = KIND_MARKS,
+                points = template.points,
+                disguise = template.disguise,
+                createdAt = template.createdAt,
+                lastUsedAt = template.lastUsedAt
+            )
+        )
+    }
+    routes.forEach { route ->
+        out.add(
+            WalkConfig(
+                id = UUID.randomUUID().toString(),
+                name = route.name,
+                kind = KIND_ROUTE,
+                points = route.stops,
+                disguise = routeDisguise(draftSpeedMps, draftEndMode),
+                createdAt = route.createdAt,
+                lastUsedAt = route.lastUsedAt
+            )
+        )
+    }
+    return out.take(MAX_WALK_CONFIGS)
+}

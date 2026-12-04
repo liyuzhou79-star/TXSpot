@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -171,13 +170,13 @@ fun FavoritesScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                SingleChoiceSegmentedButton(
+                SegmentedButton(
                     selected = tab == 0,
                     onClick = { switchTab(0) },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                     label = { Text(stringResource(R.string.fav_tab_coords)) }
                 )
-                SingleChoiceSegmentedButton(
+                SegmentedButton(
                     selected = tab == 1,
                     onClick = { switchTab(1) },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),

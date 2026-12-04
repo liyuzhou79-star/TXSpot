@@ -133,7 +133,7 @@ class RouteTest {
 
     @Test
     fun addRouteStop_full_returnsNull() {
-        val full = (1..10).map { LocationPoint(0.0, it * 0.001) }
+        val full = (1..100).map { LocationPoint(0.0, it * 0.001) }
         assertNull(addRouteStop(full, LocationPoint(0.0, 0.5)))
     }
 

@@ -22,7 +22,7 @@ data class SavedRoute(
     val lastUsedAt: Long?
 )
 
-const val MAX_ROUTE_STOPS = 10
+const val MAX_ROUTE_STOPS = 100
 const val MIN_ROUTE_STOPS = 2
 const val MAX_SAVED_ROUTES = 20
 

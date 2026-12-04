@@ -75,16 +75,6 @@ class Prefs(context: Context) {
         historyJson = encodeSavedPlaces(list)
     }
 
-    /** Places the user pinned as frequent: at most 12, kept in order. */
-    var frequentJson: String
-        get() = prefs.getString("frequent_places_json", "[]") ?: "[]"
-        set(value) = prefs.edit().putString("frequent_places_json", value).apply()
-
-    fun frequentPlaces(): List<SavedPlace> = decodeSavedPlaces(frequentJson)
-    fun saveFrequentPlaces(list: List<SavedPlace>) {
-        frequentJson = encodeSavedPlaces(list)
-    }
-
     var timersJson: String
         get() = prefs.getString("timers_json", "[]") ?: "[]"
         set(value) = prefs.edit().putString("timers_json", value).apply()
@@ -343,4 +333,57 @@ class Prefs(context: Context) {
     fun saveActiveMarksWalk(state: MarksWalkState?) {
         activeMarksWalkJson = state?.let { encodeMarksWalkState(it) }
     }
+
+    // ---- Saved walk configs (v1.0.4) ----
+    // One list for both kinds: a route walk ("route") and a
+    // marks walk ("marks"). Replaces the separate saved-route
+    // and template lists; the favorites screen shows them in
+    // its "route" tab. Old lists are left untouched, only
+    // no longer written, so a rollback still finds them.
+
+    var walkConfigsJson: String
+        get() = prefs.getString("walk_configs_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("walk_configs_json", value).apply()
+
+    fun walkConfigs(): List<WalkConfig> = decodeWalkConfigs(walkConfigsJson)
+    fun saveWalkConfigs(list: List<WalkConfig>) {
+        walkConfigsJson = encodeWalkConfigs(list)
+    }
+
+    /**
+     * True once old templates and saved routes have been
+     * copied into walk configs. Migration runs once, on
+     * first read after the update.
+     */
+    var walkConfigsMigrated: Boolean
+        get() = prefs.getBoolean("walk_configs_migrated", false)
+        set(value) = prefs.edit().putBoolean("walk_configs_migrated", value).apply()
+
+    // ---- Feed heartbeat (v1.0.4) ----
+    // Last time the mock service was seen alive, epoch
+    // millis. Written about every 10 seconds while a feed
+    // runs; when the service is killed, the gap between this
+    // and now is how long ago the feed died.
+
+    var lastFeedAliveMillis: Long
+        get() = prefs.getLong("last_feed_alive_millis", 0L)
+        set(value) = prefs.edit().putLong("last_feed_alive_millis", value).apply()
+
+    /**
+     * The heartbeat value a "feed died" notification was
+     * already posted for. Stops the same death from
+     * notifying once a second while the home screen ticks.
+     */
+    var feedDiedNotifiedFor: Long
+        get() = prefs.getLong("feed_died_notified_for", -1L)
+        set(value) = prefs.edit().putLong("feed_died_notified_for", value).apply()
+
+    // ---- Terms + update popup (v1.0.4) ----
+    // Version the user last completed the terms + what's-new
+    // flow for. Empty means never; the popup shows whenever
+    // this differs from the running version.
+
+    var lastSeenVersion: String
+        get() = prefs.getString("last_seen_version", "") ?: ""
+        set(value) = prefs.edit().putString("last_seen_version", value).apply()
 }

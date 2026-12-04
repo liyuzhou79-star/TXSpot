@@ -1,0 +1,47 @@
+package com.txspot.android
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UpdateCheckTest {
+
+    @Test
+    fun isNewerVersion_basics() {
+        assertTrue(isNewerVersion("v1.0.4", "1.0.3"))
+        assertFalse(isNewerVersion("v1.0.4", "1.0.4"))
+        assertFalse(isNewerVersion("v1.0.3", "1.0.4"))
+        assertTrue(isNewerVersion("1.0.10", "1.0.9"))
+        assertTrue(isNewerVersion("v2.0.0", "1.9.9"))
+        assertFalse(isNewerVersion("v1.0", "1.0.0"))
+        assertTrue(isNewerVersion("v1.0.1", "1.0"))
+    }
+
+    @Test
+    fun isNewerVersion_unparsableTag_isNeverNewer() {
+        assertFalse(isNewerVersion("", "1.0.3"))
+        assertFalse(isNewerVersion("latest", "1.0.3"))
+        assertFalse(isNewerVersion("v", "1.0.3"))
+        assertFalse(isNewerVersion("v1.x.2", "1.0.3"))
+    }
+
+    @Test
+    fun parseLatestRelease_readsFields() {
+        val json = "{\"tag_name\":\"v1.0.4\",\"name\":\"TXSpot v1.0.4\"," +
+            "\"body\":\"fixes\",\"html_url\":\"https://github.com/x/y/releases/tag/v1.0.4\"}"
+        val release = parseLatestRelease(json)
+        assertTrue(release != null)
+        assertEquals("v1.0.4", release!!.tag)
+        assertEquals("TXSpot v1.0.4", release.name)
+        assertEquals("fixes", release.body)
+        assertTrue(release.htmlUrl.endsWith("v1.0.4"))
+    }
+
+    @Test
+    fun parseLatestRelease_missingTag_isNull() {
+        assertNull(parseLatestRelease("{\"name\":\"no tag\"}"))
+        assertNull(parseLatestRelease("not json"))
+    }
+}
