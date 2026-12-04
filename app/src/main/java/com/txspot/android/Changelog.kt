@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.14",
+        date = "2026-12-05",
+        zh = listOf(
+            "悬浮窗状态球换了一套更稳的做法：以前球是自己搭的一套显示办法，现在改成系统官方推荐的那套，球应该能正常飘出来了；还加了一个小探针，能分清是「界面没画出来」还是「窗口被系统拦了」，再有问题直接去审计页看一眼就知道卡在哪一步。",
+            "魅族手机上，「去开后台弹出界面」的按钮不再只在出过错时才出现：只要球开关开着、悬浮窗权限已给，设置里一直能看到它和开的步骤，球一直不出来时直接点它去开就行。",
+        ),
+        en = listOf(
+            "Floating status ball, rebuilt on the standard approach: the ball used to run on a hand-rolled display setup — it now uses the system-recommended one, so it should appear as it should. A small probe was added too, telling “the interface never drew” apart from “the window was blocked by the system” — if it still fails, the audit page says which step it got stuck on.",
+            "On Meizu phones, the “Allow background pop-ups” button no longer only appears after a failure: as long as the ball switch is on and the overlay permission is granted, it stays visible in Settings with the steps, so if the ball never shows up you can open it right from there.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.13",
         date = "2026-12-05",
         zh = listOf(

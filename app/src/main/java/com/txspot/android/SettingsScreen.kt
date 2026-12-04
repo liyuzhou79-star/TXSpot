@@ -867,44 +867,64 @@ fun SettingsScreen(
                     // is shown here, and the switch stays
                     // as the user left it.
                     SubNote(stringResource(R.string.float_ball_error, ballError))
+                }
+                // v1.0.14 F2: the guide + button used to
+                // appear only while a failure was recorded
+                // — but Flyme's silent window block records
+                // no failure at all, so the fix was
+                // unreachable exactly when it was needed.
+                // On a Meizu / Flyme phone, with the ball
+                // on and the overlay permission granted,
+                // show it always (with a line saying when
+                // it matters). A recorded failure still
+                // shows through the old vendor-hint path
+                // below; there is no API to read whether
+                // the "background pop-up" switch is on, so
+                // nothing here pretends to know.
+                val isMeizuPhone =
+                    android.os.Build.MANUFACTURER.equals("meizu", ignoreCase = true) ||
+                        android.os.Build.DISPLAY.contains("flyme", ignoreCase = true)
+                val showPopupButton = if (ballError.isNotBlank()) {
                     // v1.0.9: on Meizu / Flyme any failure is
                     // most plausibly the "background pop-up"
                     // gate, which refuses the window without
                     // a SecurityException (or accepts it and
                     // never shows it) — so the hint is no
                     // longer limited to SecurityException.
-                    if (shouldShowBallVendorHint(
-                            ballError,
-                            android.os.Build.MANUFACTURER,
-                            android.os.Build.DISPLAY
-                        )
-                    ) {
+                    shouldShowBallVendorHint(
+                        ballError,
+                        android.os.Build.MANUFACTURER,
+                        android.os.Build.DISPLAY
+                    )
+                } else {
+                    floatBallEnabled && overlayGranted && isMeizuPhone
+                }
+                if (showPopupButton) {
+                    if (ballError.isBlank()) {
+                        SubNote(stringResource(R.string.float_ball_popup_always))
+                    } else {
                         SubNote(stringResource(R.string.float_ball_error_security))
-                        // v1.0.12 F1: the hint alone left the
-                        // user to dig through settings on
-                        // their own — show the exact steps
-                        // and a button that tries to jump
-                        // straight to the Flyme permission
-                        // page (private vendor intent first,
-                        // public app-details page as the
-                        // fallback; both guarded, and a toast
-                        // when neither opens). The button only
-                        // shows while a failure is recorded:
-                        // there is no API to read whether the
-                        // "background pop-up" switch is on,
-                        // so nothing here pretends to know.
-                        SubNote(stringResource(R.string.float_ball_popup_guide))
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = {
-                                if (!openMeizuBackgroundPopupSettings(context)) {
-                                    toast(R.string.float_ball_popup_no_page)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(R.string.float_ball_open_popup))
-                        }
+                    }
+                    // v1.0.12 F1: the hint alone left the
+                    // user to dig through settings on
+                    // their own — show the exact steps
+                    // and a button that tries to jump
+                    // straight to the Flyme permission
+                    // page (private vendor intent first,
+                    // public app-details page as the
+                    // fallback; both guarded, and a toast
+                    // when neither opens).
+                    SubNote(stringResource(R.string.float_ball_popup_guide))
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = {
+                            if (!openMeizuBackgroundPopupSettings(context)) {
+                                toast(R.string.float_ball_popup_no_page)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.float_ball_open_popup))
                     }
                 }
                 Spacer(Modifier.height(16.dp))

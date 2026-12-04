@@ -433,6 +433,18 @@ class Prefs(context: Context) {
         get() = prefs.getLong("float_ball_last_error_at", 0L)
         set(value) = prefs.edit().putLong("float_ball_last_error_at", value).apply()
 
+    /**
+     * When the ball's content last drew (v1.0.14 F1
+     * probe): 0 = never drew for this show. Reset on
+     * every show, written once by the content's first
+     * composition — so a failure can tell "the window
+     * was blocked" (drew, still no size) apart from
+     * "our own composition never ran" (never drew).
+     */
+    var floatBallComposedAtMillis: Long
+        get() = prefs.getLong("float_ball_composed_at", 0L)
+        set(value) = prefs.edit().putLong("float_ball_composed_at", value).apply()
+
     // ---- Offline map packages (v1.0.8 F8) ----
     // One state row per package id (continent, "all" is not
     // stored — it is the sum of the seven continents).

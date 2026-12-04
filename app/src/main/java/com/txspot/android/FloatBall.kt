@@ -52,7 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -68,9 +68,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.compositionContext
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
@@ -274,8 +272,6 @@ class FloatBallManager(
     private var composeView: ComposeView? = null
     private var params: WindowManager.LayoutParams? = null
     private var owner: BallLifecycleOwner? = null
-    private var recomposer: Recomposer? = null
-    private var recomposeJob: Job? = null
     private var tickerJob: Job? = null
     private var ringJob: Job? = null
     private var showCheckJob: Job? = null
@@ -365,9 +361,24 @@ class FloatBallManager(
         ballOwner.handle(Lifecycle.Event.ON_CREATE)
         ballOwner.handle(Lifecycle.Event.ON_START)
         ballOwner.handle(Lifecycle.Event.ON_RESUME)
-        val rec = Recomposer(AndroidUiDispatcher.Main)
-        recomposer = rec
-        view.compositionContext = rec
+        // No hand-rolled Recomposer here (v1.0.14 F1):
+        // the ball used to bring its own
+        // Recomposer(AndroidUiDispatcher.Main) and run it
+        // in a Dispatchers.Main.immediate scope — but a
+        // Recomposer's run loop needs a MonotonicFrameClock
+        // in the calling coroutine's context, and that
+        // dispatcher (a plain Handler wrapper) has none.
+        // The framework's own WindowRecomposer adds
+        // AndroidUiDispatcher.CurrentThread when the
+        // context lacks a frame clock, so the standard
+        // shape is to let ComposeView create its own
+        // lifecycle-aware WindowRecomposer on attach:
+        // owners first, lifecycle to RESUMED, content
+        // last — exactly the proven overlay pattern.
+        // The composition-ran probe (below) is reset
+        // here, so a later failure can say whether the
+        // content ever drew at all.
+        prefs.floatBallComposedAtMillis = 0L
         view.setContent {
             TXSpotTheme {
                 FloatBallContent(
@@ -384,7 +395,11 @@ class FloatBallManager(
                     onStop = onStop,
                     onOpenApp = onOpenApp,
                     onDrag = { dx, dy -> moveBy(dx, dy) },
-                    onDragEnd = { savePosition() }
+                    onDragEnd = { savePosition() },
+                    onFirstComposed = {
+                        prefs.floatBallComposedAtMillis =
+                            System.currentTimeMillis()
+                    }
                 )
             }
         }
@@ -402,10 +417,9 @@ class FloatBallManager(
         params = p
         // Assigned before addView on purpose: if the add
         // throws, the catch in show() can still tear the
-        // view, the recomposer and the lifecycle down.
+        // view and the lifecycle down.
         composeView = view
         owner = ballOwner
-        recomposeJob = scope.launch { rec.runRecomposeAndApplyChanges() }
         tickerJob = scope.launch {
             while (true) {
                 tickNow = System.currentTimeMillis()
@@ -474,9 +488,16 @@ class FloatBallManager(
         prefs.floatBallLastErrorAtMillis = System.currentTimeMillis()
         // Audit (v1.0.11 F4): the ball only ever fails on
         // the overlay window — the reason goes in as the
-        // detail, so the audit page can say why.
+        // detail, so the audit page can say why. The
+        // composition probe (v1.0.14 F1) rides along:
+        // "界面已合成" means the content drew but the
+        // window still never showed (the system gate),
+        // "界面没合成" means our own composition never
+        // ran. The user-facing reason above stays clean.
+        val composed = prefs.floatBallComposedAtMillis > 0L
         prefs.recordPermissionGateEvent(
-            AUDIT_GATE_OVERLAY_BLOCKED, AUDIT_TRIGGER_BALL, message
+            AUDIT_GATE_OVERLAY_BLOCKED, AUDIT_TRIGGER_BALL,
+            message + if (composed) " · 界面已合成" else " · 界面没合成"
         )
     }
 
@@ -486,10 +507,6 @@ class FloatBallManager(
         try {
             hideUnsafe()
         } catch (_: Exception) {
-            try {
-                recomposeJob?.cancel()
-            } catch (_: Exception) {
-            }
             try {
                 tickerJob?.cancel()
             } catch (_: Exception) {
@@ -507,15 +524,9 @@ class FloatBallManager(
                 showCheckJob = null
             } catch (_: Exception) {
             }
-            try {
-                recomposer?.close()
-            } catch (_: Exception) {
-            }
             composeView = null
             params = null
             owner = null
-            recomposer = null
-            recomposeJob = null
             tickerJob = null
             shownAtMillis = 0L
             expanded = false
@@ -534,8 +545,6 @@ class FloatBallManager(
         owner?.handle(Lifecycle.Event.ON_STOP)
         owner?.handle(Lifecycle.Event.ON_DESTROY)
         owner = null
-        recomposeJob?.cancel()
-        recomposeJob = null
         tickerJob?.cancel()
         tickerJob = null
         shownAtMillis = 0L
@@ -544,11 +553,10 @@ class FloatBallManager(
         // after a deliberate hide and judge the next ball.
         showCheckJob?.cancel()
         showCheckJob = null
-        try {
-            recomposer?.close()
-        } catch (_: Exception) {
-        }
-        recomposer = null
+        // The framework's WindowRecomposer (v1.0.14 F1)
+        // shuts itself down when the lifecycle hits
+        // DESTROYED above; disposing the composition
+        // here releases the content.
         try {
             view.disposeComposition()
         } catch (_: Exception) {
@@ -707,8 +715,17 @@ private fun FloatBallContent(
     onStop: () -> Unit,
     onOpenApp: () -> Unit,
     onDrag: (Float, Float) -> Unit,
-    onDragEnd: () -> Unit
+    onDragEnd: () -> Unit,
+    onFirstComposed: () -> Unit
 ) {
+    // Composition-ran probe (v1.0.14 F1): fires once
+    // when this content first draws, so a later
+    // failure can say whether the interface ever drew
+    // at all — the difference between "the window was
+    // blocked by the system" and "our own composition
+    // never ran". Runs in the composition's own scope,
+    // so it only fires when composition really applied.
+    LaunchedEffect(Unit) { onFirstComposed() }
     Box(
         modifier = Modifier.pointerInput(Unit) {
             detectDragGestures(
