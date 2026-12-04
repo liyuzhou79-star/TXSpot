@@ -47,6 +47,20 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- App protection (v1.0.8 F9): fingerprint unlock. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Screen-watch (v1.0.8 F9): reading new screenshots /
+         saved recordings out of MediaStore. Android 13+ uses
+         the media permission, older versions the storage one. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <!-- Offline map downloads (v1.0.8 F8) run as a dataSync
+         foreground service so they keep going off-screen. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
     <!-- Battery whitelist: lets the user put TXSpot on the
          "ignore battery optimizations" list so the system
          does not kill a running mock feed. Only used to open
@@ -54,6 +68,7 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
+        android:name=".TXSpotApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -75,6 +90,11 @@
             android:name=".MockService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <service
+            android:name=".OfflineDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <receiver
             android:name=".TimerReceiver"

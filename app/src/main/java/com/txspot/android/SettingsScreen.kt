@@ -45,12 +45,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BatteryFull
-import androidx.compose.material.icons.filled.Cached
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -114,6 +115,21 @@ fun dirSizeBytes(dir: File): Long {
 
 fun osmdroidCacheDir(context: Context): File = File(context.filesDir, "osmdroid")
 
+/** "Not downloaded", or how much offline map is on the phone in total. */
+fun offlineSummaryText(context: Context, prefs: Prefs): String {
+    val downloaded = prefs.offlineStates()
+        .filter { it.status == OfflinePackageStatus.DOWNLOADED }
+        .sumOf { it.downloadedBytes }
+    return if (downloaded <= 0) {
+        context.getString(R.string.offline_summary_none)
+    } else {
+        context.getString(
+            R.string.offline_summary_downloaded,
+            formatOfflineSize(downloaded)
+        )
+    }
+}
+
 /** Everything the backup zip carries, read out of prefs. */
 fun collectBackupData(prefs: Prefs): BackupData = BackupData(
     favorites = prefs.favorites(),
@@ -166,14 +182,15 @@ fun applyBackupData(prefs: Prefs, merged: BackupData) {
 private const val SUB_MAIN = "main"
 private const val SUB_LANGUAGE = "language"
 private const val SUB_LAYER = "layer"
-private const val SUB_INTERVAL = "interval"
+private const val SUB_MOCK = "mock"
 private const val SUB_TIMER = "timer"
 private const val SUB_BACKGROUND = "background"
 private const val SUB_DISGUISE = "disguise"
-private const val SUB_CACHE = "cache"
+private const val SUB_OFFLINE = "offline"
 private const val SUB_ABOUT = "about"
 private const val SUB_BACKUP = "backup"
 private const val SUB_CHANGELOG = "changelog"
+private const val SUB_PROTECTION = "protection"
 
 /**
  * Settings, rebuilt as a list of rows that each open their own
@@ -188,13 +205,21 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onLanguageChanged: () -> Unit,
     onOpenTimers: () -> Unit = {},
-    openDisguise: Boolean = false
+    openDisguise: Boolean = false,
+    openOffline: Boolean = false,
+    onPickOfflineRegion: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
 
-    var sub by remember(openDisguise) {
-        mutableStateOf(if (openDisguise) SUB_DISGUISE else SUB_MAIN)
+    var sub by remember(openDisguise, openOffline) {
+        mutableStateOf(
+            when {
+                openDisguise -> SUB_DISGUISE
+                openOffline -> SUB_OFFLINE
+                else -> SUB_MAIN
+            }
+        )
     }
     var language by remember { mutableStateOf(prefs.language) }
     var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
@@ -243,6 +268,10 @@ fun SettingsScreen(
     var cacheMb by remember {
         mutableStateOf(formatCacheMb(dirSizeBytes(osmdroidCacheDir(context))))
     }
+    // Offline packs: how much is downloaded in total.
+    var offlineSummary by remember {
+        mutableStateOf(offlineSummaryText(context, prefs))
+    }
     // Update check (GitHub Releases) and backup page state.
     var updateChecking by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf<LatestRelease?>(null) }
@@ -269,6 +298,7 @@ fun SettingsScreen(
         }
         timerCount = prefs.timers().size
         defaultAutoStop = prefs.defaultAutoStopMinutes
+        offlineSummary = offlineSummaryText(context, prefs)
         autoResume = prefs.autoResumeOnBoot
         batteryWhitelisted = isBatteryWhitelisted(context)
         feedRunning = MockService.isRunning
@@ -583,12 +613,12 @@ fun SettingsScreen(
                 )
                 SubNote(stringResource(R.string.layer_note))
             }
-            SUB_INTERVAL -> SubPage(
+            SUB_MOCK -> SubPage(
                 sharedBoundsModifier = Modifier.sharedBounds(
-                    rememberSharedContentState(key = "settings-row-interval"),
+                    rememberSharedContentState(key = "settings-row-mock"),
                     animatedVisibilityScope = this
                 ),
-                title = stringResource(R.string.mock_interval),
+                title = stringResource(R.string.mock_settings),
                 onBack = { sub = SUB_MAIN }
             ) {
                 CapsuleRow(
@@ -602,6 +632,38 @@ fun SettingsScreen(
                     }
                 )
                 SubNote(stringResource(R.string.interval_note))
+                Text(
+                    text = stringResource(R.string.default_auto_stop),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                )
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.auto_stop_none) to (defaultAutoStop == 0),
+                        "5" to (defaultAutoStop == 5),
+                        "10" to (defaultAutoStop == 10)
+                    ),
+                    onSelect = { index ->
+                        defaultAutoStop = when (index) {
+                            0 -> 0
+                            1 -> 5
+                            else -> 10
+                        }
+                        prefs.defaultAutoStopMinutes = defaultAutoStop
+                    }
+                )
+                Spacer(Modifier.height(8.dp))
+                CapsuleRow(
+                    options = listOf(
+                        "30" to (defaultAutoStop == 30),
+                        "60" to (defaultAutoStop == 60)
+                    ),
+                    onSelect = { index ->
+                        defaultAutoStop = if (index == 0) 30 else 60
+                        prefs.defaultAutoStopMinutes = defaultAutoStop
+                    }
+                )
+                SubNote(stringResource(R.string.default_auto_stop_note))
             }
             SUB_TIMER -> SubPage(
                 sharedBoundsModifier = Modifier.sharedBounds(
@@ -636,38 +698,6 @@ fun SettingsScreen(
                 } else {
                     SubNote(stringResource(R.string.exact_alarm_not_needed))
                 }
-                Text(
-                    text = stringResource(R.string.default_auto_stop),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
-                )
-                CapsuleRow(
-                    options = listOf(
-                        stringResource(R.string.auto_stop_none) to (defaultAutoStop == 0),
-                        "5" to (defaultAutoStop == 5),
-                        "10" to (defaultAutoStop == 10)
-                    ),
-                    onSelect = { index ->
-                        defaultAutoStop = when (index) {
-                            0 -> 0
-                            1 -> 5
-                            else -> 10
-                        }
-                        prefs.defaultAutoStopMinutes = defaultAutoStop
-                    }
-                )
-                Spacer(Modifier.height(8.dp))
-                CapsuleRow(
-                    options = listOf(
-                        "30" to (defaultAutoStop == 30),
-                        "60" to (defaultAutoStop == 60)
-                    ),
-                    onSelect = { index ->
-                        defaultAutoStop = if (index == 0) 30 else 60
-                        prefs.defaultAutoStopMinutes = defaultAutoStop
-                    }
-                )
-                SubNote(stringResource(R.string.default_auto_stop_note))
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = stringResource(R.string.timers_summary, timerCount),
@@ -1035,31 +1065,25 @@ fun SettingsScreen(
                 )
                 SubNote(stringResource(R.string.disguise_corner_arc_note))
             }
-            SUB_CACHE -> SubPage(
+            SUB_OFFLINE -> SubPage(
                 sharedBoundsModifier = Modifier.sharedBounds(
-                    rememberSharedContentState(key = "settings-row-cache"),
+                    rememberSharedContentState(key = "settings-row-offline"),
                     animatedVisibilityScope = this
                 ),
-                title = stringResource(R.string.tile_cache),
+                title = stringResource(R.string.offline_title),
                 onBack = { sub = SUB_MAIN }
             ) {
-                Text(
-                    text = stringResource(R.string.tile_cache_used, cacheMb),
-                    style = MaterialTheme.typography.bodyLarge
-                )
-                SubNote(stringResource(R.string.tile_cache_note))
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = {
-                        val dir = osmdroidCacheDir(context)
-                        dir.listFiles()?.forEach { it.deleteRecursively() }
-                        cacheMb = formatCacheMb(dirSizeBytes(dir))
-                        toast(R.string.cache_cleared)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(stringResource(R.string.clear_cache))
-                }
+                OfflineContent(onPickRegion = onPickOfflineRegion)
+            }
+            SUB_PROTECTION -> SubPage(
+                sharedBoundsModifier = Modifier.sharedBounds(
+                    rememberSharedContentState(key = "settings-row-protection"),
+                    animatedVisibilityScope = this
+                ),
+                title = stringResource(R.string.protection_title),
+                onBack = { sub = SUB_MAIN }
+            ) {
+                ProtectionContent()
             }
             SUB_ABOUT -> SubPage(
                 sharedBoundsModifier = Modifier.sharedBounds(
@@ -1069,6 +1093,39 @@ fun SettingsScreen(
                 title = stringResource(R.string.about),
                 onBack = { sub = SUB_MAIN }
             ) {
+                InfoRow(
+                    stringResource(R.string.version_current),
+                    "v" + BuildConfig.VERSION_NAME
+                )
+                SettingsRow(
+                    icon = Icons.Filled.SystemUpdate,
+                    title = stringResource(R.string.update_check),
+                    summary = if (updateChecking) {
+                        stringResource(R.string.update_checking)
+                    } else {
+                        stringResource(R.string.update_check_summary)
+                    },
+                    onClick = { if (!updateChecking) checkUpdate() },
+                    trailing = if (updateChecking) {
+                        {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                )
+                SettingsRow(
+                    icon = Icons.Filled.History,
+                    title = stringResource(R.string.changelog_title),
+                    summary = stringResource(
+                        R.string.changelog_summary,
+                        BuildConfig.VERSION_NAME, CHANGELOG.size
+                    ),
+                    onClick = { sub = SUB_CHANGELOG }
+                )
                 InfoRow(stringResource(R.string.developer), "LZQ")
                 InfoRow(
                     stringResource(R.string.repo_address),
@@ -1086,7 +1143,6 @@ fun SettingsScreen(
                     }
                 )
                 InfoRow(stringResource(R.string.license), "GPLv3")
-                InfoRow(stringResource(R.string.version), BuildConfig.VERSION_NAME)
                 Text(
                     text = stringResource(R.string.about_intro),
                     style = MaterialTheme.typography.bodyMedium,
@@ -1184,6 +1240,7 @@ fun SettingsScreen(
                 language = language,
                 tileLayer = tileLayer,
                 interval = interval,
+                defaultAutoStop = defaultAutoStop,
                 hapticsEnabled = hapticsEnabled,
                 onHapticsChanged = {
                     hapticsEnabled = it
@@ -1192,9 +1249,7 @@ fun SettingsScreen(
                 timerCount = timerCount,
                 autoResume = autoResume,
                 disguise = disguise,
-                cacheMb = cacheMb,
-                updateChecking = updateChecking,
-                onCheckUpdate = ::checkUpdate,
+                offlineSummary = offlineSummary,
                 scope = this,
                 onBack = onBack,
                 onOpen = { sub = it }
@@ -1309,14 +1364,13 @@ fun SharedTransitionScope.SettingsMainPage(
     language: String,
     tileLayer: String,
     interval: Int,
+    defaultAutoStop: Int,
     hapticsEnabled: Boolean,
     onHapticsChanged: (Boolean) -> Unit,
     timerCount: Int,
     autoResume: Boolean,
     disguise: DisguiseSettings,
-    cacheMb: String,
-    updateChecking: Boolean,
-    onCheckUpdate: () -> Unit,
+    offlineSummary: String,
     scope: AnimatedVisibilityScope,
     onBack: () -> Unit,
     onOpen: (String) -> Unit
@@ -1331,6 +1385,16 @@ fun SharedTransitionScope.SettingsMainPage(
         stringResource(R.string.layer_standard)
     } else {
         stringResource(R.string.layer_satellite)
+    }
+    val intervalSummary = if (interval == 5) {
+        stringResource(R.string.interval_5s)
+    } else {
+        stringResource(R.string.interval_10s)
+    }
+    val autoStopSummary = if (defaultAutoStop == 0) {
+        stringResource(R.string.auto_stop_none)
+    } else {
+        stringResource(R.string.status_auto_stop, defaultAutoStop)
     }
     Scaffold(
         topBar = {
@@ -1354,59 +1418,7 @@ fun SharedTransitionScope.SettingsMainPage(
                 .padding(horizontal = 24.dp)
         ) {
             item {
-                Text(
-                    text = stringResource(R.string.version_section),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
-                )
-                InfoRow(
-                    stringResource(R.string.version_current),
-                    "v" + BuildConfig.VERSION_NAME
-                )
-                SettingsRow(
-                    icon = Icons.Filled.SystemUpdate,
-                    title = stringResource(R.string.update_check),
-                    summary = if (updateChecking) {
-                        stringResource(R.string.update_checking)
-                    } else {
-                        stringResource(R.string.update_check_summary)
-                    },
-                    onClick = { if (!updateChecking) onCheckUpdate() },
-                    trailing = if (updateChecking) {
-                        {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
-                        }
-                    } else {
-                        null
-                    }
-                )
-                SettingsRow(
-                    icon = Icons.Filled.History,
-                    title = stringResource(R.string.changelog_title),
-                    summary = stringResource(
-                        R.string.changelog_summary,
-                        BuildConfig.VERSION_NAME, CHANGELOG.size
-                    ),
-                    onClick = { onOpen(SUB_CHANGELOG) },
-                    modifier = Modifier.sharedBounds(
-                        rememberSharedContentState(key = "settings-row-changelog"),
-                        animatedVisibilityScope = scope
-                    )
-                )
-                SettingsRow(
-                    icon = Icons.Filled.Language,
-                    title = stringResource(R.string.language),
-                    summary = languageSummary,
-                    onClick = { onOpen(SUB_LANGUAGE) },
-                    modifier = Modifier.sharedBounds(
-                        rememberSharedContentState(key = "settings-row-language"),
-                        animatedVisibilityScope = scope
-                    )
-                )
+                SettingsGroupHeader(stringResource(R.string.settings_group_map))
                 SettingsRow(
                     icon = Icons.Filled.Layers,
                     title = stringResource(R.string.map_layer),
@@ -1418,16 +1430,36 @@ fun SharedTransitionScope.SettingsMainPage(
                     )
                 )
                 SettingsRow(
-                    icon = Icons.Filled.Timer,
-                    title = stringResource(R.string.mock_interval),
-                    summary = if (interval == 5) {
-                        stringResource(R.string.interval_5s)
-                    } else {
-                        stringResource(R.string.interval_10s)
-                    },
-                    onClick = { onOpen(SUB_INTERVAL) },
+                    icon = Icons.Filled.Download,
+                    title = stringResource(R.string.offline_title),
+                    summary = offlineSummary,
+                    onClick = { onOpen(SUB_OFFLINE) },
                     modifier = Modifier.sharedBounds(
-                        rememberSharedContentState(key = "settings-row-interval"),
+                        rememberSharedContentState(key = "settings-row-offline"),
+                        animatedVisibilityScope = scope
+                    )
+                )
+                SettingsGroupHeader(stringResource(R.string.settings_group_mock))
+                SettingsRow(
+                    icon = Icons.Filled.Timer,
+                    title = stringResource(R.string.mock_settings),
+                    summary = stringResource(
+                        R.string.mock_settings_summary,
+                        intervalSummary, autoStopSummary
+                    ),
+                    onClick = { onOpen(SUB_MOCK) },
+                    modifier = Modifier.sharedBounds(
+                        rememberSharedContentState(key = "settings-row-mock"),
+                        animatedVisibilityScope = scope
+                    )
+                )
+                SettingsRow(
+                    icon = Icons.Filled.AutoFixHigh,
+                    title = stringResource(R.string.disguise),
+                    summary = disguiseSummaryText(disguise),
+                    onClick = { onOpen(SUB_DISGUISE) },
+                    modifier = Modifier.sharedBounds(
+                        rememberSharedContentState(key = "settings-row-disguise"),
                         animatedVisibilityScope = scope
                     )
                 )
@@ -1441,6 +1473,7 @@ fun SharedTransitionScope.SettingsMainPage(
                         animatedVisibilityScope = scope
                     )
                 )
+                SettingsGroupHeader(stringResource(R.string.settings_group_background))
                 SettingsRow(
                     icon = Icons.Filled.BatteryFull,
                     title = stringResource(R.string.background_keep_alive),
@@ -1460,13 +1493,14 @@ fun SharedTransitionScope.SettingsMainPage(
                         animatedVisibilityScope = scope
                     )
                 )
+                SettingsGroupHeader(stringResource(R.string.settings_group_general))
                 SettingsRow(
-                    icon = Icons.Filled.AutoFixHigh,
-                    title = stringResource(R.string.disguise),
-                    summary = disguiseSummaryText(disguise),
-                    onClick = { onOpen(SUB_DISGUISE) },
+                    icon = Icons.Filled.Language,
+                    title = stringResource(R.string.language),
+                    summary = languageSummary,
+                    onClick = { onOpen(SUB_LANGUAGE) },
                     modifier = Modifier.sharedBounds(
-                        rememberSharedContentState(key = "settings-row-disguise"),
+                        rememberSharedContentState(key = "settings-row-language"),
                         animatedVisibilityScope = scope
                     )
                 )
@@ -1475,13 +1509,8 @@ fun SharedTransitionScope.SettingsMainPage(
                     title = stringResource(R.string.haptics_title),
                     summary = stringResource(R.string.haptics_summary),
                     checked = hapticsEnabled,
-                    onCheckedChange = onHapticsChanged
-                )
-                SettingsRow(
-                    icon = Icons.Filled.Vibration,
-                    title = stringResource(R.string.settings_haptics_test),
-                    summary = stringResource(R.string.settings_haptics_test_summary),
-                    onClick = {
+                    onCheckedChange = onHapticsChanged,
+                    onTestClick = {
                         hapticTest(context)
                         Toast.makeText(
                             context,
@@ -1490,16 +1519,7 @@ fun SharedTransitionScope.SettingsMainPage(
                         ).show()
                     }
                 )
-                SettingsRow(
-                    icon = Icons.Filled.Cached,
-                    title = stringResource(R.string.tile_cache),
-                    summary = stringResource(R.string.tile_cache_used, cacheMb),
-                    onClick = { onOpen(SUB_CACHE) },
-                    modifier = Modifier.sharedBounds(
-                        rememberSharedContentState(key = "settings-row-cache"),
-                        animatedVisibilityScope = scope
-                    )
-                )
+                SettingsGroupHeader(stringResource(R.string.settings_group_data))
                 SettingsRow(
                     icon = Icons.Filled.Save,
                     title = stringResource(R.string.backup_title),
@@ -1520,10 +1540,32 @@ fun SharedTransitionScope.SettingsMainPage(
                         animatedVisibilityScope = scope
                     )
                 )
+                SettingsGroupHeader(stringResource(R.string.settings_group_security))
+                SettingsRow(
+                    icon = Icons.Filled.Lock,
+                    title = stringResource(R.string.protection_title),
+                    summary = stringResource(R.string.protection_summary),
+                    onClick = { onOpen(SUB_PROTECTION) },
+                    modifier = Modifier.sharedBounds(
+                        rememberSharedContentState(key = "settings-row-protection"),
+                        animatedVisibilityScope = scope
+                    )
+                )
                 Spacer(Modifier.height(16.dp))
             }
         }
     }
+}
+
+/** One group header on the settings list. */
+@Composable
+private fun SettingsGroupHeader(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
+    )
 }
 
 @Composable
@@ -1711,7 +1753,8 @@ private fun SettingsSwitchRow(
     title: String,
     summary: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    onTestClick: (() -> Unit)? = null
 ) {
     // Read the context here, at composition time — the
     // switch callback runs later, outside composition.
@@ -1738,6 +1781,14 @@ private fun SettingsSwitchRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        if (onTestClick != null) {
+            TextButton(onClick = {
+                hapticClick(context)
+                onTestClick()
+            }) {
+                Text(stringResource(R.string.haptics_test_button))
+            }
         }
         Switch(
             checked = checked,

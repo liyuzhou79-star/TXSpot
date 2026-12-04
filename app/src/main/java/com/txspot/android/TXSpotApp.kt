@@ -1,0 +1,147 @@
+package com.txspot.android
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import androidx.core.app.NotificationCompat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * App entry (v1.0.8 F9): watches MediaStore for new
+ * screenshots and saved screen recordings, and warns with
+ * a notification — even when the user is in another app,
+ * as long as this process is still alive.
+ *
+ * Honest limits, written in the UI as well: a recording
+ * can only be spotted once its file is saved (Android has
+ * no public API that reports a recording while it is
+ * running), and a recorder that saves elsewhere or renames
+ * its files may go unnoticed. The observer costs nothing
+ * when idle — no polling, no foreground service.
+ */
+class TXSpotApp : Application() {
+
+    companion object {
+        const val SCREEN_WATCH_CHANNEL_ID = "protection_watch"
+        private const val SCREEN_WATCH_NOTIFICATION_ID = 4002
+        /** Only files saved in the last minute count as new. */
+        private const val RECENT_MILLIS = 60_000L
+    }
+
+    /** Media row already warned about, so one save warns once. */
+    @Volatile
+    private var lastNotifiedKey: String? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        createScreenWatchChannel()
+        val handler = Handler(Looper.getMainLooper())
+        val observer = object : ContentObserver(handler) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                super.onChange(selfChange, uri)
+                checkLatestMedia(uri)
+            }
+        }
+        contentResolver.registerContentObserver(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, observer
+        )
+        contentResolver.registerContentObserver(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, observer
+        )
+    }
+
+    private fun createScreenWatchChannel() {
+        try {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channel = NotificationChannel(
+                SCREEN_WATCH_CHANNEL_ID,
+                getString(R.string.protection_watch_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+            manager.createNotificationChannel(channel)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun checkLatestMedia(uri: Uri?) {
+        if (!Prefs(this).screenWatchEnabled) return
+        val base = uri ?: return
+        // Only media rows: an onChange for something else
+        // (a thumbnail, a playlist) is not a screenshot.
+        val isImages = base.toString().contains("/images/")
+        val isVideo = base.toString().contains("/video/")
+        if (!isImages && !isVideo) return
+        try {
+            val projection = arrayOf(
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.DATE_ADDED
+            )
+            contentResolver.query(
+                base, projection, null, null,
+                "${MediaStore.MediaColumns.DATE_ADDED} DESC"
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return
+                val id = cursor.getLong(0)
+                val name = cursor.getString(1) ?: ""
+                val path = cursor.getString(2) ?: ""
+                val addedSeconds = cursor.getLong(3)
+                val addedMillis = addedSeconds * 1000L
+                if (System.currentTimeMillis() - addedMillis > RECENT_MILLIS) return
+                val key = "${base}_$id"
+                if (key == lastNotifiedKey) return
+                val screenshot = isScreenshotName(name, path)
+                val recording = !screenshot && isScreenRecordingName(name, path)
+                if (!screenshot && !recording) return
+                lastNotifiedKey = key
+                postScreenWatchNotification(screenshot, addedMillis)
+            }
+        } catch (_: Exception) {
+            // No media permission, or the provider refused:
+            // detection simply does not happen. The settings
+            // page shows the permission state instead of
+            // pretending otherwise.
+        }
+    }
+
+    private fun postScreenWatchNotification(screenshot: Boolean, whenMillis: Long) {
+        try {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val time = SimpleDateFormat("HH:mm", Locale.getDefault())
+                .format(Date(whenMillis))
+            val openIntent = PendingIntent.getActivity(
+                this, 0,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val notification = NotificationCompat.Builder(this, SCREEN_WATCH_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle(
+                    getString(
+                        if (screenshot) {
+                            R.string.protection_watch_screenshot_title
+                        } else {
+                            R.string.protection_watch_recording_title
+                        }
+                    )
+                )
+                .setContentText(getString(R.string.protection_watch_body, time))
+                .setContentIntent(openIntent)
+                .setAutoCancel(true)
+                .build()
+            manager.notify(SCREEN_WATCH_NOTIFICATION_ID, notification)
+        } catch (_: Exception) {
+        }
+    }
+}

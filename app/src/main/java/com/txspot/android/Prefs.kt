@@ -432,4 +432,98 @@ class Prefs(context: Context) {
     var floatBallLastErrorAtMillis: Long
         get() = prefs.getLong("float_ball_last_error_at", 0L)
         set(value) = prefs.edit().putLong("float_ball_last_error_at", value).apply()
+
+    // ---- Offline map packages (v1.0.8 F8) ----
+    // One state row per package id (continent, "all" is not
+    // stored — it is the sum of the seven continents).
+
+    var offlineStatesJson: String
+        get() = prefs.getString("offline_states_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("offline_states_json", value).apply()
+
+    fun offlineStates(): List<OfflinePackageState> =
+        decodeOfflineStates(offlineStatesJson)
+
+    fun saveOfflineStates(list: List<OfflinePackageState>) {
+        offlineStatesJson = encodeOfflineStates(list)
+    }
+
+    /** The hand-drawn custom region, as a JSON point array. */
+    var offlineCustomRegionJson: String?
+        get() = prefs.getString("offline_custom_region_json", null)
+        set(value) = prefs.edit().putString("offline_custom_region_json", value).apply()
+
+    fun offlineCustomRegion(): List<LocationPoint> =
+        offlineCustomRegionJson?.let {
+            decodePointsArray(
+                try {
+                    org.json.JSONArray(it)
+                } catch (_: Exception) {
+                    null
+                }
+            )
+        } ?: emptyList()
+
+    fun saveOfflineCustomRegion(points: List<LocationPoint>?) {
+        offlineCustomRegionJson = points?.let {
+            org.json.JSONArray().apply {
+                it.forEach { point ->
+                    put(org.json.JSONObject().apply {
+                        put("lat", point.latitude)
+                        put("lon", point.longitude)
+                    })
+                }
+            }.toString()
+        }
+    }
+
+    // ---- App protection (v1.0.8 F9) ----
+    // The PIN itself is never stored — only its salted
+    // SHA-256 (see ProtectionLogic.kt).
+
+    /** Salted SHA-256 of the PIN. Empty = no PIN set. */
+    var pinHash: String
+        get() = prefs.getString("pin_hash", "") ?: ""
+        set(value) = prefs.edit().putString("pin_hash", value).apply()
+
+    var pinSalt: String
+        get() = prefs.getString("pin_salt", "") ?: ""
+        set(value) = prefs.edit().putString("pin_salt", value).apply()
+
+    /** The lock is on at all (a PIN is set and enabled). */
+    var lockEnabled: Boolean
+        get() = prefs.getBoolean("lock_enabled", false)
+        set(value) = prefs.edit().putBoolean("lock_enabled", value).apply()
+
+    var biometricEnabled: Boolean
+        get() = prefs.getBoolean("biometric_enabled", false)
+        set(value) = prefs.edit().putBoolean("biometric_enabled", value).apply()
+
+    /** Seconds in the background before auto-lock (0 = at once). Default 60. */
+    var autoLockSeconds: Int
+        get() = prefs.getInt("auto_lock_seconds", 60)
+        set(value) = prefs.edit().putInt("auto_lock_seconds", value).apply()
+
+    /** FLAG_SECURE: screenshots and recordings of this app go black. */
+    var blockScreenshots: Boolean
+        get() = prefs.getBoolean("block_screenshots", false)
+        set(value) = prefs.edit().putBoolean("block_screenshots", value).apply()
+
+    /** Watch MediaStore for screenshots / saved recordings. On by default. */
+    var screenWatchEnabled: Boolean
+        get() = prefs.getBoolean("screen_watch_enabled", true)
+        set(value) = prefs.edit().putBoolean("screen_watch_enabled", value).apply()
+
+    var lockoutUntilMillis: Long
+        get() = prefs.getLong("lockout_until_millis", 0L)
+        set(value) = prefs.edit().putLong("lockout_until_millis", value).apply()
+
+    var failedAttempts: Int
+        get() = prefs.getInt("failed_attempts", 0)
+        set(value) = prefs.edit().putInt("failed_attempts", value).apply()
+
+    /** When the app last went to the background, epoch millis. 0 = unknown. */
+    var lastBackgroundMillis: Long
+        get() = prefs.getLong("last_background_millis", 0L)
+        set(value) = prefs.edit().putLong("last_background_millis", value).apply()
 }

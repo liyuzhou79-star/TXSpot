@@ -2,7 +2,7 @@ package com.txspot.android
 
 import android.content.Context
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -16,10 +16,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentActivity
 import com.txspot.android.ui.theme.TXSpotTheme
 
 /** Six screens, no navigation library needed at this size. */
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+
+    // App lock (v1.0.8 F9): kept on the activity so the
+    // lifecycle callbacks can flip it. A fresh process
+    // always starts locked when the lock is on; coming back
+    // from the background locks by the auto-lock timeout.
+    private val lockedState = mutableStateOf(false)
+    private var backgroundAtMillis: Long = 0
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(wrapContextWithLanguage(newBase))
@@ -27,6 +35,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lockedState.value = Prefs(this).lockEnabled
         setContent {
             TXSpotTheme {
                 var screen by remember { mutableStateOf("home") }
@@ -39,9 +48,16 @@ class MainActivity : ComponentActivity() {
                 // mode — a long-press adds a mark (up to 100)
                 // instead of moving the pin.
                 var marksEditMode by remember { mutableStateOf(false) }
+                // Offline region pick mode: tapping the map adds
+                // a point to the custom offline region instead
+                // of moving the pin (v1.0.8 F8).
+                var offlinePickMode by remember { mutableStateOf(false) }
                 // Opening Settings from the marks page jumps
                 // straight to the disguise sub-page.
                 var settingsDisguise by remember { mutableStateOf(false) }
+                // Opening Settings after drawing a region jumps
+                // straight to the offline sub-page.
+                var settingsOffline by remember { mutableStateOf(false) }
                 // A point picked on the Favorites / History page,
                 // handed to the home screen to move the pin (and
                 // maybe start mocking) when we navigate back.
@@ -70,6 +86,7 @@ class MainActivity : ComponentActivity() {
                 fun go(next: String) {
                     screen = next
                 }
+                val locked by lockedState
                 AnimatedContent(
                     targetState = screen,
                     transitionSpec = {
@@ -89,11 +106,18 @@ class MainActivity : ComponentActivity() {
                     "settings" -> SettingsScreen(
                         onBack = {
                             settingsDisguise = false
+                            settingsOffline = false
                             go("home")
                         },
                         onLanguageChanged = { recreate() },
                         onOpenTimers = { go("timers") },
-                        openDisguise = settingsDisguise
+                        openDisguise = settingsDisguise,
+                        openOffline = settingsOffline,
+                        onPickOfflineRegion = {
+                            offlinePickMode = true
+                            settingsOffline = false
+                            go("home")
+                        }
                     )
                     "favorites" -> FavoritesScreen(
                         onBack = { go("home") },
@@ -150,6 +174,7 @@ class MainActivity : ComponentActivity() {
                     else -> MapScreen(
                         onOpenSettings = {
                             settingsDisguise = false
+                            settingsOffline = false
                             go("settings")
                         },
                         onOpenFavorites = { go("favorites") },
@@ -161,6 +186,15 @@ class MainActivity : ComponentActivity() {
                         onRouteEditModeChange = { routeEditMode = it },
                         marksEditMode = marksEditMode,
                         onMarksEditModeChange = { marksEditMode = it },
+                        offlinePickMode = offlinePickMode,
+                        onOfflinePickDone = { points ->
+                            offlinePickMode = false
+                            if (points != null) {
+                                Prefs(this@MainActivity).saveOfflineCustomRegion(points)
+                            }
+                            settingsOffline = true
+                            go("settings")
+                        },
                         pendingPoint = pending,
                         onPendingConsumed = { pending = null },
                         pendingWalk = pendingWalk,
@@ -177,7 +211,36 @@ class MainActivity : ComponentActivity() {
                         showTerms = false
                     })
                 }
+                if (locked) {
+                    LockScreen(onUnlocked = { lockedState.value = false })
+                }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val prefs = Prefs(this)
+        // Screenshots of this app go black while the switch is on.
+        if (prefs.blockScreenshots) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        // Back from the background: lock when the timeout says so.
+        // backgroundAtMillis is 0 on the first resume after a
+        // fresh start — shouldLock treats that as "lock", and
+        // onCreate already locked it anyway.
+        if (prefs.lockEnabled &&
+            shouldLock(System.currentTimeMillis(), backgroundAtMillis, prefs.autoLockSeconds)
+        ) {
+            lockedState.value = true
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        backgroundAtMillis = System.currentTimeMillis()
+        Prefs(this).lastBackgroundMillis = backgroundAtMillis
     }
 }

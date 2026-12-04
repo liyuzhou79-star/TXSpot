@@ -15,6 +15,22 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.8",
+        date = "2026-12-04",
+        zh = listOf(
+            "设置页重新分了类：原来 14 行平铺的清单，现在按地图、模拟、后台、通用、数据与关于、安全分成 6 组，每项只在一个地方——模拟间隔和默认自动停止收进了同一个「模拟设置」页，地图缓存搬进了离线地图页，版本、检查更新和更新日志都收进了关于页，震动开关和震动测试并成了一行。",
+            "新增离线地图下载：设置 → 地图 → 离线地图，七大洲可以一个一个下，也能一次性全部下载，还能在地图上点几下圈一块地方下载；每行都标着大概大小，点「下载」之后再选高、中、低三档清晰度；下载在后台接着跑，通知栏能看到进度、能取消，下次接着上次断的地方继续下，不用重下。",
+            "新增「本应用保护」：设置 → 安全里可以给 TXSpot 加应用锁（数字密码＋指纹），切到后台多久自动上锁可以调，App 内禁止截屏可以选；「屏幕录制提醒」默认开着——有人截屏或者录屏保存下来了，哪怕你当时在别的 App 里、TXSpot 还在后台跑着，也会弹一条通知提醒你。录屏只能在文件保存下来后才发现，录的过程中发现不了，这里是按实话写的。",
+            "主界面下方的展开胶囊收起、展开更顺了：以前有时候一卡一卡的，现在展开收起都是一气呵成，走着路线时展开也不卡。",
+        ),
+        en = listOf(
+            "Settings is reorganised: the old flat list of 14 rows is now 6 groups — Map, Mocking, Background, General, Data & About, Security — with every item in exactly one place. The mock interval and the default auto-stop now live together on one \"Mock settings\" page, the tile cache moved into the offline maps page, version, update check and changelog moved into About, and the vibration switch and vibration test share one row.",
+            "New: offline map downloads. Settings → Map → Offline maps: download by continent, all at once, or draw a custom region on the map. Every row shows its rough size; tapping Download asks for a detail level — high, medium or low — before it starts. Downloads keep going in the background with progress and a cancel button in the notification, and resume from where they stopped instead of starting over.",
+            "New: \"App protection\" under Settings → Security. Lock TXSpot with a PIN and fingerprint, pick how long in the background before it locks itself, and optionally block screenshots inside the app. \"Screen recording reminder\" is on by default: if a screenshot is taken or a recording is saved while TXSpot is running in the background — even when you are in another app — you get a warning notification. A recording can only be spotted once its file is saved, not while it is running, and the app says so honestly.",
+            "The home screen's bottom sheet opens and closes smoothly now: it used to stutter now and then; expanding and collapsing are one clean motion, even while a route is walking.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.7.1",
         date = "2026-12-04",
         zh = listOf(

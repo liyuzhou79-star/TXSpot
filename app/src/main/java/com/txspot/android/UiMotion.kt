@@ -60,6 +60,15 @@ fun hapticHeavy(context: Context) {
 }
 
 /**
+ * A hard buzz that ignores the haptics switch: the app
+ * lock screen's wrong-PIN warning is a security signal,
+ * and a security signal must not be switchable off.
+ */
+fun hapticAlert(context: Context) {
+    vibrateHeavy(context)
+}
+
+/**
  * The Settings "test vibration" button: two clear pulses, so
  * the user can tell at once whether vibration works at all.
  * Ignores the haptics switch on purpose — it tests the

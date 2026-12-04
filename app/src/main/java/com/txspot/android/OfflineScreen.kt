@@ -1,0 +1,554 @@
+package com.txspot.android
+
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+
+/**
+ * Offline maps page (v1.0.8 F8): seven continents, all at
+ * once, and a hand-drawn custom region. Every row is a
+ * banner capsule — full width, rounded 20dp, M3 semantic
+ * colours only — that grows when tapped. Tapping Download
+ * asks for the detail level first (low / medium / high,
+ * each with its rough size); only confirming starts the
+ * download.
+ */
+@Composable
+fun OfflineContent(onPickRegion: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { Prefs(context) }
+
+    var states by remember { mutableStateOf(prefs.offlineStates()) }
+    var cacheMb by remember {
+        mutableStateOf(formatCacheMb(dirSizeBytes(osmdroidCacheDir(context))))
+    }
+    var expandedId by remember { mutableStateOf<String?>(null) }
+    var levelDialogFor by remember { mutableStateOf<String?>(null) }
+    var deleteConfirmFor by remember { mutableStateOf<String?>(null) }
+    var customRegion by remember { mutableStateOf(prefs.offlineCustomRegion()) }
+
+    fun refresh() {
+        states = prefs.offlineStates()
+        cacheMb = formatCacheMb(dirSizeBytes(osmdroidCacheDir(context)))
+        customRegion = prefs.offlineCustomRegion()
+    }
+
+    // While a download runs, the states on disk change
+    // under us: poll once a second so the progress bar
+    // moves without leaving the page.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            if (prefs.offlineStates().any {
+                    it.status == OfflinePackageStatus.DOWNLOADING
+                }
+            ) {
+                refresh()
+            }
+        }
+    }
+
+    fun toast(res: Int) {
+        Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
+    }
+
+    fun anyDownloading(): Boolean =
+        states.any { it.status == OfflinePackageStatus.DOWNLOADING }
+
+    fun requestDownload(packageId: String) {
+        if (anyDownloading()) {
+            toast(R.string.offline_downloading_other)
+            return
+        }
+        if (!OfflineDownloadService.hasNetwork(context)) {
+            toast(R.string.offline_no_network)
+            return
+        }
+        levelDialogFor = packageId
+    }
+
+    fun startDownload(packageId: String, level: OfflineLevel) {
+        levelDialogFor = null
+        if (packageId == OFFLINE_PACKAGE_ALL) {
+            OfflineDownloadService.startAll(context, level)
+        } else {
+            OfflineDownloadService.startPackage(context, packageId, level)
+        }
+        hapticHeavy(context)
+        refresh()
+    }
+
+    fun stateOf(id: String): OfflinePackageState? =
+        states.firstOrNull { it.id == id }
+
+    fun estimateFor(id: String, level: OfflineLevel): Long {
+        val tiles = when (id) {
+            OFFLINE_PACKAGE_ALL -> OFFLINE_CONTINENTS.sumOf { continent ->
+                offlineTileCount(continent.bbox, level.zoomMin, level.zoomMax)
+            }
+            OFFLINE_PACKAGE_CUSTOM -> offlinePolygonTileCount(
+                customRegion, level.zoomMin, level.zoomMax
+            )
+            else -> {
+                val continent = OFFLINE_CONTINENTS.firstOrNull { it.id == id }
+                    ?: return 0
+                offlineTileCount(continent.bbox, level.zoomMin, level.zoomMax)
+            }
+        }
+        return offlineEstimatedBytes(tiles)
+    }
+
+    Text(
+        text = stringResource(R.string.offline_cache_total, cacheMb),
+        style = MaterialTheme.typography.bodyLarge
+    )
+    SubNote(stringResource(R.string.offline_note))
+    Spacer(Modifier.height(16.dp))
+
+    // One banner row per continent.
+    OFFLINE_CONTINENTS.forEach { continent ->
+        OfflinePackageRow(
+            packageId = continent.id,
+            title = stringResource(continentNameRes(continent.id)),
+            state = stateOf(continent.id),
+            expanded = expandedId == continent.id,
+            onToggle = {
+                expandedId = if (expandedId == continent.id) null else continent.id
+            },
+            onDownload = { requestDownload(continent.id) },
+            onCancel = { OfflineDownloadService.cancel(context) },
+            onDelete = { deleteConfirmFor = continent.id },
+            estimateFor = { level -> estimateFor(continent.id, level) },
+            downloading = anyDownloading()
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+
+    // All at once: the progress is the sum of the seven.
+    val allState = OfflinePackageState(
+        id = OFFLINE_PACKAGE_ALL,
+        status = when {
+            states.filter { it.id in OFFLINE_CONTINENTS.map { c -> c.id } }
+                .any { it.status == OfflinePackageStatus.DOWNLOADING } ->
+                OfflinePackageStatus.DOWNLOADING
+            states.filter { it.id in OFFLINE_CONTINENTS.map { c -> c.id } }
+                .isNotEmpty() &&
+                states.filter { it.id in OFFLINE_CONTINENTS.map { c -> c.id } }
+                    .all { it.status == OfflinePackageStatus.DOWNLOADED } ->
+                OfflinePackageStatus.DOWNLOADED
+            else -> OfflinePackageStatus.NOT_DOWNLOADED
+        },
+        level = "",
+        downloadedTiles = states.filter {
+            it.id in OFFLINE_CONTINENTS.map { c -> c.id }
+        }.sumOf { it.downloadedTiles },
+        totalTiles = OFFLINE_CONTINENTS.sumOf { continent ->
+            offlineTileCount(continent.bbox, 0, 8)
+        },
+        downloadedBytes = states.filter {
+            it.id in OFFLINE_CONTINENTS.map { c -> c.id }
+        }.sumOf { it.downloadedBytes }
+    )
+    OfflinePackageRow(
+        packageId = OFFLINE_PACKAGE_ALL,
+        title = stringResource(R.string.offline_all),
+        subtitle = stringResource(R.string.offline_all_summary),
+        state = allState,
+        expanded = expandedId == OFFLINE_PACKAGE_ALL,
+        onToggle = {
+            expandedId =
+                if (expandedId == OFFLINE_PACKAGE_ALL) null else OFFLINE_PACKAGE_ALL
+        },
+        onDownload = { requestDownload(OFFLINE_PACKAGE_ALL) },
+        onCancel = { OfflineDownloadService.cancel(context) },
+        onDelete = null,
+        estimateFor = { level -> estimateFor(OFFLINE_PACKAGE_ALL, level) },
+        downloading = anyDownloading()
+    )
+    Spacer(Modifier.height(12.dp))
+
+    // The hand-drawn region, when there is one.
+    if (customRegion.size >= 3) {
+        OfflinePackageRow(
+            packageId = OFFLINE_PACKAGE_CUSTOM,
+            title = stringResource(R.string.offline_custom),
+            subtitle = stringResource(
+                R.string.offline_custom_summary,
+                customRegion.size,
+                formatOfflineSize(estimateFor(OFFLINE_PACKAGE_CUSTOM, OfflineLevel.MEDIUM))
+            ),
+            state = stateOf(OFFLINE_PACKAGE_CUSTOM),
+            expanded = expandedId == OFFLINE_PACKAGE_CUSTOM,
+            onToggle = {
+                expandedId =
+                    if (expandedId == OFFLINE_PACKAGE_CUSTOM) null
+                    else OFFLINE_PACKAGE_CUSTOM
+            },
+            onDownload = { requestDownload(OFFLINE_PACKAGE_CUSTOM) },
+            onCancel = { OfflineDownloadService.cancel(context) },
+            onDelete = { deleteConfirmFor = OFFLINE_PACKAGE_CUSTOM },
+            estimateFor = { level -> estimateFor(OFFLINE_PACKAGE_CUSTOM, level) },
+            downloading = anyDownloading()
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+
+    Button(
+        onClick = onPickRegion,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(stringResource(R.string.offline_draw_region))
+    }
+    Spacer(Modifier.height(16.dp))
+    OutlinedButton(
+        onClick = {
+            // Wiping the cache also wipes the downloaded
+            // packs, so their states go back to "not
+            // downloaded" together — a cleared cache must
+            // never claim a pack is still there.
+            val dir = osmdroidCacheDir(context)
+            dir.listFiles()?.forEach { it.deleteRecursively() }
+            prefs.saveOfflineStates(emptyList())
+            refresh()
+            toast(R.string.cache_cleared)
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(stringResource(R.string.clear_cache))
+    }
+
+    levelDialogFor?.let { packageId ->
+        OfflineLevelDialog(
+            packageId = packageId,
+            estimateFor = { level -> estimateFor(packageId, level) },
+            onConfirm = { level -> startDownload(packageId, level) },
+            onDismiss = { levelDialogFor = null }
+        )
+    }
+
+    deleteConfirmFor?.let { packageId ->
+        AlertDialog(
+            onDismissRequest = { deleteConfirmFor = null },
+            title = { Text(stringResource(R.string.offline_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.offline_delete_confirm_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteConfirmFor = null
+                    OfflineDownloadService.deletePackage(context, packageId)
+                    refresh()
+                }) {
+                    Text(stringResource(R.string.delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmFor = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+}
+
+private fun continentNameRes(id: String): Int = when (id) {
+    "asia" -> R.string.continent_asia
+    "europe" -> R.string.continent_europe
+    "north_america" -> R.string.continent_north_america
+    "south_america" -> R.string.continent_south_america
+    "africa" -> R.string.continent_africa
+    "oceania" -> R.string.continent_oceania
+    else -> R.string.continent_antarctica
+}
+
+/** One banner capsule row: status colour, expand, progress, actions. */
+@Composable
+private fun OfflinePackageRow(
+    packageId: String,
+    title: String,
+    subtitle: String? = null,
+    state: OfflinePackageState?,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onDelete: (() -> Unit)?,
+    estimateFor: (OfflineLevel) -> Long,
+    downloading: Boolean
+) {
+    val context = LocalContext.current
+    val status = state?.status ?: OfflinePackageStatus.NOT_DOWNLOADED
+    val downloaded = state?.downloadedTiles ?: 0L
+    val total = state?.totalTiles ?: 0L
+    val percent = if (total > 0) ((downloaded * 100) / total).toInt().coerceIn(0, 100)
+    val progress by animateFloatAsState(
+        targetValue = if (total > 0) {
+            (downloaded.toFloat() / total).coerceIn(0f, 1f)
+        } else {
+            0f
+        },
+        animationSpec = tween(300, easing = FastOutSlowInEasing),
+        label = "offlineProgress"
+    )
+    val statusText = when (status) {
+        OfflinePackageStatus.DOWNLOADING ->
+            stringResource(R.string.offline_downloading, percent)
+        OfflinePackageStatus.DOWNLOADED ->
+            stringResource(
+                R.string.offline_downloaded,
+                formatOfflineSize(state?.downloadedBytes ?: 0L)
+            )
+        OfflinePackageStatus.FAILED ->
+            if (downloaded > 0) {
+                stringResource(
+                    R.string.offline_partial,
+                    formatOfflineSize(state?.downloadedBytes ?: 0L)
+                )
+            } else {
+                stringResource(
+                    R.string.offline_failed,
+                    (total - downloaded).coerceAtLeast(0)
+                )
+            }
+        OfflinePackageStatus.NOT_DOWNLOADED ->
+            if (downloaded > 0) {
+                stringResource(
+                    R.string.offline_partial,
+                    formatOfflineSize(state?.downloadedBytes ?: 0L)
+                )
+            } else {
+                subtitle ?: stringResource(R.string.offline_summary_none)
+            }
+    }
+    val containerColor = when (status) {
+        OfflinePackageStatus.DOWNLOADING -> MaterialTheme.colorScheme.primaryContainer
+        OfflinePackageStatus.DOWNLOADED -> MaterialTheme.colorScheme.tertiaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(
+                animationSpec = tween(200, easing = FastOutSlowInEasing)
+            )
+            .clickable {
+                hapticClick(context)
+                onToggle()
+            }
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = title, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (status == OfflinePackageStatus.DOWNLOADED) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    if (expanded) Icons.Filled.KeyboardArrowUp
+                    else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (status == OfflinePackageStatus.DOWNLOADING ||
+                (total > 0 && downloaded > 0)
+            ) {
+                Spacer(Modifier.height(12.dp))
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(200))
+            ) {
+                Column {
+                    Spacer(Modifier.height(12.dp))
+                    OfflineLevel.values().forEach { level ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    when (level) {
+                                        OfflineLevel.LOW -> R.string.offline_level_low
+                                        OfflineLevel.MEDIUM -> R.string.offline_level_medium
+                                        OfflineLevel.HIGH -> R.string.offline_level_high
+                                    }
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "0–${level.zoomMax} · " +
+                                    formatOfflineSize(estimateFor(level)),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row {
+                        if (status == OfflinePackageStatus.DOWNLOADING) {
+                            PressOutlinedButton(
+                                onClick = {
+                                    hapticClick(context)
+                                    onCancel()
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.offline_cancel))
+                            }
+                        } else {
+                            PressButton(
+                                onClick = {
+                                    hapticClick(context)
+                                    onDownload()
+                                },
+                                enabled = !downloading,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.offline_download))
+                            }
+                        }
+                        if (onDelete != null &&
+                            (status == OfflinePackageStatus.DOWNLOADED ||
+                                (status != OfflinePackageStatus.DOWNLOADING &&
+                                    downloaded > 0))
+                        ) {
+                            Spacer(Modifier.width(8.dp))
+                            PressOutlinedButton(
+                                onClick = {
+                                    hapticClick(context)
+                                    onDelete()
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.offline_delete))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The "pick a detail level" dialog: shown after tapping Download. */
+@Composable
+private fun OfflineLevelDialog(
+    packageId: String,
+    estimateFor: (OfflineLevel) -> Long,
+    onConfirm: (OfflineLevel) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var selected by remember { mutableStateOf(OfflineLevel.MEDIUM) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.offline_level_dialog_title)) },
+        text = {
+            Column {
+                OfflineLevel.values().forEach { level ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                hapticClick(context)
+                                selected = level
+                            }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(
+                                when (level) {
+                                    OfflineLevel.LOW -> R.string.offline_level_low
+                                    OfflineLevel.MEDIUM -> R.string.offline_level_medium
+                                    OfflineLevel.HIGH -> R.string.offline_level_high
+                                }
+                            ) + "  0–${level.zoomMax}",
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = formatOfflineSize(estimateFor(level)),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.offline_level_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(selected) }) {
+                Text(stringResource(R.string.offline_download))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}

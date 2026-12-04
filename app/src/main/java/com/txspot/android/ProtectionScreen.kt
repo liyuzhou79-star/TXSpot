@@ -1,0 +1,398 @@
+package com.txspot.android
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+
+/**
+ * App protection page (v1.0.8 F9): app lock (PIN +
+ * fingerprint), auto-lock timeout, in-app screenshot
+ * blocking, and the screen-recording reminder.
+ *
+ * The PIN dialog is a plain password field (the lock
+ * screen itself uses the custom keypad). Turning the lock
+ * off asks for the PIN first; forgetting the PIN is
+ * handled on the lock screen, not here.
+ */
+@Composable
+fun ProtectionContent() {
+    val context = LocalContext.current
+    val prefs = remember { Prefs(context) }
+
+    var lockEnabled by remember { mutableStateOf(prefs.lockEnabled) }
+    var biometricEnabled by remember { mutableStateOf(prefs.biometricEnabled) }
+    var autoLockSeconds by remember { mutableStateOf(prefs.autoLockSeconds) }
+    var blockScreenshots by remember { mutableStateOf(prefs.blockScreenshots) }
+    var screenWatchEnabled by remember { mutableStateOf(prefs.screenWatchEnabled) }
+    var mediaGranted by remember { mutableStateOf(mediaPermissionGranted(context)) }
+    var notifyGranted by remember { mutableStateOf(notificationPermissionGranted(context)) }
+    var pinDialog by remember { mutableStateOf<PinDialogMode?>(null) }
+
+    val mediaLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { mediaGranted = mediaPermissionGranted(context) }
+    val notifyLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { notifyGranted = notificationPermissionGranted(context) }
+
+    val biometricReady = BiometricManager.from(context).canAuthenticate(
+        BiometricManager.Authenticators.BIOMETRIC_STRONG
+    ) == BiometricManager.BIOMETRIC_SUCCESS
+
+    // ---- App lock ----
+    Text(
+        text = stringResource(R.string.protection_lock_title),
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
+    )
+    ProtectionSwitchRow(
+        title = stringResource(R.string.protection_lock_title),
+        summary = stringResource(R.string.protection_lock_note),
+        checked = lockEnabled,
+        onCheckedChange = { on ->
+            if (on) {
+                pinDialog = PinDialogMode.SET
+            } else {
+                pinDialog = PinDialogMode.VERIFY_OFF
+            }
+        }
+    )
+    if (lockEnabled) {
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { pinDialog = PinDialogMode.CHANGE },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(R.string.protection_change_pin))
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+    ProtectionSwitchRow(
+        title = stringResource(R.string.protection_biometric),
+        summary = if (biometricReady) {
+            stringResource(R.string.protection_biometric_note)
+        } else {
+            stringResource(R.string.protection_biometric_unavailable)
+        },
+        checked = biometricEnabled,
+        enabled = lockEnabled && biometricReady,
+        onCheckedChange = { on ->
+            biometricEnabled = on
+            prefs.biometricEnabled = on
+        }
+    )
+
+    // ---- Auto-lock timeout ----
+    Text(
+        text = stringResource(R.string.protection_autolock_title),
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+    )
+    CapsuleRow(
+        options = listOf(
+            stringResource(R.string.protection_autolock_now) to (autoLockSeconds == 0),
+            stringResource(R.string.protection_autolock_30s) to (autoLockSeconds == 30),
+            stringResource(R.string.protection_autolock_1m) to (autoLockSeconds == 60)
+        ),
+        onSelect = { index ->
+            autoLockSeconds = when (index) {
+                0 -> 0
+                1 -> 30
+                else -> 60
+            }
+            prefs.autoLockSeconds = autoLockSeconds
+        }
+    )
+    Spacer(Modifier.height(8.dp))
+    CapsuleRow(
+        options = listOf(
+            stringResource(R.string.protection_autolock_5m) to (autoLockSeconds == 300),
+            stringResource(R.string.protection_autolock_15m) to (autoLockSeconds == 900)
+        ),
+        onSelect = { index ->
+            autoLockSeconds = if (index == 0) 300 else 900
+            prefs.autoLockSeconds = autoLockSeconds
+        }
+    )
+
+    // ---- Block screenshots inside the app ----
+    Text(
+        text = stringResource(R.string.protection_block_title),
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+    )
+    ProtectionSwitchRow(
+        title = stringResource(R.string.protection_block_title),
+        summary = stringResource(R.string.protection_block_note),
+        checked = blockScreenshots,
+        onCheckedChange = { on ->
+            blockScreenshots = on
+            prefs.blockScreenshots = on
+        }
+    )
+
+    // ---- Screen recording reminder ----
+    Text(
+        text = stringResource(R.string.protection_watch_title),
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+    )
+    ProtectionSwitchRow(
+        title = stringResource(R.string.protection_watch_title),
+        summary = stringResource(R.string.protection_watch_note),
+        checked = screenWatchEnabled,
+        onCheckedChange = { on ->
+            screenWatchEnabled = on
+            prefs.screenWatchEnabled = on
+        }
+    )
+    Spacer(Modifier.height(16.dp))
+    Text(
+        text = stringResource(
+            if (mediaGranted) {
+                R.string.protection_media_granted
+            } else {
+                R.string.protection_media_missing
+            }
+        ),
+        style = MaterialTheme.typography.bodyLarge
+    )
+    if (!mediaGranted) {
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = {
+                mediaLauncher.launch(mediaPermissionName())
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(R.string.protection_media_open))
+        }
+    }
+    if (!notifyGranted) {
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = stringResource(R.string.protection_notify_missing),
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(R.string.protection_notify_open))
+        }
+    }
+
+    pinDialog?.let { mode ->
+        PinDialog(
+            mode = mode,
+            onDone = {
+                pinDialog = null
+                lockEnabled = prefs.lockEnabled
+                biometricEnabled = prefs.biometricEnabled
+            },
+            onDismiss = { pinDialog = null }
+        )
+    }
+}
+
+private enum class PinDialogMode { SET, CHANGE, VERIFY_OFF }
+
+/** The media permission this Android version needs for the screen watch. */
+private fun mediaPermissionName(): String =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_IMAGES
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+
+private fun mediaPermissionGranted(context: android.content.Context): Boolean =
+    ContextCompat.checkSelfPermission(context, mediaPermissionName()) ==
+        PackageManager.PERMISSION_GRANTED
+
+private fun notificationPermissionGranted(context: android.content.Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+    return ContextCompat.checkSelfPermission(
+        context, Manifest.permission.POST_NOTIFICATIONS
+    ) == PackageManager.PERMISSION_GRANTED
+}
+
+@Composable
+private fun ProtectionSwitchRow(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true
+) {
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = {
+                hapticClick(context)
+                onCheckedChange(it)
+            }
+        )
+    }
+}
+
+/**
+ * Set / change / verify-off dialog. Steps: old PIN first
+ * (change / verify-off), then the new PIN twice. The PIN
+ * is only ever held in memory; what lands in Prefs is a
+ * salted SHA-256 (see ProtectionLogic.kt).
+ */
+@Composable
+private fun PinDialog(
+    mode: PinDialogMode,
+    onDone: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val prefs = remember { Prefs(context) }
+    var step by remember { mutableStateOf(if (mode == PinDialogMode.SET) 1 else 0) }
+    var field by remember { mutableStateOf("") }
+    var firstNew by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val titleRes = when {
+        mode == PinDialogMode.SET -> R.string.protection_set_pin
+        mode == PinDialogMode.CHANGE -> R.string.protection_change_pin
+        else -> R.string.protection_lock_title
+    }
+    val labelRes = when (step) {
+        0 -> R.string.protection_pin_old
+        1 -> R.string.protection_pin_title
+        else -> R.string.protection_pin_confirm
+    }
+
+    fun submit() {
+        when (step) {
+            0 -> {
+                if (verifyPin(field, prefs.pinSalt, prefs.pinHash)) {
+                    if (mode == PinDialogMode.VERIFY_OFF) {
+                        prefs.pinHash = ""
+                        prefs.pinSalt = ""
+                        prefs.lockEnabled = false
+                        prefs.biometricEnabled = false
+                        onDone()
+                    } else {
+                        field = ""
+                        error = null
+                        step = 1
+                    }
+                } else {
+                    error = context.getString(R.string.protection_pin_wrong)
+                    hapticAlert(context)
+                }
+            }
+            1 -> {
+                if (!isValidPin(field)) {
+                    error = context.getString(R.string.protection_pin_invalid)
+                    return
+                }
+                firstNew = field
+                field = ""
+                error = null
+                step = 2
+            }
+            else -> {
+                if (field != firstNew) {
+                    error = context.getString(R.string.protection_pin_mismatch)
+                    return
+                }
+                val salt = generatePinSalt()
+                prefs.pinSalt = salt
+                prefs.pinHash = hashPin(field, salt)
+                prefs.lockEnabled = true
+                onDone()
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(titleRes)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = field,
+                    onValueChange = {
+                        field = it.filter { c -> c.isDigit() }.take(PIN_MAX_LENGTH)
+                        error = null
+                    },
+                    label = { Text(stringResource(labelRes)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (error != null) {
+                    Text(
+                        text = error!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { submit() }) {
+                Text(stringResource(R.string.confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}

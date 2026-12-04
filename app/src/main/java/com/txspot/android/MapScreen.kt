@@ -19,10 +19,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,6 +109,7 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Overlay
+import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
 import java.io.File
 
@@ -175,6 +176,8 @@ fun MapScreen(
     onRouteEditModeChange: (Boolean) -> Unit,
     marksEditMode: Boolean,
     onMarksEditModeChange: (Boolean) -> Unit,
+    offlinePickMode: Boolean,
+    onOfflinePickDone: (List<LocationPoint>?) -> Unit,
     pendingPoint: PendingPoint?,
     onPendingConsumed: () -> Unit,
     pendingWalk: PendingWalk?,
@@ -187,6 +190,8 @@ fun MapScreen(
     val scope = rememberCoroutineScope()
     val routeLineColor = MaterialTheme.colorScheme.outline.toArgb()
     val routeWalkedColor = MaterialTheme.colorScheme.primary.toArgb()
+    val offlineFillColor = MaterialTheme.colorScheme.primary
+        .copy(alpha = 0.15f).toArgb()
     val routeBubbleTextColor = MaterialTheme.colorScheme.onPrimary.toArgb()
     val greenColor = androidx.compose.ui.graphics.Color(0xFF2E7D32).toArgb()
 
@@ -240,6 +245,13 @@ fun MapScreen(
     var routeWalkStops by remember { mutableStateOf(MockService.routeStopsSnapshot) }
     // The draft marks, and the marks walk in progress (if any).
     var draftMarks by remember { mutableStateOf(prefs.draftMarks()) }
+    // The hand-drawn offline region: points tapped on the
+    // map in offline pick mode, closed on confirm.
+    var offlinePoints by remember { mutableStateOf<List<LocationPoint>>(emptyList()) }
+    // Signature of the offline polygon currently drawn.
+    // Plain refs, not snapshot state: the AndroidView update
+    // block writes them outside composition.
+    val offlineOverlayState = remember { OfflineOverlayState() }
     var marksWalking by remember { mutableStateOf(MockService.isMarksWalking) }
     var marksWalked by remember { mutableStateOf(MockService.marksCovered) }
     var marksWalkStops by remember { mutableStateOf(MockService.marksStopsSnapshot) }
@@ -287,9 +299,14 @@ fun MapScreen(
     // System back while editing a route or marks leaves the
     // edit mode instead of closing the app; the banner has a
     // Done button too, but back is the handier way out.
-    BackHandler(enabled = routeEditMode || marksEditMode) {
+    // Back in offline pick mode cancels the region.
+    BackHandler(enabled = routeEditMode || marksEditMode || offlinePickMode) {
         if (routeEditMode) onRouteEditModeChange(false)
         else if (marksEditMode) onMarksEditModeChange(false)
+        else if (offlinePickMode) {
+            offlinePoints = emptyList()
+            onOfflinePickDone(null)
+        }
     }
 
     // Refresh the "mock app selected" flag every time the screen
@@ -892,7 +909,7 @@ fun MapScreen(
                     Configuration.getInstance().osmdroidBasePath =
                         File(ctx.filesDir, "osmdroid")
                     Configuration.getInstance().tileFileSystemCacheMaxBytes =
-                        200L * 1024 * 1024
+                        4L * 1024 * 1024 * 1024
                     val mapView = MapView(ctx).apply {
                         setTileSource(tileSourceFor(tileLayer))
                         setMultiTouchControls(true)
@@ -903,8 +920,22 @@ fun MapScreen(
                         )
                     }
                     val events = MapEventsOverlay(object : MapEventsReceiver {
-                        override fun singleTapConfirmedHelper(p: GeoPoint): Boolean = false
+                        override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
+                            if (offlinePickMode) {
+                                // Drawing a region: a tap adds a
+                                // point instead of moving the pin.
+                                offlinePoints = offlinePoints +
+                                    LocationPoint(p.latitude, p.longitude)
+                                return true
+                            }
+                            return false
+                        }
                         override fun longPressHelper(p: GeoPoint): Boolean {
+                            if (offlinePickMode) {
+                                // While drawing, a long-press must
+                                // not move the pin either.
+                                return true
+                            }
                             if ((routeEditMode || marksEditMode) &&
                                 (MockService.isRouteWalking || MockService.isMarksWalking)
                             ) {
@@ -1082,6 +1113,40 @@ fun MapScreen(
                             reversed = marksReversedNow || routeReversedNow
                         )
                         mapView.overlays.addAll(routeOverlayState.overlays)
+                        mapView.invalidate()
+                    }
+                    // Offline region polygon: rebuilt only when
+                    // the points or the mode changed.
+                    val pickKey = offlinePoints.joinToString(";") {
+                        String.format(
+                            java.util.Locale.US, "%.6f,%.6f",
+                            it.latitude, it.longitude
+                        )
+                    } + "#" + offlinePickMode
+                    if (pickKey != offlineOverlayState.key) {
+                        offlineOverlayState.key = pickKey
+                        offlineOverlayState.polygon?.let { old ->
+                            mapView.overlays.remove(old)
+                            offlineOverlayState.polygon = null
+                        }
+                        if (offlinePoints.isNotEmpty()) {
+                            // Three or more points: preview the
+                            // closed loop (the confirm closes it
+                            // for real with a straight line).
+                            val drawn = offlinePoints.map {
+                                GeoPoint(it.latitude, it.longitude)
+                            }.let { pts ->
+                                if (pts.size >= 3) pts + pts.first() else pts
+                            }
+                            val polygon = Polygon(mapView).apply {
+                                points = drawn
+                                fillColor = offlineFillColor
+                                strokeColor = routeWalkedColor
+                                strokeWidth = 3f
+                            }
+                            offlineOverlayState.polygon = polygon
+                            mapView.overlays.add(polygon)
+                        }
                         mapView.invalidate()
                     }
                 },
@@ -1267,6 +1332,68 @@ fun MapScreen(
                                     enabled = draftMarks.isNotEmpty()
                                 ) {
                                     Text(stringResource(R.string.marks_start))
+                                }
+                            }
+                        }
+                    }
+                }
+                if (offlinePickMode && !searchActive) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = stringResource(R.string.offline_pick_title),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = stringResource(R.string.offline_pick_hint) +
+                                    " · " + stringResource(
+                                        R.string.offline_pick_count, offlinePoints.size
+                                    ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            Row(
+                                modifier = Modifier.padding(top = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PressOutlinedButton(
+                                    onClick = {
+                                        offlinePoints = offlinePoints.dropLast(1)
+                                    },
+                                    enabled = offlinePoints.isNotEmpty()
+                                ) {
+                                    Text(stringResource(R.string.offline_pick_undo))
+                                }
+                                PressOutlinedButton(
+                                    onClick = { offlinePoints = emptyList() },
+                                    enabled = offlinePoints.isNotEmpty()
+                                ) {
+                                    Text(stringResource(R.string.offline_pick_clear))
+                                }
+                                PressOutlinedButton(
+                                    onClick = {
+                                        offlinePoints = emptyList()
+                                        onOfflinePickDone(null)
+                                    }
+                                ) {
+                                    Text(stringResource(R.string.cancel))
+                                }
+                                PressButton(
+                                    onClick = {
+                                        // Confirm closes an open
+                                        // loop with a straight line
+                                        // (closeOfflinePolygon), so
+                                        // the region is always a
+                                        // closed shape.
+                                        val closed = closeOfflinePolygon(offlinePoints)
+                                        offlinePoints = emptyList()
+                                        onOfflinePickDone(closed)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    enabled = offlinePoints.size >= 3
+                                ) {
+                                    Text(stringResource(R.string.offline_pick_confirm))
                                 }
                             }
                         }
@@ -1472,12 +1599,17 @@ fun MapScreen(
                 // Bottom sheet: collapsed it is one peek row —
                 // status + Start/Stop + a chevron. Tap the row
                 // to expand the full card: coordinates, status
-                // and the shortcut grid. The height animates
-                // with a bouncy spring, and the expanded part
-                // fades in from the bottom. The shortcut
-                // buttons are icon-over-label now, two lines,
-                // no ellipsis — the old one-line row cut every
-                // label to "…".
+                // and the shortcut grid. The height eases with
+                // one 250ms tween (v1.0.8 F10: the old bouncy
+                // spring overshot and re-laid the card out
+                // several frames backwards, which read as a
+                // stutter), and the expanded part only fades.
+                // The status line and the expanded content are
+                // leaf composables, so the once-a-second tick
+                // recomposes two small texts, not the card.
+                // The shortcut buttons are icon-over-label
+                // now, two lines, no ellipsis — the old
+                // one-line row cut every label to "…".
                 val statusText = if (marksWalking) {
                     stringResource(R.string.marks_walking, marksWalkName ?: "") +
                         " · " + stringResource(
@@ -1520,7 +1652,7 @@ fun MapScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                        .animateContentSize(animationSpec = bouncySpring())
+                        .animateContentSize(animationSpec = tween(250, easing = FastOutSlowInEasing))
                 ) {
                     Column(
                         modifier = Modifier.padding(
@@ -1548,12 +1680,8 @@ fun MapScreen(
                                 .pressable { bottomExpanded = !bottomExpanded },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            BottomStatusText(
+                                statusText = statusText,
                                 modifier = Modifier.weight(1f)
                             )
                             if (mocking) {
@@ -1599,130 +1727,24 @@ fun MapScreen(
                         }
                         AnimatedVisibility(
                             visible = bottomExpanded,
-                            enter = expandVertically(
-                                animationSpec = bouncySpring(),
-                                expandFrom = Alignment.Bottom
-                            ) + fadeIn(),
-                            exit = shrinkVertically(
-                                animationSpec = bouncySpring(),
-                                shrinkTowards = Alignment.Bottom
-                            ) + fadeOut()
+                            enter = fadeIn(tween(200)),
+                            exit = fadeOut(tween(200))
                         ) {
-                            Column {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
-                                        Text(
-                                            text = stringResource(R.string.latitude),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = String.format(java.util.Locale.US, "%.6f", point.latitude),
-                                            style = MaterialTheme.typography.titleLarge
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.longitude),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(top = 8.dp)
-                                        )
-                                        Text(
-                                            text = String.format(java.util.Locale.US, "%.6f", point.longitude),
-                                            style = MaterialTheme.typography.titleLarge
-                                        )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.padding(top = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    PressOutlinedButton(
-                                        onClick = { showCoordinateDialog = true },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.Filled.LocationOn, contentDescription = null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            stringResource(R.string.input_coordinates),
-                                            maxLines = 2
-                                        )
-                                    }
-                                    PressOutlinedButton(
-                                        onClick = { toggleFavoriteCurrent() },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(
-                                            if (marksWalking || routeWalking) Icons.Filled.Route
-                                            else if (currentFavorite != null) Icons.Filled.Star
-                                            else Icons.Filled.StarBorder,
-                                            contentDescription = null
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            stringResource(
-                                                if (marksWalking || routeWalking) R.string.fav_save_walk
-                                                else if (currentFavorite != null) R.string.fav_saved_label
-                                                else R.string.fav_save_point
-                                            ),
-                                            maxLines = 2
-                                        )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.padding(top = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    ShortcutButton(
-                                        icon = Icons.Filled.CollectionsBookmark,
-                                        label = stringResource(R.string.favorites),
-                                        onClick = onOpenFavorites,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    ShortcutButton(
-                                        icon = Icons.Filled.History,
-                                        label = stringResource(R.string.history),
-                                        onClick = onOpenHistory,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    ShortcutButton(
-                                        icon = Icons.Filled.Schedule,
-                                        label = stringResource(R.string.timer),
-                                        onClick = onOpenTimers,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.padding(top = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    ShortcutButton(
-                                        icon = Icons.Filled.Route,
-                                        label = stringResource(R.string.route),
-                                        onClick = onOpenRoutes,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    ShortcutButton(
-                                        icon = Icons.Filled.PinDrop,
-                                        label = stringResource(R.string.marks),
-                                        onClick = onOpenMarks,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (mocking) {
-                                        ShortcutButton(
-                                            icon = Icons.Filled.Timer,
-                                            label = stringResource(R.string.auto_stop),
-                                            onClick = { showAutoStopDialog = true },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-                            }
+                            HomeBottomExpanded(
+                                point = point,
+                                marksWalking = marksWalking,
+                                routeWalking = routeWalking,
+                                currentFavorite = currentFavorite,
+                                mocking = mocking,
+                                onCoordinateDialog = { showCoordinateDialog = true },
+                                onToggleFavorite = { toggleFavoriteCurrent() },
+                                onOpenFavorites = onOpenFavorites,
+                                onOpenHistory = onOpenHistory,
+                                onOpenTimers = onOpenTimers,
+                                onOpenRoutes = onOpenRoutes,
+                                onOpenMarks = onOpenMarks,
+                                onAutoStop = { showAutoStopDialog = true }
+                            )
                         }
                     }
                 }
@@ -2056,6 +2078,167 @@ fun AutoStopDialog(
 private class RouteOverlayState {
     var key = ""
     var overlays: List<Overlay> = emptyList()
+}
+
+/** Plain holder for the drawn offline-region polygon (see MapScreen). */
+private class OfflineOverlayState {
+    var key = ""
+    var polygon: Polygon? = null
+}
+
+/**
+ * The bottom sheet's peek-row status line, kept as a leaf
+ * (v1.0.8 F10): the once-a-second tick recomposes this
+ * one line, not the whole card.
+ */
+@Composable
+private fun BottomStatusText(statusText: String, modifier: Modifier = Modifier) {
+    Text(
+        text = statusText,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+    )
+}
+
+/**
+ * The bottom sheet's expanded content: coordinates and
+ * the shortcut grid (v1.0.8 F10). A leaf so the tick
+ * does not recompose the buttons with the status text.
+ */
+@Composable
+private fun HomeBottomExpanded(
+    point: LocationPoint,
+    marksWalking: Boolean,
+    routeWalking: Boolean,
+    currentFavorite: SavedPlace?,
+    mocking: Boolean,
+    onCoordinateDialog: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenTimers: () -> Unit,
+    onOpenRoutes: () -> Unit,
+    onOpenMarks: () -> Unit,
+    onAutoStop: () -> Unit
+) {
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = stringResource(R.string.latitude),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = String.format(java.util.Locale.US, "%.6f", point.latitude),
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Text(
+                    text = stringResource(R.string.longitude),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Text(
+                    text = String.format(java.util.Locale.US, "%.6f", point.longitude),
+                    style = MaterialTheme.typography.titleLarge
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PressOutlinedButton(
+                onClick = onCoordinateDialog,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Filled.LocationOn, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(R.string.input_coordinates),
+                    maxLines = 2
+                )
+            }
+            PressOutlinedButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    if (marksWalking || routeWalking) Icons.Filled.Route
+                    else if (currentFavorite != null) Icons.Filled.Star
+                    else Icons.Filled.StarBorder,
+                    contentDescription = null
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(
+                        if (marksWalking || routeWalking) R.string.fav_save_walk
+                        else if (currentFavorite != null) R.string.fav_saved_label
+                        else R.string.fav_save_point
+                    ),
+                    maxLines = 2
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ShortcutButton(
+                icon = Icons.Filled.CollectionsBookmark,
+                label = stringResource(R.string.favorites),
+                onClick = onOpenFavorites,
+                modifier = Modifier.weight(1f)
+            )
+            ShortcutButton(
+                icon = Icons.Filled.History,
+                label = stringResource(R.string.history),
+                onClick = onOpenHistory,
+                modifier = Modifier.weight(1f)
+            )
+            ShortcutButton(
+                icon = Icons.Filled.Schedule,
+                label = stringResource(R.string.timer),
+                onClick = onOpenTimers,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(
+            modifier = Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ShortcutButton(
+                icon = Icons.Filled.Route,
+                label = stringResource(R.string.route),
+                onClick = onOpenRoutes,
+                modifier = Modifier.weight(1f)
+            )
+            ShortcutButton(
+                icon = Icons.Filled.PinDrop,
+                label = stringResource(R.string.marks),
+                onClick = onOpenMarks,
+                modifier = Modifier.weight(1f)
+            )
+            if (mocking) {
+                ShortcutButton(
+                    icon = Icons.Filled.Timer,
+                    label = stringResource(R.string.auto_stop),
+                    onClick = onAutoStop,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
 }
 
 /**
