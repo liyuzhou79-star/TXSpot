@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Timer
@@ -172,6 +173,7 @@ fun MapScreen(
     onOpenTimers: () -> Unit,
     onOpenRoutes: () -> Unit,
     onOpenMarks: () -> Unit,
+    onOpenAudit: () -> Unit,
     routeEditMode: Boolean,
     onRouteEditModeChange: (Boolean) -> Unit,
     marksEditMode: Boolean,
@@ -328,6 +330,13 @@ fun MapScreen(
                     // quiet auto-resume stays quiet.
                     if (resumeLast) {
                         onResumeLastConsumed()
+                        // Audit (v1.0.11 F4): the resume the
+                        // user asked for died on a gate.
+                        prefs.recordPermissionGateEvent(
+                            if (outcome.gates.mockMissing) AUDIT_GATE_MOCK_MISSING
+                            else AUDIT_GATE_LOCATION_MISSING,
+                            AUDIT_TRIGGER_RESUME
+                        )
                         resumeGateFailure = outcome.gates
                     }
                 }
@@ -700,6 +709,13 @@ fun MapScreen(
                 toast(R.string.feed_resumed)
             }
             is ResumeOutcome.GatesClosed -> {
+                // Audit (v1.0.11 F4): the resume retry the
+                // user tapped died on a gate.
+                prefs.recordPermissionGateEvent(
+                    if (outcome.gates.mockMissing) AUDIT_GATE_MOCK_MISSING
+                    else AUDIT_GATE_LOCATION_MISSING,
+                    AUDIT_TRIGGER_RESUME
+                )
                 resumeGateFailure = outcome.gates
             }
             ResumeOutcome.NothingToResume,
@@ -719,6 +735,18 @@ fun MapScreen(
         val locationGranted =
             result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
                 result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        // Audit (v1.0.11 F4): the request went out and the
+        // callback knows the outcome at once — location and
+        // notification are asked together on Android 13+.
+        prefs.recordPermissionRequest(
+            AUDIT_PERMISSION_LOCATION, locationGranted
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            prefs.recordPermissionRequest(
+                AUDIT_PERMISSION_NOTIFICATION,
+                result[Manifest.permission.POST_NOTIFICATIONS] == true
+            )
+        }
         val pending = pendingStart
         pendingStart = null
         val pendingMarks = pendingMarksWalk
@@ -732,8 +760,17 @@ fun MapScreen(
             locationGranted && pendingMarks != null -> beginMarksWalk(pendingMarks)
             locationGranted && pendingRoute != null -> beginRouteWalk(pendingRoute)
             locationGranted && pending != null -> beginMocking(pending.point, pending.name)
-            pendingMarks != null || pendingRoute != null || pending != null ->
+            pendingMarks != null || pendingRoute != null || pending != null ||
+                retryResumePending -> {
+                // The start (or resume retry) the user asked
+                // for died on the location gate.
+                prefs.recordPermissionGateEvent(
+                    AUDIT_GATE_LOCATION_MISSING,
+                    if (retryResumePending) AUDIT_TRIGGER_RESUME
+                    else AUDIT_TRIGGER_START
+                )
                 toast(R.string.location_permission_needed)
+            }
         }
     }
 
@@ -744,6 +781,11 @@ fun MapScreen(
             return
         }
         if (!mockSelected) {
+            // Audit (v1.0.11 F4): the walk the user asked
+            // for died on the mock-app gate.
+            prefs.recordPermissionGateEvent(
+                AUDIT_GATE_MOCK_MISSING, AUDIT_TRIGGER_START
+            )
             toast(R.string.route_need_mock_app)
             return
         }
@@ -756,7 +798,14 @@ fun MapScreen(
     }
 
     fun startMocking(mockPoint: LocationPoint = point, name: String? = null) {
-        if (!mockSelected) return
+        if (!mockSelected) {
+            // Audit (v1.0.11 F4): the start the user asked
+            // for died on the mock-app gate.
+            prefs.recordPermissionGateEvent(
+                AUDIT_GATE_MOCK_MISSING, AUDIT_TRIGGER_START
+            )
+            return
+        }
         // Android 12+: a location foreground service without a
         // location permission dies in startForeground() with a
         // SecurityException. Ask first, start only once granted.
@@ -775,6 +824,11 @@ fun MapScreen(
             return
         }
         if (!mockSelected) {
+            // Audit (v1.0.11 F4): the walk the user asked
+            // for died on the mock-app gate.
+            prefs.recordPermissionGateEvent(
+                AUDIT_GATE_MOCK_MISSING, AUDIT_TRIGGER_START
+            )
             toast(R.string.route_need_mock_app)
             return
         }
@@ -907,6 +961,15 @@ fun MapScreen(
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer
                     ),
+                    // Permission audit (v1.0.11 F4): the
+                    // shield at the top left opens the audit
+                    // page, next to the search and settings
+                    // buttons on the right.
+                    navigationIcon = {
+                        PressIconButton(onClick = onOpenAudit) {
+                            Icon(Icons.Filled.Shield, contentDescription = stringResource(R.string.audit_title))
+                        }
+                    },
                     actions = {
                         PressIconButton(onClick = { searchActive = !searchActive }) {
                             Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))

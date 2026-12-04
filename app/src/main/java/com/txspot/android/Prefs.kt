@@ -448,6 +448,65 @@ class Prefs(context: Context) {
         offlineStatesJson = encodeOfflineStates(list)
     }
 
+    // ---- Permission audit (v1.0.11 F4) ----
+    // Counts start with this version: rows written by an
+    // older build do not exist, and nothing is backfilled.
+
+    var permissionAuditJson: String
+        get() = prefs.getString("permission_audit_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("permission_audit_json", value).apply()
+
+    fun permissionAudit(): List<PermissionAuditRecord> =
+        decodeAuditRecords(permissionAuditJson)
+
+    /**
+     * Record one request. `granted` null means the outcome
+     * is not known yet (a settings page was opened): the
+     * row stays pending until [resolvePermissionOutcome]
+     * reads the live state back on resume.
+     */
+    fun recordPermissionRequest(id: String, granted: Boolean?) {
+        permissionAuditJson = encodeAuditRecords(
+            recordAuditRequest(
+                permissionAudit(), id, granted, System.currentTimeMillis()
+            )
+        )
+    }
+
+    /** Resolve a pending row from the live state. */
+    fun resolvePermissionOutcome(id: String, grantedNow: Boolean) {
+        permissionAuditJson = encodeAuditRecords(
+            resolveAuditOutcome(
+                permissionAudit(), id, grantedNow, System.currentTimeMillis()
+            )
+        )
+    }
+
+    var permissionGateEventsJson: String
+        get() = prefs.getString("permission_gate_events_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("permission_gate_events_json", value).apply()
+
+    fun permissionGateEvents(): List<AuditGateEvent> =
+        decodeGateEvents(permissionGateEventsJson)
+
+    fun recordPermissionGateEvent(kind: String, trigger: String, detail: String = "") {
+        val now = System.currentTimeMillis()
+        val events = permissionGateEvents()
+        // The ball retries every 10 s while refused: the
+        // same gate closing again within a minute is one
+        // blockage, not a new one — otherwise the list
+        // would be one ball failure repeated fifty times.
+        val newest = events.firstOrNull()
+        if (newest != null && newest.kind == kind && newest.trigger == trigger &&
+            now - newest.atMillis < 60_000L
+        ) {
+            return
+        }
+        permissionGateEventsJson = encodeGateEvents(
+            recordGateEvent(events, kind, trigger, now, detail)
+        )
+    }
+
     /** The hand-drawn custom region, as a JSON point array. */
     var offlineCustomRegionJson: String?
         get() = prefs.getString("offline_custom_region_json", null)

@@ -159,6 +159,11 @@ class TimerReceiver : BroadcastReceiver() {
 
             if (timer.isStart) {
                 if (!MockManager.isMockAppSelected(context)) {
+                    // Audit (v1.0.11 F4): the timer fired and
+                    // died on the mock-app gate.
+                    prefs.recordPermissionGateEvent(
+                        AUDIT_GATE_MOCK_MISSING, AUDIT_TRIGGER_TIMER
+                    )
                     postTimerNotification(
                         context,
                         context.getString(R.string.timer_start_failed_title),
@@ -167,6 +172,11 @@ class TimerReceiver : BroadcastReceiver() {
                     return
                 }
                 if (!hasLocationPermission(context)) {
+                    // Audit (v1.0.11 F4): the timer fired and
+                    // died on the location gate.
+                    prefs.recordPermissionGateEvent(
+                        AUDIT_GATE_LOCATION_MISSING, AUDIT_TRIGGER_TIMER
+                    )
                     postTimerNotification(
                         context,
                         context.getString(R.string.timer_start_failed_title),
@@ -258,6 +268,14 @@ class BootReceiver : BroadcastReceiver() {
                 // with it, or the next manual start would trip
                 // over a stop time that belongs to a dead feed.
                 if (decision !is ResumeDecision.None) {
+                    // Audit (v1.0.11 F4): the boot resume
+                    // died on a gate.
+                    val noMock = !MockManager.isMockAppSelected(context)
+                    prefs.recordPermissionGateEvent(
+                        if (noMock) AUDIT_GATE_MOCK_MISSING
+                        else AUDIT_GATE_LOCATION_MISSING,
+                        AUDIT_TRIGGER_RESUME
+                    )
                     prefs.saveActiveMock(null)
                     prefs.saveActiveRouteWalk(null)
                     prefs.saveActiveMarksWalk(null)

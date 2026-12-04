@@ -3,7 +3,9 @@ package com.txspot.android
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.PI
+import kotlin.math.atan
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
@@ -104,27 +106,141 @@ private fun latToTileY(lat: Double, zoom: Int, n: Int): Int {
     return v.coerceIn(0, n - 1)
 }
 
-private fun tileXToLon(x: Int, zoom: Int): Double {
+
+/** A tile in a hand-drawn region: zoom + wrapped x/y. */
+data class OfflineTile(val zoom: Int, val x: Int, val y: Int)
+
+/** West edge longitude of tile column x (unwrapped frame: x may run past 0..n-1). */
+fun offlineTileLonWest(x: Int, zoom: Int): Double {
     val n = 1 shl zoom
-    return (x + 0.5) / n * 360.0 - 180.0
+    return x.toDouble() / n * 360.0 - 180.0
 }
 
-private fun tileYToLat(y: Int, zoom: Int): Double {
+/** East edge longitude of tile column x. */
+fun offlineTileLonEast(x: Int, zoom: Int): Double {
     val n = 1 shl zoom
-    val t = PI * (1.0 - 2.0 * (y + 0.5) / n)
-    val sinh = (kotlin.math.exp(t) - kotlin.math.exp(-t)) / 2.0
-    return kotlin.math.atan(sinh) * 180.0 / PI
+    return (x + 1).toDouble() / n * 360.0 - 180.0
 }
 
-/** Rough tile estimate for a hand-drawn polygon: count tile centres inside it. */
-fun offlinePolygonTileCount(
+/** North edge latitude of tile row y. */
+fun offlineTileLatNorth(y: Int, zoom: Int): Double {
+    val n = 1 shl zoom
+    val t = PI * (1.0 - 2.0 * y / n)
+    val sinh = (exp(t) - exp(-t)) / 2.0
+    return atan(sinh) * 180.0 / PI
+}
+
+/** South edge latitude of tile row y. */
+fun offlineTileLatSouth(y: Int, zoom: Int): Double = offlineTileLatNorth(y + 1, zoom)
+
+private const val OFFLINE_SEG_EPSILON = 1e-12
+
+private fun offlineOrientation(
+    a: Pair<Double, Double>,
+    b: Pair<Double, Double>,
+    c: Pair<Double, Double>
+): Double =
+    (b.first - a.first) * (c.second - a.second) -
+        (b.second - a.second) * (c.first - a.first)
+
+private fun offlineOnSegment(
+    a: Pair<Double, Double>,
+    b: Pair<Double, Double>,
+    c: Pair<Double, Double>
+): Boolean =
+    b.first in min(a.first, c.first)..max(a.first, c.first) &&
+        b.second in min(a.second, c.second)..max(a.second, c.second)
+
+/** Segment intersection, with an epsilon for collinear edges. */
+fun offlineSegmentsIntersect(
+    p1: Pair<Double, Double>,
+    p2: Pair<Double, Double>,
+    p3: Pair<Double, Double>,
+    p4: Pair<Double, Double>
+): Boolean {
+    fun sign(d: Double): Int =
+        if (d > OFFLINE_SEG_EPSILON) 1 else if (d < -OFFLINE_SEG_EPSILON) -1 else 0
+    val s1 = sign(offlineOrientation(p3, p4, p1))
+    val s2 = sign(offlineOrientation(p3, p4, p2))
+    val s3 = sign(offlineOrientation(p1, p2, p3))
+    val s4 = sign(offlineOrientation(p1, p2, p4))
+    if (s1 != 0 && s2 != 0 && s1 != s2 && s3 != 0 && s4 != 0 && s3 != s4) return true
+    if (s1 == 0 && offlineOnSegment(p3, p1, p4)) return true
+    if (s2 == 0 && offlineOnSegment(p3, p2, p4)) return true
+    if (s3 == 0 && offlineOnSegment(p1, p3, p2)) return true
+    if (s4 == 0 && offlineOnSegment(p1, p4, p2)) return true
+    return false
+}
+
+/**
+ * True when a tile rectangle intersects a hand-drawn
+ * polygon (v1.0.11 F1). The old rule counted only tiles
+ * whose centre fell inside the polygon, so a hand-drawn
+ * region smaller than one tile at a given zoom counted
+ * zero tiles at every level — a 0 B estimate and an
+ * empty download. A tile counts when its centre is
+ * inside, any corner is inside, any polygon vertex is
+ * inside the rectangle, or any polygon edge crosses a
+ * tile edge.
+ */
+fun offlineRectIntersectsPolygon(
+    lonWest: Double,
+    lonEast: Double,
+    latSouth: Double,
+    latNorth: Double,
+    points: List<LocationPoint>,
+    lons: List<Double>
+): Boolean {
+    // Tile centre inside the polygon.
+    val centreLon = (lonWest + lonEast) / 2.0
+    val centreLat = (latSouth + latNorth) / 2.0
+    if (offlinePointInPolygon(centreLon, centreLat, points, lons)) return true
+    // Any tile corner inside the polygon.
+    val corners = listOf(
+        lonWest to latSouth,
+        lonWest to latNorth,
+        lonEast to latSouth,
+        lonEast to latNorth
+    )
+    if (corners.any { (lon, lat) -> offlinePointInPolygon(lon, lat, points, lons) }) {
+        return true
+    }
+    // Any polygon vertex inside the tile rectangle.
+    for (i in points.indices) {
+        if (lons[i] in lonWest..lonEast &&
+            points[i].latitude in latSouth..latNorth
+        ) return true
+    }
+    // Any polygon edge crosses any tile edge.
+    val rectEdges = listOf(
+        (lonWest to latSouth) to (lonEast to latSouth),
+        (lonEast to latSouth) to (lonEast to latNorth),
+        (lonEast to latNorth) to (lonWest to latNorth),
+        (lonWest to latNorth) to (lonWest to latSouth)
+    )
+    for (i in points.indices) {
+        val j = (i + 1) % points.size
+        val a = lons[i] to points[i].latitude
+        val b = lons[j] to points[j].latitude
+        if (rectEdges.any { (c, d) -> offlineSegmentsIntersect(a, b, c, d) }) return true
+    }
+    return false
+}
+
+/**
+ * All tiles whose rectangle intersects a hand-drawn
+ * polygon (v1.0.11 F1). Longitudes are unwrapped around
+ * the first point so a polygon crossing the antimeridian
+ * still enumerates; x is wrapped back to 0..n-1 for the
+ * tile index. Shared by the size estimate and the real
+ * download, so the two can never disagree again.
+ */
+fun offlinePolygonTiles(
     points: List<LocationPoint>,
     zoomMin: Int,
     zoomMax: Int
-): Long {
-    if (points.size < 3 || zoomMax < zoomMin) return 0
-    // Unwrap longitudes around the first point so a polygon
-    // crossing the antimeridian still counts.
+): List<OfflineTile> {
+    if (points.size < 3 || zoomMax < zoomMin) return emptyList()
     val base = points.first().longitude
     val lons = points.map { p ->
         var lon = p.longitude
@@ -133,29 +249,42 @@ fun offlinePolygonTileCount(
         lon
     }
     val lats = points.map { it.latitude }
-    val bbox = OfflineBbox(
-        lonMin = lons.min(),
-        lonMax = lons.max(),
-        latMin = lats.min(),
-        latMax = lats.max()
-    )
-    var total = 0L
+    val lonMin = lons.min()
+    val lonMax = lons.max()
+    val latMin = lats.min()
+    val latMax = lats.max()
+    val result = ArrayList<OfflineTile>()
     for (z in zoomMin..zoomMax) {
         val n = 1 shl z
-        val x0 = lonToTileX(bbox.lonMin, z, n)
-        val x1 = lonToTileX(bbox.lonMax, z, n)
-        val y0 = latToTileY(bbox.latMax, z, n)
-        val y1 = latToTileY(bbox.latMin, z, n)
+        // Unwrapped column range: may run past 0..n-1
+        // near the antimeridian; wrap each column back.
+        val x0 = floor((lonMin + 180.0) / 360.0 * n).toInt()
+        val x1 = floor((lonMax + 180.0) / 360.0 * n).toInt()
+        val y0 = latToTileY(latMax, z, n)
+        val y1 = latToTileY(latMin, z, n)
         if (x1 < x0 || y1 < y0) continue
-        for (x in x0..x1) {
-            val lon = tileXToLon(x, z)
+        for (xu in x0..x1) {
+            val x = ((xu % n) + n) % n
+            val west = offlineTileLonWest(xu, z)
+            val east = offlineTileLonEast(xu, z)
             for (y in y0..y1) {
-                if (offlinePointInPolygon(lon, tileYToLat(y, z), points, lons)) total++
+                val north = offlineTileLatNorth(y, z)
+                val south = offlineTileLatSouth(y, z)
+                if (offlineRectIntersectsPolygon(west, east, south, north, points, lons)) {
+                    result.add(OfflineTile(z, x, y))
+                }
             }
         }
     }
-    return total
+    return result
 }
+
+/** Rough tile estimate for a hand-drawn polygon (v1.0.11 F1: rectangle intersection, not centre-only). */
+fun offlinePolygonTileCount(
+    points: List<LocationPoint>,
+    zoomMin: Int,
+    zoomMax: Int
+): Long = offlinePolygonTiles(points, zoomMin, zoomMax).size.toLong()
 
 private fun offlinePointInPolygon(
     lon: Double,

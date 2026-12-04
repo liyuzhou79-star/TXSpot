@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.11",
+        date = "2026-12-04",
+        zh = listOf(
+            "离线地图框选修好了：以前自己圈一块地方，大小总显示 0 MB、也下不下来，现在圈多大算多大、下载也按这个范围下；下载前可以自己选清晰度了，低、中、高三档，选哪档下哪档；下载卡在 98% 不动修好了，单张地图卡住最多等 30 秒就跳过，连续失败太多会直接停下来明说，点取消也马上停；主界面左上角多了个盾牌按钮，点开是权限审计页，能看到每个权限申请了几次、通过几次、被拒绝几次，哪些操作被权限拦下来过，以及哪些权限是绕不过去的；「本应用保护」里媒体权限和通知权限的开启按钮，以前点一下会闪退，现在会正常跳到系统设置里去开。",
+        ),
+        en = listOf(
+            "Custom offline regions work now: drawing your own area used to estimate 0 MB and download nothing — it now measures the real size and downloads that area; you can pick the download quality before it starts (low, medium or high) and it downloads exactly that; a download stuck at 98% is fixed — a single stalled tile is skipped after 30 seconds, too many failures in a row stop the package with a clear message, and Cancel stops at once; a new shield button at the top left opens a permission audit page showing how often each permission was requested, granted and denied, what got blocked and when, and which permissions cannot be worked around; and the media and notification buttons on the app-protection page used to crash — they now open the system settings page as they should.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.10",
         date = "2026-12-04",
         zh = listOf(

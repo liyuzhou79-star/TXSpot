@@ -352,6 +352,18 @@ fun SettingsScreen(
                 overlayGranted = canDrawOverlays(context)
                 floatBallEnabled = prefs.floatBallEnabled
                 ballError = prefs.floatBallLastError
+                // Audit (v1.0.11 F4): settle the rows the
+                // three settings-page buttons above left
+                // pending, from the live state just read.
+                prefs.resolvePermissionOutcome(
+                    AUDIT_PERMISSION_OVERLAY, overlayGranted
+                )
+                prefs.resolvePermissionOutcome(
+                    AUDIT_PERMISSION_BATTERY, isBatteryWhitelisted(context)
+                )
+                prefs.resolvePermissionOutcome(
+                    AUDIT_PERMISSION_EXACT_ALARM, canScheduleExactAlarms(context)
+                )
             }
         }
         lifecycle.addObserver(observer)
@@ -713,6 +725,12 @@ fun SettingsScreen(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     Button(
                         onClick = {
+                            // Audit (v1.0.11 F4): the outcome
+                            // is read back on resume — the
+                            // settings page reports nothing.
+                            prefs.recordPermissionRequest(
+                                AUDIT_PERMISSION_EXACT_ALARM, null
+                            )
                             context.startActivity(
                                 Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
                             )
@@ -778,6 +796,11 @@ fun SettingsScreen(
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = {
+                        // Audit (v1.0.11 F4): pending until
+                        // the live state is read back on resume.
+                        prefs.recordPermissionRequest(
+                            AUDIT_PERMISSION_BATTERY, null
+                        )
                         try {
                             context.startActivity(batteryWhitelistIntent(context))
                         } catch (_: Exception) {
@@ -863,6 +886,12 @@ fun SettingsScreen(
                     Spacer(Modifier.height(12.dp))
                     Button(
                         onClick = {
+                            // Audit (v1.0.11 F4): pending
+                            // until the live state is read
+                            // back on resume.
+                            prefs.recordPermissionRequest(
+                                AUDIT_PERMISSION_OVERLAY, null
+                            )
                             try {
                                 context.startActivity(overlayPermissionIntent(context))
                             } catch (_: Exception) {

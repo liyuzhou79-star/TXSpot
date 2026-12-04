@@ -496,4 +496,37 @@
     <string name="lock_screen_title">Unlock TXSpot</string>
     <string name="lock_screen_hint">Enter your PIN to unlock</string>
     <string name="lock_screen_fingerprint">Unlock with fingerprint</string>
+    <!-- Permission audit page (v1.0.11 F4) -->
+    <string name="audit_title">Permission audit</string>
+    <string name="audit_requests_title">Permission requests</string>
+    <string name="audit_requests_note">Counting started with this version. Anything older was never recorded, so it says “no record yet” instead of inventing a number.</string>
+    <string name="audit_perm_location">Location permission</string>
+    <string name="audit_perm_notification">Notification permission</string>
+    <string name="audit_perm_media">Media permission</string>
+    <string name="audit_perm_overlay">Overlay permission</string>
+    <string name="audit_perm_exact_alarm">Exact alarm permission</string>
+    <string name="audit_perm_battery">Battery whitelist</string>
+    <string name="audit_no_record">No record yet</string>
+    <string name="audit_pending">Waiting for you to come back</string>
+    <string name="audit_requests_line">Requested %1$d times · Granted %2$d · Denied %3$d</string>
+    <string name="audit_last_line">Last: %1$s</string>
+    <string name="audit_blocked_title">Blocked</string>
+    <string name="audit_blocked_empty">Nothing has been blocked yet.</string>
+    <string name="audit_gate_mock_missing">Mock location app not selected</string>
+    <string name="audit_gate_location_missing">Location permission not granted</string>
+    <string name="audit_gate_overlay_blocked">Floating ball did not appear</string>
+    <string name="audit_gate_exact_alarm_missing">Exact alarm permission not granted</string>
+    <string name="audit_trigger_start">When starting mocking</string>
+    <string name="audit_trigger_timer">When a timer fired</string>
+    <string name="audit_trigger_resume">When resuming in the background</string>
+    <string name="audit_trigger_ball">When the ball tried to appear</string>
+    <string name="audit_hard_title">Permissions you cannot work around</string>
+    <string name="audit_hard_location">Location permission: without it, mocking cannot run.</string>
+    <string name="audit_hard_mock">Mock location app: without picking TXSpot in developer options, mocking cannot run.</string>
+    <string name="audit_hard_overlay">Overlay: without it only the floating ball stays hidden; mocking still runs.</string>
+    <string name="audit_hard_notification">Notifications: without them you just miss reminders; mocking still runs.</string>
+    <string name="audit_hard_exact_alarm">Exact alarms: without them a timer may fire a few minutes late; mocking still runs.</string>
+    <string name="audit_hard_battery">Battery whitelist: without it the system may kill the app in the background and stop mocking midway.</string>
+    <string name="audit_hard_media">Media: without it screenshots and recordings just go unnoticed; mocking still runs.</string>
+    <string name="audit_system_note">The system only tells the app “denied” — it cannot tell whether you tapped Deny or the system did it for you, so this page only ever says “denied” and never pretends to know which.</string>
 </resources>

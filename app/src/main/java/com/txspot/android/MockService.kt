@@ -530,6 +530,12 @@ class MockService : Service() {
      * may be in the background) plus a Toast.
      */
     private fun stopForLostGates(noMock: Boolean) {
+        // Audit (v1.0.11 F4): a feed that was running died
+        // because a gate closed under it in the background.
+        Prefs(this).recordPermissionGateEvent(
+            if (noMock) AUDIT_GATE_MOCK_MISSING else AUDIT_GATE_LOCATION_MISSING,
+            AUDIT_TRIGGER_RESUME
+        )
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
@@ -1143,6 +1149,13 @@ class MockService : Service() {
                             // dead: clear it and say why, so
                             // the feed does not die silently.
                             val noMock = !MockManager.isMockAppSelected(this)
+                            // Audit (v1.0.11 F4): the resume
+                            // the system tried died on a gate.
+                            prefs.recordPermissionGateEvent(
+                                if (noMock) AUDIT_GATE_MOCK_MISSING
+                                else AUDIT_GATE_LOCATION_MISSING,
+                                AUDIT_TRIGGER_RESUME
+                            )
                             prefs.saveActiveMock(null)
                             prefs.saveActiveRouteWalk(null)
                             prefs.saveActiveMarksWalk(null)

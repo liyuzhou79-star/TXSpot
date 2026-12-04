@@ -1,10 +1,12 @@
 package com.txspot.android
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.provider.Settings
+import androidx.activity.ComponentActivity
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +23,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +36,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 
 /**
  * App protection page (v1.0.8 F9): app lock (PIN +
@@ -58,12 +63,31 @@ fun ProtectionContent() {
     var notifyGranted by remember { mutableStateOf(notificationPermissionGranted(context)) }
     var pinDialog by remember { mutableStateOf<PinDialogMode?>(null) }
 
-    val mediaLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { mediaGranted = mediaPermissionGranted(context) }
-    val notifyLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { notifyGranted = notificationPermissionGranted(context) }
+    // The two rows below open the system settings page
+    // and come back: re-read both states on resume, or
+    // the rows would still say "not granted" after the
+    // user just granted them (v1.0.11 F5).
+    val protectionActivity = context as? ComponentActivity
+    DisposableEffect(protectionActivity) {
+        val lifecycle = protectionActivity?.lifecycle
+            ?: return@DisposableEffect onDispose {}
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                mediaGranted = mediaPermissionGranted(context)
+                notifyGranted = notificationPermissionGranted(context)
+                // Audit (v1.0.11 F4): settle the rows the
+                // two buttons below left pending.
+                prefs.resolvePermissionOutcome(
+                    AUDIT_PERMISSION_MEDIA, mediaGranted
+                )
+                prefs.resolvePermissionOutcome(
+                    AUDIT_PERMISSION_NOTIFICATION, notifyGranted
+                )
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
     val biometricReady = BiometricManager.from(context).canAuthenticate(
         BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -198,7 +222,15 @@ fun ProtectionContent() {
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = {
-                mediaLauncher.launch(mediaPermissionName())
+                // F5: the old runtime-permission request
+                // crashed on this page instead of opening
+                // anything. Open the system app-details
+                // page instead — the same intent the
+                // overlay and battery buttons already use.
+                prefs.recordPermissionRequest(
+                    AUDIT_PERMISSION_MEDIA, null
+                )
+                openAppDetailsSettings(context)
             },
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -214,9 +246,13 @@ fun ProtectionContent() {
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
+                // Same fix as the media button above: the
+                // runtime request is replaced by the system
+                // app-details page.
+                prefs.recordPermissionRequest(
+                    AUDIT_PERMISSION_NOTIFICATION, null
+                )
+                openAppDetailsSettings(context)
             },
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -239,6 +275,23 @@ fun ProtectionContent() {
 
 private enum class PinDialogMode { SET, CHANGE, VERIFY_OFF }
 
+/**
+ * Open the system app-details page (v1.0.11 F5): the
+ * page where the user flips any permission. Never
+ * crashes if no app handles the intent.
+ */
+private fun openAppDetailsSettings(context: android.content.Context) {
+    try {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", context.packageName, null)
+        }
+        if (intent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(intent)
+        }
+    } catch (_: Exception) {
+    }
+}
+
 /** The media permission this Android version needs for the screen watch. */
 private fun mediaPermissionName(): String =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -247,11 +300,11 @@ private fun mediaPermissionName(): String =
         Manifest.permission.READ_EXTERNAL_STORAGE
     }
 
-private fun mediaPermissionGranted(context: android.content.Context): Boolean =
+fun mediaPermissionGranted(context: android.content.Context): Boolean =
     ContextCompat.checkSelfPermission(context, mediaPermissionName()) ==
         PackageManager.PERMISSION_GRANTED
 
-private fun notificationPermissionGranted(context: android.content.Context): Boolean {
+fun notificationPermissionGranted(context: android.content.Context): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
     return ContextCompat.checkSelfPermission(
         context, Manifest.permission.POST_NOTIFICATIONS

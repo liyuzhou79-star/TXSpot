@@ -25,16 +25,11 @@ import org.osmdroid.util.MapTileIndex
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.PI
-import kotlin.math.atan
-import kotlin.math.cos
-import kotlin.math.exp
-import kotlin.math.floor
-import kotlin.math.ln
-import kotlin.math.tan
 
 /**
  * Offline map downloads (v1.0.8 F8): a dataSync foreground
@@ -65,6 +60,21 @@ class OfflineDownloadService : Service() {
         private const val CHANNEL_ID = "offline_download"
         private const val NOTIFICATION_ID = 4001
         private const val WORKERS = 2
+
+        /**
+         * One tile may never block the job: each loadTile
+         * attempt gets this many seconds, then counts as
+         * failed and the loop moves on (v1.0.11 F2).
+         */
+        private const val TILE_TIMEOUT_SECONDS = 30L
+
+        /**
+         * This many failed tiles in a row means the tile
+         * server is not answering at all: stop the whole
+         * package instead of grinding through it one
+         * timeout at a time (v1.0.11 F2).
+         */
+        private const val CONSECUTIVE_FAILURE_LIMIT = 20
 
         /** The job currently running: a package id, "all", or null. */
         @Volatile
@@ -201,6 +211,13 @@ class OfflineDownloadService : Service() {
         when (intent?.action) {
             ACTION_CANCEL -> {
                 cancelled.set(true)
+                // Setting the flag alone does not stop a
+                // worker parked inside loadTile (v1.0.11
+                // F2): interrupt the pool and the thread
+                // that is waiting on it, so Cancel works
+                // within a second instead of never.
+                executor?.shutdownNow()
+                jobThread?.interrupt()
                 return START_NOT_STICKY
             }
             ACTION_DELETE -> {
@@ -327,28 +344,50 @@ class OfflineDownloadService : Service() {
             val next = AtomicInteger(0)
             val done = AtomicLong(0)
             val failed = AtomicLong(0)
+            // A tile attempt that never returns must not
+            // park the whole job at 98% (v1.0.11 F2): each
+            // loadTile runs on this side pool with a 30 s
+            // cap, and too many failures in a row abort
+            // the package instead of grinding on.
+            val attemptPool = Executors.newCachedThreadPool()
+            val consecutiveFailed = AtomicInteger(0)
+            val abortPackage = AtomicBoolean(false)
             executor = Executors.newFixedThreadPool(WORKERS)
             val pool = executor!!
             repeat(WORKERS) {
                 pool.execute {
-                    while (!cancelled.get()) {
+                    while (!cancelled.get() && !abortPackage.get()) {
                         val i = next.getAndIncrement()
                         if (i >= total) break
                         val tileIndex = tiles[(i / layerList.size).coerceIn(0, tiles.size - 1)]
                         val layerIndex = (i % layerList.size).coerceIn(0, managers.size - 1)
                         val ok = try {
-                            managers[layerIndex].loadTile(
-                                tileSourceForLayer(layerList[layerIndex]), tileIndex
-                            )
+                            val future = attemptPool.submit<Boolean> {
+                                managers[layerIndex].loadTile(
+                                    tileSourceForLayer(layerList[layerIndex]), tileIndex
+                                )
+                            }
+                            try {
+                                future.get(TILE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                            } catch (_: TimeoutException) {
+                                future.cancel(true)
+                                false
+                            }
                         } catch (_: Exception) {
                             false
                         }
                         if (ok) {
                             done.incrementAndGet()
                             doneAll.incrementAndGet()
+                            consecutiveFailed.set(0)
                         } else {
                             failed.incrementAndGet()
                             failedAll.incrementAndGet()
+                            if (consecutiveFailed.incrementAndGet() >=
+                                CONSECUTIVE_FAILURE_LIMIT
+                            ) {
+                                abortPackage.set(true)
+                            }
                         }
                         val now = System.currentTimeMillis()
                         if (now - lastNotify > 1000) {
@@ -359,8 +398,14 @@ class OfflineDownloadService : Service() {
                                 level.name, d, total,
                                 d * OFFLINE_BYTES_PER_TILE, layers
                             )
+                            // Progress is work attempted, not
+                            // tiles downloaded: failed tiles
+                            // still count as done work, so the
+                            // bar reaches 100% when the job
+                            // ends instead of freezing at 98%.
                             updateNotification(
-                                jobId, doneAll.get(), totalAll, deleting = false
+                                jobId, doneAll.get() + failedAll.get(), totalAll,
+                                deleting = false
                             )
                         }
                     }
@@ -374,11 +419,14 @@ class OfflineDownloadService : Service() {
                     break
                 }
             }
+            attemptPool.shutdownNow()
             val d = done.get()
             val f = failed.get()
-            if (cancelled.get()) {
+            if (cancelled.get() || abortPackage.get()) {
                 // Keep the partial progress: the next tap
                 // resumes from the tiles already on disk.
+                // An aborted package failed the same way:
+                // the tile server did not answer.
                 setState(
                     prefs, id, OfflinePackageStatus.FAILED,
                     level.name, d, total, d * OFFLINE_BYTES_PER_TILE, layers
@@ -596,8 +644,10 @@ fun tileSourceForLayer(layer: String): OnlineTileSourceBase =
 /**
  * Tile indices (MapTileIndex longs) for one package at one
  * level. Continents use CacheManager's own coverage; the
- * custom region enumerates its bbox and keeps only tiles
- * whose centre falls inside the polygon.
+ * custom region enumerates tiles whose rectangle
+ * intersects the polygon (v1.0.11 F1: the old centre-only
+ * test returned zero tiles for any hand-drawn region
+ * smaller than one tile).
  */
 fun offlineTileIndices(
     context: Context,
@@ -618,78 +668,17 @@ fun offlineTileIndices(
     return CacheManager.getTilesCoverage(bbox, level.zoomMin, level.zoomMax)
 }
 
-/** Tile indices whose centre falls inside a hand-drawn polygon. */
+/**
+ * Tile indices whose rectangle intersects a hand-drawn
+ * polygon — the same shared enumeration the size
+ * estimate uses (OfflineMaps.kt), so estimate and
+ * download can never disagree again.
+ */
 fun offlinePolygonTileIndices(
     points: List<LocationPoint>,
     zoomMin: Int,
     zoomMax: Int
-): List<Long> {
-    if (points.size < 3 || zoomMax < zoomMin) return emptyList()
-    val base = points.first().longitude
-    val lons = points.map { p ->
-        var lon = p.longitude
-        while (lon - base > 180.0) lon -= 360.0
-        while (lon - base < -180.0) lon += 360.0
-        lon
+): List<Long> =
+    offlinePolygonTiles(points, zoomMin, zoomMax).map {
+        MapTileIndex.getTileIndex(it.zoom, it.x, it.y)
     }
-    val lats = points.map { it.latitude }
-    val lonMin = lons.min()
-    val lonMax = lons.max()
-    val latMin = lats.min()
-    val latMax = lats.max()
-    val result = ArrayList<Long>()
-    for (z in zoomMin..zoomMax) {
-        val n = 1 shl z
-        val x0 = floor((lonMin + 180.0) / 360.0 * n).toInt().coerceIn(0, n - 1)
-        val x1 = floor((lonMax + 180.0) / 360.0 * n).toInt().coerceIn(0, n - 1)
-        val y0 = tileYFromLat(latMax, z, n)
-        val y1 = tileYFromLat(latMin, z, n)
-        if (x1 < x0 || y1 < y0) continue
-        for (x in x0..x1) {
-            val lon = (x + 0.5) / n * 360.0 - 180.0
-            for (y in y0..y1) {
-                val lat = tileYToLat(y, z)
-                if (offlinePointInPolygonLocal(lon, lat, points, lons)) {
-                    result.add(MapTileIndex.getTileIndex(z, x, y))
-                }
-            }
-        }
-    }
-    return result
-}
-
-private fun tileYFromLat(lat: Double, zoom: Int, n: Int): Int {
-    val clamped = lat.coerceIn(-MAX_MERCATOR_LAT, MAX_MERCATOR_LAT)
-    val rad = clamped * PI / 180.0
-    val v = floor((1.0 - ln(tan(rad) + 1.0 / cos(rad)) / PI) / 2.0 * n).toInt()
-    return v.coerceIn(0, n - 1)
-}
-
-private fun tileYToLat(y: Int, zoom: Int): Double {
-    val n = 1 shl zoom
-    val t = PI * (1.0 - 2.0 * (y + 0.5) / n)
-    val sinh = (exp(t) - exp(-t)) / 2.0
-    return atan(sinh) * 180.0 / PI
-}
-
-private fun offlinePointInPolygonLocal(
-    lon: Double,
-    lat: Double,
-    points: List<LocationPoint>,
-    lons: List<Double>
-): Boolean {
-    var inside = false
-    var j = points.size - 1
-    for (i in points.indices) {
-        val xi = lons[i]
-        val yi = points[i].latitude
-        val xj = lons[j]
-        val yj = points[j].latitude
-        if ((yi > lat) != (yj > lat)) {
-            val xIntersect = (xj - xi) * (lat - yi) / (yj - yi) + xi
-            if (lon < xIntersect) inside = !inside
-        }
-        j = i
-    }
-    return inside
-}

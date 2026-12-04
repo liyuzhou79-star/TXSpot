@@ -163,6 +163,9 @@ class MainActivity : FragmentActivity() {
                     "timers" -> TimerScreen(
                         onBack = { go("home") }
                     )
+                    "audit" -> AuditScreen(
+                        onBack = { go("home") }
+                    )
                     "routes" -> RouteScreen(
                         onBack = { go("home") },
                         onEditOnMap = {
@@ -192,6 +195,7 @@ class MainActivity : FragmentActivity() {
                         onOpenTimers = { go("timers") },
                         onOpenRoutes = { go("routes") },
                         onOpenMarks = { go("marks") },
+                        onOpenAudit = { go("audit") },
                         routeEditMode = routeEditMode,
                         onRouteEditModeChange = { routeEditMode = it },
                         marksEditMode = marksEditMode,

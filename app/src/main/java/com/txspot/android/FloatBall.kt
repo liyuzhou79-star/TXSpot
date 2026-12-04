@@ -418,6 +418,12 @@ class FloatBallManager(
         lastShowFailureMillis = SystemClock.elapsedRealtime()
         prefs.floatBallLastError = message
         prefs.floatBallLastErrorAtMillis = System.currentTimeMillis()
+        // Audit (v1.0.11 F4): the ball only ever fails on
+        // the overlay window — the reason goes in as the
+        // detail, so the audit page can say why.
+        prefs.recordPermissionGateEvent(
+            AUDIT_GATE_OVERLAY_BLOCKED, AUDIT_TRIGGER_BALL, message
+        )
     }
 
     fun hide() {

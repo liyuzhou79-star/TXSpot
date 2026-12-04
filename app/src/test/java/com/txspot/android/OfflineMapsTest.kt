@@ -103,6 +103,97 @@ class OfflineMapsTest {
     }
 
     @Test
+    fun polygonTileCountSmallRegionPositive() {
+        // v1.0.11 F1 regression: an 11 km hand-drawn square
+        // (about 0.1 degree) counted ZERO tiles under the
+        // old centre-only rule at every level, so the
+        // estimate read 0 MB and the download list was
+        // empty. A tile whose rectangle touches the region
+        // counts now, so the count is positive.
+        val points = listOf(
+            LocationPoint(30.0, 120.0),
+            LocationPoint(30.0, 120.1),
+            LocationPoint(30.1, 120.1),
+            LocationPoint(30.1, 120.0)
+        )
+        assertTrue(offlinePolygonTileCount(points, 0, 6) > 0)
+        assertTrue(offlinePolygonTileCount(points, 0, 8) > 0)
+        assertTrue(offlinePolygonTileCount(points, 0, 9) > 0)
+    }
+
+    @Test
+    fun polygonTileCountLevelsStrictlyIncrease() {
+        // v1.0.11 F3: picking a higher level must download
+        // strictly more tiles — otherwise the level choice
+        // would be meaningless. (The old centre-only rule
+        // made all three levels read 0 for a small region.)
+        val points = listOf(
+            LocationPoint(30.0, 120.0),
+            LocationPoint(30.0, 120.1),
+            LocationPoint(30.1, 120.1),
+            LocationPoint(30.1, 120.0)
+        )
+        val low = offlinePolygonTileCount(points, 0, 6)
+        val medium = offlinePolygonTileCount(points, 0, 8)
+        val high = offlinePolygonTileCount(points, 0, 9)
+        assertTrue(low > 0)
+        assertTrue(medium > low)
+        assertTrue(high > medium)
+    }
+
+    @Test
+    fun polygonTilesMatchCount() {
+        // Estimate and download share one enumeration
+        // (v1.0.11 F1): the listed tiles are exactly the
+        // counted tiles, at every level.
+        val points = listOf(
+            LocationPoint(30.0, 120.0),
+            LocationPoint(30.0, 120.5),
+            LocationPoint(30.5, 120.5),
+            LocationPoint(30.5, 120.0)
+        )
+        for ((min, max) in listOf(0 to 6, 0 to 8, 0 to 9)) {
+            assertEquals(
+                offlinePolygonTileCount(points, min, max),
+                offlinePolygonTiles(points, min, max).size.toLong()
+            )
+        }
+    }
+
+    @Test
+    fun polygonTilesAntimeridian() {
+        // A region straddling 180 degrees must not wrap
+        // into a whole-world bbox or return zero.
+        val points = listOf(
+            LocationPoint(30.0, 179.9),
+            LocationPoint(30.0, -179.9),
+            LocationPoint(31.0, -179.9),
+            LocationPoint(31.0, 179.9)
+        )
+        val count = offlinePolygonTileCount(points, 0, 6)
+        assertTrue(count > 0)
+        assertTrue(count < 100)
+    }
+
+    @Test
+    fun polygonTilesTooFewIsEmpty() {
+        assertEquals(
+            0L,
+            offlinePolygonTileCount(
+                listOf(LocationPoint(30.0, 120.0), LocationPoint(30.0, 120.1)),
+                0, 6
+            )
+        )
+        assertEquals(
+            emptyList<OfflineTile>(),
+            offlinePolygonTiles(
+                listOf(LocationPoint(30.0, 120.0), LocationPoint(30.0, 120.1)),
+                0, 6
+            )
+        )
+    }
+
+    @Test
     fun statesRoundTrip() {
         val states = listOf(
             OfflinePackageState("asia", OfflinePackageStatus.DOWNLOADED, "MEDIUM", 14321, 14321, 210L * 1024 * 1024),
