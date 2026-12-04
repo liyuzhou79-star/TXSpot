@@ -53,6 +53,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +68,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
+import org.json.JSONObject
 
 /** Everything needed to start one walk, handed to the permission callback. */
 private data class RouteWalkRequest(
@@ -74,6 +77,42 @@ private data class RouteWalkRequest(
     val stops: List<LocationPoint>,
     val speedMps: Double,
     val endMode: String
+)
+
+/** Saver for the route walk waiting on the location
+ * permission dialog (v1.0.27 F1): the request survives a
+ * rotation while the system dialog is up, so granting it
+ * still starts the walk instead of silently dropping the
+ * tap. Value form (Saver<X?, String>), like the
+ * TimerScreen editor Saver. A decoded list under two
+ * stops is a damaged record: restore null. */
+private val routeWalkRequestSaver = Saver<RouteWalkRequest?, String>(
+    save = { pending ->
+        pending?.let {
+            JSONObject().apply {
+                put("routeId", it.routeId)
+                put("name", it.name)
+                put("stops", encodeStops(it.stops))
+                put("speedMps", it.speedMps)
+                put("endMode", it.endMode)
+            }.toString()
+        }
+    },
+    restore = { json ->
+        runCatching {
+            val obj = JSONObject(json)
+            val stops = decodeStops(obj.optString("stops"))
+            if (stops.size < MIN_ROUTE_STOPS) return@runCatching null
+            RouteWalkRequest(
+                routeId = obj.optString("routeId"),
+                name = obj.optString("name"),
+                stops = stops,
+                speedMps = obj.optDouble("speedMps", SPEED_WALK_MPS),
+                endMode = obj.optString("endMode")
+                    .takeIf { isValidEndMode(it) } ?: END_STOP
+            )
+        }.getOrNull()
+    }
 )
 
 /** "1.2 km" / "350 m", bilingual. */
@@ -149,7 +188,9 @@ fun RouteScreen(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    var pendingWalk by remember { mutableStateOf<RouteWalkRequest?>(null) }
+    var pendingWalk by rememberSaveable(stateSaver = routeWalkRequestSaver) {
+        mutableStateOf<RouteWalkRequest?>(null)
+    }
     // Ticks once a second so the walking progress below stays fresh.
     var walkTick by remember { mutableIntStateOf(0) }
 

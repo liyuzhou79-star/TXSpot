@@ -46,6 +46,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,13 +59,46 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.delay
-
+import org.json.JSONObject
 /** Everything needed to start one marks walk, handed to the permission callback. */
 private data class MarksWalkRequest(
     val templateId: String,
     val name: String,
     val points: List<LocationPoint>,
     val disguise: DisguiseSettings
+)
+
+/** Saver for the marks walk waiting on the location
+ * permission dialog (v1.0.27 F1): the request survives a
+ * rotation while the system dialog is up, so granting it
+ * still starts the walk instead of silently dropping the
+ * tap. Value form (Saver<X?, String>), like the
+ * TimerScreen editor Saver. An empty decoded point list
+ * is a damaged record: restore null. */
+private val marksWalkRequestSaver = Saver<MarksWalkRequest?, String>(
+    save = { pending ->
+        pending?.let {
+            JSONObject().apply {
+                put("templateId", it.templateId)
+                put("name", it.name)
+                put("points", encodeStops(it.points))
+                put("disguise", encodeDisguise(it.disguise))
+            }.toString()
+        }
+    },
+    restore = { json ->
+        runCatching {
+            val obj = JSONObject(json)
+            val points = decodeStops(obj.optString("points"))
+            if (points.isEmpty()) return@runCatching null
+            MarksWalkRequest(
+                templateId = obj.optString("templateId"),
+                name = obj.optString("name"),
+                points = points,
+                disguise = DisguiseSettings.fromJsonString(obj.optString("disguise"))
+            )
+        }.getOrNull()
+    }
 )
 
 /** One line of disguise, e.g. "平滑移动 · 抖动开（中）· 每点停 5 秒". */
@@ -149,7 +184,9 @@ fun MarksScreen(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    var pendingWalk by remember { mutableStateOf<MarksWalkRequest?>(null) }
+    var pendingWalk by rememberSaveable(stateSaver = marksWalkRequestSaver) {
+        mutableStateOf<MarksWalkRequest?>(null)
+    }
     // Ticks once a second so the walking progress below stays fresh.
     var walkTick by remember { mutableIntStateOf(0) }
 

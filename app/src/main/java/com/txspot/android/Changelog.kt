@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.27",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了一个转屏丢操作的小毛病：点开始后、系统定位授权框还在屏幕上时转一下手机，点了「允许」却什么都不发生、要再点一次开始。现在授权完直接开始，不用再点一次。",
+        ),
+        en = listOf(
+            "Fixed a small rotation bug: if you turned the phone while the system location-permission dialog was up, tapping Allow did nothing and you had to tap Start again. It now starts straight away.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.26",
         date = "2026-12-05",
         zh = listOf(

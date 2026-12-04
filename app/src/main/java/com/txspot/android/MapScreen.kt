@@ -109,6 +109,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.util.GeoPoint
@@ -211,6 +212,93 @@ private val offlinePointsSaver = Saver<List<LocationPoint>, String>(
     restore = { decodeLocationPoints(it) }
 )
 
+/** Saver for the single-point start waiting on the location
+ * permission dialog (v1.0.27 F1): the request survives a
+ * rotation while the system dialog is up, so granting it
+ * still starts the feed instead of silently dropping the
+ * tap. Value form, like offlinePointsSaver above. */
+private val pendingPointSaver = Saver<PendingPoint?, String>(
+    save = { pending ->
+        pending?.let {
+            JSONObject().apply {
+                put("point", encodeLocationPoint(it.point))
+                it.name?.let { name -> put("name", name) }
+                put("startAfter", it.startAfter)
+            }.toString()
+        }
+    },
+    restore = { json ->
+        runCatching {
+            val obj = JSONObject(json)
+            val point = decodeLocationPoint(obj.optString("point"))
+                ?: return@runCatching null
+            PendingPoint(
+                point = point,
+                name = if (obj.has("name")) obj.optString("name") else null,
+                startAfter = obj.optBoolean("startAfter", false)
+            )
+        }.getOrNull()
+    }
+)
+
+/** Saver for the route walk waiting on the location
+ * permission dialog (v1.0.27 F1). A decoded list under
+ * two stops is a damaged record: restore null rather
+ * than start a walk that cannot run. */
+private val pendingRouteWalkSaver = Saver<PendingRouteWalk?, String>(
+    save = { pending ->
+        pending?.let {
+            JSONObject().apply {
+                put("stops", encodeStops(it.stops))
+                put("speedMps", it.speedMps)
+                put("endMode", it.endMode)
+                put("name", it.name)
+            }.toString()
+        }
+    },
+    restore = { json ->
+        runCatching {
+            val obj = JSONObject(json)
+            val stops = decodeStops(obj.optString("stops"))
+            if (stops.size < MIN_ROUTE_STOPS) return@runCatching null
+            PendingRouteWalk(
+                stops = stops,
+                speedMps = obj.optDouble("speedMps", SPEED_WALK_MPS),
+                endMode = obj.optString("endMode")
+                    .takeIf { isValidEndMode(it) } ?: END_STOP,
+                name = obj.optString("name")
+            )
+        }.getOrNull()
+    }
+)
+
+/** Saver for the marks walk waiting on the location
+ * permission dialog (v1.0.27 F1). An empty decoded point
+ * list is a damaged record: restore null. */
+private val pendingMarksWalkSaver = Saver<PendingMarksWalk?, String>(
+    save = { pending ->
+        pending?.let {
+            JSONObject().apply {
+                put("points", encodeStops(it.points))
+                put("disguise", encodeDisguise(it.disguise))
+                put("name", it.name)
+            }.toString()
+        }
+    },
+    restore = { json ->
+        runCatching {
+            val obj = JSONObject(json)
+            val points = decodeStops(obj.optString("points"))
+            if (points.isEmpty()) return@runCatching null
+            PendingMarksWalk(
+                points = points,
+                disguise = DisguiseSettings.fromJsonString(obj.optString("disguise")),
+                name = obj.optString("name")
+            )
+        }.getOrNull()
+    }
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(
@@ -278,13 +366,19 @@ fun MapScreen(
     var ballBannerDismissedKey by rememberSaveable { mutableStateOf("") }
     var walkConfigs by remember { mutableStateOf(prefs.walkConfigs()) }
     // A route walk waiting on the location permission dialog.
-    var pendingRouteWalk by remember { mutableStateOf<PendingRouteWalk?>(null) }
+    var pendingRouteWalk by rememberSaveable(stateSaver = pendingRouteWalkSaver) {
+        mutableStateOf<PendingRouteWalk?>(null)
+    }
     // The bottom sheet: collapsed it is one peek row.
     // Survives a rotation (v1.0.21 F1).
     var bottomExpanded by rememberSaveable { mutableStateOf(false) }
     // A Start tap that arrived before the permission came back.
-    var pendingStart by remember { mutableStateOf<PendingPoint?>(null) }
-    var pendingMarksWalk by remember { mutableStateOf<PendingMarksWalk?>(null) }
+    var pendingStart by rememberSaveable(stateSaver = pendingPointSaver) {
+        mutableStateOf<PendingPoint?>(null)
+    }
+    var pendingMarksWalk by rememberSaveable(stateSaver = pendingMarksWalkSaver) {
+        mutableStateOf<PendingMarksWalk?>(null)
+    }
     var showAutoStopDialog by remember { mutableStateOf(false) }
     // First-start battery-whitelist guide, shown once.
     var showBatteryGuide by remember { mutableStateOf(false) }
@@ -297,7 +391,7 @@ fun MapScreen(
     var resumeGateFailure by remember { mutableStateOf<ClosedResumeGates?>(null) }
     // A permission request launched from that card: a grant
     // retries the resume on its own.
-    var pendingResumeRetry by remember { mutableStateOf(false) }
+    var pendingResumeRetry by rememberSaveable { mutableStateOf(false) }
     // Whole minutes left until the auto-stop fires, null = none.
     var autoStopRemaining by remember { mutableStateOf<Int?>(null) }
     // The draft route, and the walk in progress (if any).
