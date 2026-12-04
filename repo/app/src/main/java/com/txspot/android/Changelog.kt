@@ -1,0 +1,249 @@
+package com.txspot.android
+
+/**
+ * The in-app changelog (v1.0.4): every released version,
+ * newest first, in plain language for ordinary users.
+ * The bullets are written the same way as the public
+ * release notes — what changed for the user, not code.
+ */
+data class ChangelogEntry(
+    val version: String,
+    val date: String,
+    val zh: List<String>,
+    val en: List<String>
+)
+
+val CHANGELOG: List<ChangelogEntry> = listOf(
+    ChangelogEntry(
+        version = "1.0.8",
+        date = "2026-12-04",
+        zh = listOf(
+            "设置页重新分了类：原来 14 行平铺的清单，现在按地图、模拟、后台、通用、数据与关于、安全分成 6 组，每项只在一个地方——模拟间隔和默认自动停止收进了同一个「模拟设置」页，地图缓存搬进了离线地图页，版本、检查更新和更新日志都收进了关于页，震动开关和震动测试并成了一行。",
+            "新增离线地图下载：设置 → 地图 → 离线地图，七大洲可以一个一个下，也能一次性全部下载，还能在地图上点几下圈一块地方下载；每行都标着大概大小，点「下载」之后再选高、中、低三档清晰度；下载在后台接着跑，通知栏能看到进度、能取消，下次接着上次断的地方继续下，不用重下。",
+            "新增「本应用保护」：设置 → 安全里可以给 TXSpot 加应用锁（数字密码＋指纹），切到后台多久自动上锁可以调，App 内禁止截屏可以选；「屏幕录制提醒」默认开着——有人截屏或者录屏保存下来了，哪怕你当时在别的 App 里、TXSpot 还在后台跑着，也会弹一条通知提醒你。录屏只能在文件保存下来后才发现，录的过程中发现不了，这里是按实话写的。",
+            "主界面下方的展开胶囊收起、展开更顺了：以前有时候一卡一卡的，现在展开收起都是一气呵成，走着路线时展开也不卡。",
+            "悬浮窗状态球修好了：以前给了悬浮窗权限、开始了模拟，球还是不出来——球打开失败后开关被悄悄关掉了，原因也没地方看。现在失败了开关不再自己关，设置里会写清上次没打开的原因（魅族手机还可能是「后台弹出界面」没开），修好后球自己就飘出来了。",
+        ),
+        en = listOf(
+            "Settings is reorganised: the old flat list of 14 rows is now 6 groups — Map, Mocking, Background, General, Data & About, Security — with every item in exactly one place. The mock interval and the default auto-stop now live together on one \"Mock settings\" page, the tile cache moved into the offline maps page, version, update check and changelog moved into About, and the vibration switch and vibration test share one row.",
+            "New: offline map downloads. Settings → Map → Offline maps: download by continent, all at once, or draw a custom region on the map. Every row shows its rough size; tapping Download asks for a detail level — high, medium or low — before it starts. Downloads keep going in the background with progress and a cancel button in the notification, and resume from where they stopped instead of starting over.",
+            "New: \"App protection\" under Settings → Security. Lock TXSpot with a PIN and fingerprint, pick how long in the background before it locks itself, and optionally block screenshots inside the app. \"Screen recording reminder\" is on by default: if a screenshot is taken or a recording is saved while TXSpot is running in the background — even when you are in another app — you get a warning notification. A recording can only be spotted once its file is saved, not while it is running, and the app says so honestly.",
+            "The home screen's bottom sheet opens and closes smoothly now: it used to stutter now and then; expanding and collapsing are one clean motion, even while a route is walking.",
+            "Floating status ball fixed: it used to stay hidden even with the overlay permission granted and a feed running — a failed open silently switched the ball off, and the reason was nowhere to see. A failure no longer switches it off; Settings now says why the last open failed (on Meizu phones the “Background pop-ups” permission may also be missing), and the ball appears on its own once the refusal is lifted.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "1.0.7.1",
+        date = "2026-12-04",
+        zh = listOf(
+            "修好了悬浮窗状态球一开就闪退：以前给完悬浮窗权限、球一飘出来就闪退，再进 App 也进不去了；现在球稳稳飘着，万一哪天球再出问题，设置里会写清原因、球自己再试，不连累主界面。",
+            "检查更新不再吃 GitHub 的限额：以前每次查都走限额 60 次／小时的接口，共享出口 IP 被别人占满了就查不了；现在先走不吃限额的网页跳转拿版本号，有新版才拉一次更新内容，限额了也会明说。",
+        ),
+        en = listOf(
+            "Fixed the floating status ball crashing the app: granting the overlay permission used to crash the app the moment the ball appeared, and it could not be opened again afterwards. The ball now shows properly, and if it ever fails again Settings says why instead of silently switching it off.",
+            "Update check no longer eats GitHub's rate limit: every check used to hit the API capped at 60 requests an hour, which a shared outgoing IP could use up. The version now comes from a quota-free web redirect, and the changelog is fetched only when an update really exists; a rate limit is now reported plainly.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "1.0.7",
+        date = "2026-12-04",
+        zh = listOf(
+            "导入备份时取消导入，地图缓存不再被偷偷换掉：以前冲突弹窗出来后点取消，数据没导进来，缓存却已经被换成了备份里的；现在只有点了确认导入，缓存才会跟着回来。",
+            "定时到点开始模拟后，主页会马上显示「模拟中」：以前定时响了、服务已经在喂，主页还写着「还没开始」，直到切出去再回来才刷新，现在两秒内就跟上。",
+            "底部「开始走多标点」和横幅里的按钮一样了：正在走路线时点它，也会先弹框问你一句，不会悄悄把正在走的路线顶掉。",
+            "检查更新修好了：以前好时坏，失败只弹一句笼统的话；现在每次点都重新联网查、不拿旧结果顶数，失败时也说清真原因——没网、超时、还是 GitHub 那边限额了。",
+            "新增悬浮窗状态球：开始模拟后，桌面上飘一个深色小球。单点模拟时上面显示已连时长，中间点一下暂停／继续，长按转一圈白色光环就结束模拟；走路线／多标点时显示第几站、共几站和速度，底下有个箭头表示前进还是倒退，点球边缘的小箭头展开菜单，也能暂停、打开 App 或结束模拟。拖一下能换位置。悬浮窗权限在设置 → 后台常驻里开，没开就不飘、也不报错。",
+        ),
+        en = listOf(
+            "Cancelling a backup import no longer swaps the map cache: the cache used to be replaced before the conflict dialog was answered, so cancelling still left the backup's tiles in place. Tiles now only move in once the import is confirmed.",
+            "When a timer starts mocking, the home screen now shows \"Mocking\" right away: it used to keep saying \"Not started\" until you left the page and came back, even though the feed was already running.",
+            "The bottom sheet's \"Start marks walk\" button now asks first, like the banner button: starting it while a route is walking no longer silently replaces the walk.",
+            "Update check fixed: it used to work one time and fail the next with one blanket message. Every tap now checks online again with no cached answer, and a failure says the real reason — no network, a timeout, or GitHub rate-limiting the check.",
+            "New: floating status ball. While mocking, a dark ball floats on the desktop. Single-point mocking shows the connected time, a pause / resume toggle in the middle, and a long-press turns a white ring once round it to end mocking. Route / marks walks show which stop of how many and the live speed, with an arrow for forward or backward, and a small arrow on the ball's edge opens a menu to pause, open the app or end mocking. Drag it to move it. The overlay permission lives in Settings → Background; without it the ball simply stays hidden.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "1.0.6",
+        date = "2026-12-04",
+        zh = listOf(
+            "后台掉了之后点「重启上一个配置」连不上时，不再只弹一句「重新连接失败」：现在会直接弹出引导卡，说清是哪道门关了——模拟应用被取消选择，还是定位权限被收回——点一下就能跳去修好，修好点「重新连接」就能连回来。",
+        ),
+        en = listOf(
+            "When tapping \"Restart last setup\" after the feed died fails, it no longer just says it failed: a guide card now says which gate closed — the mock location app was unselected, or the location permission was taken back — with a button to fix it, and \"Reconnect\" brings the feed back.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "1.0.5",
+        date = "2026-12-04",
+        zh = listOf(
+            "导出备份现在会把草稿路线的速度和到终点方式一起带上：以前导出去再导回来，草稿路线变回了默认的走路速度、到终点就停，现在骑行速度、倒退走这些都原样回来。",
+            "后台掉了的通知更准了：以前只要有记录在就可能弹，现在只有服务真的在跑过、又被系统清掉时才弹；手动停掉、走完路线都不会误弹。",
+        ),
+        en = listOf(
+            "Backups now carry the draft route's speed and end mode: exporting and importing used to reset a draft route to walking speed and stop-at-end; now a cycling speed or ping-pong return comes back as it was.",
+            "The feed-died notification is more accurate: it now only fires when a feed was really running and got cleared by the system — a manual stop or a finished walk no longer triggers it.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "1.0.4",
+        date = "2026-12-04",
+        zh = listOf(
+            "正在走路线或多标点时，所有添加入口都会锁住：加站、加标点、移图钉、搜索跳点、输坐标、从收藏跳过去都点不进去，点一下会告诉你要先停止；收藏一个地方再也不会把正在走的路线掐断。",
+            "常用地点整个去掉了，收藏和历史已经够用了；底部那个「加为常用」按钮改成了收藏——没走路时存当前点，走路时存整条线路。",
+            "路线最多能加 100 站了，以前是 10 站。",
+            "震动修好了：以前因为缺一个系统权限，手机一次都没震过。现在点按有轻震、开始和停止有重震，设置里还能点「测试震动」当场试。",
+            "后台被系统清掉后会发通知告诉你，写着掉了几分钟，点一下就能按掉线前的配置重新连上。",
+            "收藏分成了「座标」和「路线」两栏：座标栏存单个点，路线栏存整条线路（含伪装设置）；走路时切栏会先提醒你可能断一下 GPS。",
+            "路线保存和模板合并了：都存在收藏的路线栏里，路线页和多标点页不再各存一份。",
+            "地图右边的图钉按钮改成了跟随锁定：点一下锁定，屏幕中心跟着标点走；再点一下解锁；没开始模拟时它是灰的。",
+            "设置里可以导出全部数据，也能再导回来；地图缓存可以勾选一起导出，导出前会先算好大概多大。",
+            "设置里每个二级页都有了展开动画：点哪行，哪行胶囊就展开成整页，返回时再缩回去。",
+            "设置顶上有了版本区：当前版本、检查更新、查看历史版本；每次更新后第一次打开 App，会先请你读 5 秒条款、勾选同意，再看本次更新了什么。",
+        ),
+        en = listOf(
+            "While a route or marks walk is running, every add entry is locked: adding stops or marks, moving the pin, jumping from search, coordinates, or favorites all refuse with a hint to stop first. Saving a place no longer kills the walk.",
+            "Frequent places are gone — favorites and history are enough. The bottom \"add as frequent\" button is now a save button: it saves the current point when idle, and the whole walk while walking.",
+            "Routes can now hold 100 stops, up from 10.",
+            "Haptics fixed: the app was missing a system permission, so the phone never vibrated at all. Taps now buzz lightly, start and stop buzz harder, and Settings has a \"Test vibration\" row.",
+            "If the system clears the app from the background, you get a notification saying how many minutes ago it dropped, and one tap reconnects the same setup.",
+            "Favorites now has two tabs: \"Coordinates\" for single points and \"Routes\" for whole walks with their disguise settings. Switching tabs while walking warns you first.",
+            "Saved routes and templates merged into the favorites route tab — no more two separate lists.",
+            "The pin button on the right of the map is now a follow lock: tap to lock the screen center onto the pin, tap again to unlock; it is greyed out until a feed is running.",
+            "Settings can export all data and import it back; the map cache is an optional checkbox, and the size is shown before exporting.",
+            "Every settings sub-page now opens with an expand animation: the tapped capsule grows into the full page and shrinks back on return.",
+            "A version section sits at the top of Settings: current version, check for updates, and version history. After each update, the first launch asks you to read the terms for 5 seconds and agree, then shows what is new.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "1.0.3",
+        date = "2026-12-04",
+        zh = listOf(
+            "每天定时第二天也会响了：以前设了每天 08:30 开始模拟，第一天正常，第二天就没动静了，现在每天到点都会执行。",
+            "只标一个点开始走，不会自己停了：以前多标点只标一个点，喂十来秒就弹出「走完了」自己停了，现在一个点也会一直喂着，直到你点停止。",
+            "设置伪装页的速度和停留，和多标点页改的值对上了，不会再各显示各的。",
+        ),
+        en = listOf(
+            "Daily timers now fire every day: a timer set for 08:30 daily used to run once and then go silent.",
+            "A marks walk with a single mark no longer stops by itself after a few seconds — it keeps feeding that point until you stop it.",
+            "The disguise page in Settings now shows the same speed and dwell values as the marks page.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "1.0.2",
+        date = "2026-12-04",
+        zh = listOf(
+            "倒退走的时候，白色圆圈跟着人走，不再停在原地。",
+            "停留结束后不会往前跳一格了。",
+            "走路时移图钉会被拦住，并告诉你图钉跟着走。",
+            "拐角弧线开着时，每过一个拐角不再多跳一段路。",
+        ),
+        en = listOf(
+            "Walking backwards, the white circle now follows the walker instead of staying put.",
+            "No more jumping forward a step when a dwell ends.",
+            "Moving the pin while walking is blocked with a hint that the pin follows the walk.",
+            "With corner arcs on, the walker no longer jumps ahead a little at every corner.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "1.0.1",
+        date = "2026-12-04",
+        zh = listOf(
+            "顶栏和底部栏改成了实体卡片，按钮文字不再被省略。",
+            "加了全局动画和震动；常用地点改成了抽屉。",
+            "伪装设置里每个选项都有问号说明；速度改成米／秒。",
+            "可以倒退走；长按地图加标点时有绿灯提示；拐角可以走弧线。",
+            "修了多标点开始入口漏接的问题。",
+        ),
+        en = listOf(
+            "Top bar and bottom sheet are now solid cards, and button labels are no longer cut off.",
+            "Global animations and haptics added; frequent places moved into a drawer.",
+            "Every disguise option has a help popup; speed is now in meters per second.",
+            "Walks can go backwards; long-pressing the map to add a mark shows a green light; corners can be rounded with arcs.",
+            "Fixed the marks walk start entry that sometimes did nothing.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "1.0.0",
+        date = "2026-12-04",
+        zh = listOf(
+            "第一个正式版：单点模拟、路线、多标点、定时、后台常驻、收藏和历史、双语界面都齐了。",
+        ),
+        en = listOf(
+            "First stable release: single-point mocking, routes, marks, timers, background keep-alive, favorites and history, and two languages.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "0.7.0",
+        date = "2026-12-04",
+        zh = listOf(
+            "优化了一轮：修了 12 个小问题，界面和文案都顺了一遍。",
+        ),
+        en = listOf(
+            "A polish pass: 12 small issues fixed, interface and wording tidied up.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "0.6.0",
+        date = "2026-12-04",
+        zh = listOf(
+            "多标点来了：最多标 100 个点，可以按顺序喂，也可以跳着喂，还能存成模板下次接着用。",
+            "伪装设置：走路还是跳着走、抖动大小、每个点停多久、速度多快，都能调。",
+        ),
+        en = listOf(
+            "Marks walks arrived: up to 100 marks, fed in order or by jumping, and saveable as templates.",
+            "Disguise settings: smooth or jump, jitter size, dwell per mark, and speed.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "0.5.0",
+        date = "2026-12-04",
+        zh = listOf(
+            "后台常驻：App 退到后台、手机重启后，模拟会接着喂，不用重新开。",
+        ),
+        en = listOf(
+            "Background keep-alive: the feed continues when the app is in the background and after a reboot.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "0.4.0",
+        date = "2026-12-04",
+        zh = listOf(
+            "路线模拟：最多 10 站，可以调速度，到终点可以停下、循环或者来回走。",
+        ),
+        en = listOf(
+            "Route walks: up to 10 stops, adjustable speed, and stop, loop, or ping-pong at the end.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "0.3.0",
+        date = "2026-12-04",
+        zh = listOf(
+            "定时开关：到点自动开始模拟，到点自动停；喂满了也可以自动停。",
+        ),
+        en = listOf(
+            "Timers: start or stop mocking at a set time, and stop automatically when the walk is done.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "0.2.0",
+        date = "2026-12-04",
+        zh = listOf(
+            "修了在新系统上一点开始就闪退的问题。",
+            "设置分成了九个二级页；收藏、历史和十个城市快捷入口都齐了。",
+        ),
+        en = listOf(
+            "Fixed a crash on start on newer Android versions.",
+            "Settings split into nine sub-pages; favorites, history, and ten city shortcuts added.",
+        ),
+    ),
+    ChangelogEntry(
+        version = "0.1.0",
+        date = "2026-12-04",
+        zh = listOf(
+            "第一个版本：地图、搜索、单点模拟、中英双语。",
+        ),
+        en = listOf(
+            "First version: map, search, single-point mocking, and two languages.",
+        ),
+    ),
+)
