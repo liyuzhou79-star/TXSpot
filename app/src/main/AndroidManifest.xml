@@ -15,6 +15,13 @@
     <!-- Map tiles and place search need the network. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Checking whether the phone is online (v1.0.9 F11):
+         activeNetwork / getNetworkCapabilities need this.
+         Without it they always come back null, so the
+         offline-download gate reported "no network" on a
+         phone that was plainly online. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- The mock feed keeps running as a foreground service while
          the app is in the background. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

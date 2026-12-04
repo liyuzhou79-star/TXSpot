@@ -112,6 +112,34 @@ class OfflineMapsTest {
     }
 
     @Test
+    fun layers_parseStringTotalAndRoundTrip() {
+        assertEquals(setOf(OFFLINE_LAYER_STANDARD), offlineLayersSet(""))
+        assertEquals(setOf(OFFLINE_LAYER_STANDARD), offlineLayersSet("bogus"))
+        assertEquals(
+            setOf(OFFLINE_LAYER_STANDARD, OFFLINE_LAYER_SATELLITE),
+            offlineLayersSet("satellite,standard")
+        )
+        assertEquals(
+            "standard,satellite",
+            offlineLayersString(setOf(OFFLINE_LAYER_SATELLITE, OFFLINE_LAYER_STANDARD))
+        )
+        assertEquals(200L, offlineTileLayerTotal(100L, setOf(OFFLINE_LAYER_STANDARD, OFFLINE_LAYER_SATELLITE)))
+        assertEquals(100L, offlineTileLayerTotal(100L, setOf(OFFLINE_LAYER_STANDARD)))
+        val state = OfflinePackageState(
+            "asia", OfflinePackageStatus.DOWNLOADED, "MEDIUM", 10, 20, 30,
+            "standard,satellite"
+        )
+        assertEquals(listOf(state), decodeOfflineStates(encodeOfflineStates(listOf(state))))
+        // Rows written before v1.0.9 have no layers key:
+        // they were standard-map only.
+        val old = decodeOfflineStates(
+            "[{\"id\":\"asia\",\"status\":\"DOWNLOADED\",\"level\":\"MEDIUM\",\"tiles\":10,\"total\":20,\"bytes\":30}]"
+        )
+        assertEquals(1, old.size)
+        assertEquals(OFFLINE_LAYER_STANDARD, old[0].layers)
+    }
+
+    @Test
     fun statesBadJsonIsEmpty() {
         assertEquals(emptyList<OfflinePackageState>(), decodeOfflineStates("not json"))
         assertEquals(emptyList<OfflinePackageState>(), decodeOfflineStates(""))

@@ -300,6 +300,11 @@
     <string name="fav_walk_name_title">给这条线路起个名字</string>
     <string name="fav_tab_coords">座标</string>
     <string name="fav_tab_routes">路线</string>
+    <string name="fav_pin">置顶</string>
+    <string name="fav_unpin">取消置顶</string>
+    <string name="fav_pinned">已置顶</string>
+    <string name="fav_unpinned">已取消置顶</string>
+    <string name="fav_pinned_label">已置顶</string>
     <string name="fav_search_hint">搜索收藏</string>
     <string name="fav_no_match">没有匹配的收藏</string>
     <string name="fav_routes_empty_title">还没有收藏的路线</string>
@@ -395,7 +400,7 @@
     <string name="offline_title">离线地图</string>
     <string name="offline_summary_none">未下载</string>
     <string name="offline_summary_downloaded">已下载 %1$s</string>
-    <string name="offline_note">地图瓦片来自 OpenStreetMap，批量下载请适度：大包分批、只下低清晰度；下载很慢是正常的，下的时候可以切出去干别的。离线包只给标准地图用，卫星图不提供离线。</string>
+    <string name="offline_note">地图瓦片来自 OpenStreetMap，卫星图来自 Esri；批量下载请适度：大包分批、只下低清晰度；下载很慢是正常的，下的时候可以切出去干别的。</string>
     <string name="offline_cache_total">缓存总计：%1$s MB（上限 4 GB）</string>
     <string name="offline_all">全部下载</string>
     <string name="offline_all_summary">七大洲一起下</string>
@@ -415,6 +420,9 @@
     <string name="offline_delete">删除已下载</string>
     <string name="offline_deleted">已删除</string>
     <string name="offline_no_network">没网，下不了地图包，请连上网再试</string>
+    <string name="offline_server_unreachable">连不上地图服务器，请检查网络或稍后再试</string>
+    <string name="offline_layer_standard">标准地图</string>
+    <string name="offline_layer_satellite">卫星图</string>
     <string name="offline_pick_title">正在圈地</string>
     <string name="offline_pick_hint">点一下地图加一个点，点满 3 个点才能确认</string>
     <string name="offline_pick_count">已点 %1$d 个点</string>

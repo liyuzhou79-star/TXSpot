@@ -87,3 +87,26 @@ fun clampFloatBallPosition(
 ): Pair<Int, Int> =
     x.coerceIn(0, (screenW - windowW).coerceAtLeast(0)) to
         y.coerceIn(0, (screenH - windowH).coerceAtLeast(0))
+
+/**
+ * Should settings show the "allow background pop-ups"
+ * vendor hint under a ball failure (v1.0.9 ball
+ * follow-up)? On a Meizu / Flyme phone, any failure is
+ * most plausibly that gate — Flyme refuses the window
+ * without a SecurityException, or accepts it and never
+ * shows it (WindowNotShown). Elsewhere the hint only
+ * applies to the two failure kinds that mean the system
+ * blocked the window.
+ */
+fun shouldShowBallVendorHint(
+    error: String,
+    manufacturer: String,
+    display: String
+): Boolean {
+    if (error.isBlank()) return false
+    val meizu = manufacturer.equals("meizu", ignoreCase = true) ||
+        display.contains("flyme", ignoreCase = true)
+    return meizu ||
+        error.startsWith("SecurityException") ||
+        error.startsWith("WindowNotShown")
+}

@@ -300,6 +300,11 @@
     <string name="fav_walk_name_title">Name this walk</string>
     <string name="fav_tab_coords">Coordinates</string>
     <string name="fav_tab_routes">Routes</string>
+    <string name="fav_pin">Pin to top</string>
+    <string name="fav_unpin">Unpin</string>
+    <string name="fav_pinned">Pinned to top</string>
+    <string name="fav_unpinned">Pin removed</string>
+    <string name="fav_pinned_label">Pinned</string>
     <string name="fav_search_hint">Search favorites</string>
     <string name="fav_no_match">No matching favorites</string>
     <string name="fav_routes_empty_title">No saved walks yet</string>
@@ -395,7 +400,7 @@
     <string name="offline_title">Offline maps</string>
     <string name="offline_summary_none">Not downloaded</string>
     <string name="offline_summary_downloaded">Downloaded %1$s</string>
-    <string name="offline_note">Tiles come from OpenStreetMap. Bulk downloads are discouraged by OSM: download in parts and prefer low detail. Big packs are slow — that is normal, and they keep going while you do other things. Offline packs are for the standard map only; satellite imagery cannot be downloaded.</string>
+    <string name="offline_note">Tiles come from OpenStreetMap, satellite imagery from Esri. Bulk downloads are discouraged by OSM: download in parts and prefer low detail. Big packs are slow — that is normal, and they keep going while you do other things.</string>
     <string name="offline_cache_total">Total cache: %1$s MB (limit 4 GB)</string>
     <string name="offline_all">Download all</string>
     <string name="offline_all_summary">All seven continents</string>
@@ -415,6 +420,9 @@
     <string name="offline_delete">Delete download</string>
     <string name="offline_deleted">Deleted</string>
     <string name="offline_no_network">No network — connect and try again</string>
+    <string name="offline_server_unreachable">Could not reach the map server — check the network and try again later</string>
+    <string name="offline_layer_standard">Standard map</string>
+    <string name="offline_layer_satellite">Satellite</string>
     <string name="offline_pick_title">Drawing a region</string>
     <string name="offline_pick_hint">Tap the map to add a point — 3 points minimum to confirm</string>
     <string name="offline_pick_count">%1$d points</string>

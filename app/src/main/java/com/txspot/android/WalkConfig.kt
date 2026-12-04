@@ -22,7 +22,11 @@ data class WalkConfig(
     val points: List<LocationPoint>,
     val disguise: DisguiseSettings,
     val createdAt: Long,
-    val lastUsedAt: Long?
+    val lastUsedAt: Long?,
+    /** Pinned configs sort to the front (v1.0.9 F13). */
+    val pinned: Boolean = false,
+    /** When it was pinned; pinned rows sort by this, oldest pin first. */
+    val pinnedAtMillis: Long = 0L
 )
 
 const val KIND_ROUTE = "route"
@@ -79,6 +83,10 @@ fun walkConfigToJson(config: WalkConfig): JSONObject =
         put("disguise", config.disguise.toJson())
         put("createdAt", config.createdAt)
         if (config.lastUsedAt != null) put("lastUsedAt", config.lastUsedAt)
+        if (config.pinned) {
+            put("pinned", true)
+            put("pinnedAt", config.pinnedAtMillis)
+        }
     }
 
 /** A bad row is skipped, never allowed to crash the whole list. */
@@ -95,7 +103,10 @@ fun walkConfigFromJson(obj: JSONObject): WalkConfig? {
             points = points,
             disguise = DisguiseSettings.fromJson(obj.optJSONObject("disguise")),
             createdAt = obj.optLong("createdAt", 0L),
-            lastUsedAt = if (obj.has("lastUsedAt")) obj.optLong("lastUsedAt") else null
+            lastUsedAt = if (obj.has("lastUsedAt")) obj.optLong("lastUsedAt") else null,
+            // Rows written before v1.0.9 have no pin keys.
+            pinned = obj.optBoolean("pinned", false),
+            pinnedAtMillis = obj.optLong("pinnedAt", 0L)
         )
     } catch (_: Exception) {
         null
@@ -146,6 +157,33 @@ fun replaceWalkConfig(configs: List<WalkConfig>, config: WalkConfig): List<WalkC
 
 fun markWalkConfigUsed(configs: List<WalkConfig>, id: String, now: Long): List<WalkConfig> =
     configs.map { if (it.id == id) it.copy(lastUsedAt = now) else it }
+
+/**
+ * Pin or unpin one walk config (v1.0.9 F13). Unpinning
+ * clears the pin time, so the row falls back to its
+ * original spot in the list.
+ */
+fun setWalkConfigPinned(
+    configs: List<WalkConfig>,
+    id: String,
+    pinned: Boolean,
+    now: Long
+): List<WalkConfig> =
+    configs.map {
+        if (it.id == id) {
+            if (pinned) it.copy(pinned = true, pinnedAtMillis = now)
+            else it.copy(pinned = false, pinnedAtMillis = 0L)
+        } else {
+            it
+        }
+    }
+
+/**
+ * Pinned rows first, in pin order (earliest pin on
+ * top); the rest keep their original order.
+ */
+fun sortWalkConfigsByPin(configs: List<WalkConfig>): List<WalkConfig> =
+    configs.sortedWith(compareBy({ !it.pinned }, { it.pinnedAtMillis }))
 
 /**
  * One-time migration (v1.0.4): copy the old templates and

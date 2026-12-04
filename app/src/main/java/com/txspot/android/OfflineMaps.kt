@@ -35,6 +35,32 @@ val OFFLINE_CONTINENTS: List<OfflineContinent> = listOf(
 const val OFFLINE_PACKAGE_ALL = "all"
 const val OFFLINE_PACKAGE_CUSTOM = "custom"
 
+/**
+ * Download layers for one package (v1.0.9 F12): the
+ * standard map, satellite imagery, or both. The tile
+ * indices are the same grid either way — only the tile
+ * server (and the cache folder) differs.
+ */
+const val OFFLINE_LAYER_STANDARD = "standard"
+const val OFFLINE_LAYER_SATELLITE = "satellite"
+
+/** Parse a stored layers string ("standard", "satellite", "standard,satellite"). */
+fun offlineLayersSet(layers: String): Set<String> {
+    val out = layers.split(",").map { it.trim() }
+        .filter { it == OFFLINE_LAYER_STANDARD || it == OFFLINE_LAYER_SATELLITE }
+        .toSet()
+    return if (out.isEmpty()) setOf(OFFLINE_LAYER_STANDARD) else out
+}
+
+/** Canonical stored form, standard first. */
+fun offlineLayersString(layers: Set<String>): String =
+    listOf(OFFLINE_LAYER_STANDARD, OFFLINE_LAYER_SATELLITE)
+        .filter { it in layers }.joinToString(",")
+
+/** Total tile downloads for a tile count across layers. */
+fun offlineTileLayerTotal(tiles: Long, layers: Set<String>): Long =
+    tiles * layers.size.coerceAtLeast(1)
+
 /** Render level = max zoom. Low 0–6, medium 0–8, high 0–9 (never 10: a single z10 is GBs). */
 enum class OfflineLevel(val zoomMin: Int, val zoomMax: Int) {
     LOW(0, 6),
@@ -197,7 +223,9 @@ data class OfflinePackageState(
     val level: String,
     val downloadedTiles: Long,
     val totalTiles: Long,
-    val downloadedBytes: Long
+    val downloadedBytes: Long,
+    /** "standard" / "satellite" / "standard,satellite" (v1.0.9 F12). */
+    val layers: String = OFFLINE_LAYER_STANDARD
 )
 
 fun encodeOfflineStates(states: List<OfflinePackageState>): String {
@@ -211,6 +239,7 @@ fun encodeOfflineStates(states: List<OfflinePackageState>): String {
                 put("tiles", s.downloadedTiles)
                 put("total", s.totalTiles)
                 put("bytes", s.downloadedBytes)
+                put("layers", s.layers)
             }
         )
     }
@@ -230,7 +259,10 @@ fun decodeOfflineStates(json: String): List<OfflinePackageState> {
                 level = o.optString("level", ""),
                 downloadedTiles = o.optLong("tiles", 0L),
                 totalTiles = o.optLong("total", 0L),
-                downloadedBytes = o.optLong("bytes", 0L)
+                downloadedBytes = o.optLong("bytes", 0L),
+                // Rows written before v1.0.9 have no layers
+                // key: they were standard-map only.
+                layers = o.optString("layers", OFFLINE_LAYER_STANDARD)
             )
         }.filter { it.id.isNotEmpty() }
     } catch (_: Exception) {

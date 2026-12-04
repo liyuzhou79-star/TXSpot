@@ -15,7 +15,11 @@ data class SavedPlace(
     val latitude: Double,
     val longitude: Double,
     val createdAt: Long,
-    val lastUsedAt: Long?
+    val lastUsedAt: Long?,
+    /** Pinned favorites sort to the front (v1.0.9 F13). */
+    val pinned: Boolean = false,
+    /** When it was pinned; pinned rows sort by this, oldest pin first. */
+    val pinnedAtMillis: Long = 0L
 ) {
     val point: LocationPoint get() = LocationPoint(latitude, longitude)
 }
@@ -31,6 +35,10 @@ fun savedPlaceToJson(place: SavedPlace): JSONObject =
         put("lon", place.longitude)
         put("createdAt", place.createdAt)
         if (place.lastUsedAt != null) put("lastUsedAt", place.lastUsedAt)
+        if (place.pinned) {
+            put("pinned", true)
+            put("pinnedAt", place.pinnedAtMillis)
+        }
     }
 
 /** A bad row is skipped, never allowed to crash the whole list. */
@@ -44,7 +52,10 @@ fun savedPlaceFromJson(obj: JSONObject): SavedPlace? {
             latitude = point.latitude,
             longitude = point.longitude,
             createdAt = obj.optLong("createdAt", 0L),
-            lastUsedAt = if (obj.has("lastUsedAt")) obj.optLong("lastUsedAt") else null
+            lastUsedAt = if (obj.has("lastUsedAt")) obj.optLong("lastUsedAt") else null,
+            // Rows written before v1.0.9 have no pin keys.
+            pinned = obj.optBoolean("pinned", false),
+            pinnedAtMillis = obj.optLong("pinnedAt", 0L)
         )
     } catch (_: Exception) {
         null
@@ -96,6 +107,34 @@ fun removeFavorite(favorites: List<SavedPlace>, id: String): List<SavedPlace> =
 
 fun renameFavorite(favorites: List<SavedPlace>, id: String, newName: String): List<SavedPlace> =
     favorites.map { if (it.id == id) it.copy(name = newName) else it }
+
+/**
+ * Pin or unpin one favorite (v1.0.9 F13). Unpinning
+ * clears the pin time, so the row falls back to its
+ * original spot in the list.
+ */
+fun setFavoritePinned(
+    favorites: List<SavedPlace>,
+    id: String,
+    pinned: Boolean,
+    now: Long
+): List<SavedPlace> =
+    favorites.map {
+        if (it.id == id) {
+            if (pinned) it.copy(pinned = true, pinnedAtMillis = now)
+            else it.copy(pinned = false, pinnedAtMillis = 0L)
+        } else {
+            it
+        }
+    }
+
+/**
+ * Pinned rows first, in pin order (earliest pin on
+ * top); the rest keep their original order — the sort
+ * is stable and unpinned rows all compare equal.
+ */
+fun sortFavoritesByPin(favorites: List<SavedPlace>): List<SavedPlace> =
+    favorites.sortedWith(compareBy({ !it.pinned }, { it.pinnedAtMillis }))
 
 /**
  * Record a used point in history. A repeat of the same place

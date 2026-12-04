@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -84,11 +85,14 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -332,6 +336,26 @@ fun SettingsScreen(
         disguiseCustomDwellText =
             if (disguiseDwellIndex == 4) disguise.dwellSeconds.toString() else ""
         disguiseCustomDwellError = false
+    }
+
+    // The ball can fail while this page is already open
+    // (a retry in the background service writes a new
+    // reason): without a resume refresh the user would
+    // have to leave and re-enter to see it (v1.0.9 ball
+    // follow-up). Same pattern as MapScreen.
+    val settingsActivity = context as? ComponentActivity
+    DisposableEffect(settingsActivity) {
+        val lifecycle = settingsActivity?.lifecycle
+            ?: return@DisposableEffect onDispose {}
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                overlayGranted = canDrawOverlays(context)
+                floatBallEnabled = prefs.floatBallEnabled
+                ballError = prefs.floatBallLastError
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
 
     fun toast(res: Int) {
@@ -809,7 +833,18 @@ fun SettingsScreen(
                     // is shown here, and the switch stays
                     // as the user left it.
                     SubNote(stringResource(R.string.float_ball_error, ballError))
-                    if (ballError.startsWith("SecurityException")) {
+                    // v1.0.9: on Meizu / Flyme any failure is
+                    // most plausibly the "background pop-up"
+                    // gate, which refuses the window without
+                    // a SecurityException (or accepts it and
+                    // never shows it) — so the hint is no
+                    // longer limited to SecurityException.
+                    if (shouldShowBallVendorHint(
+                            ballError,
+                            android.os.Build.MANUFACTURER,
+                            android.os.Build.DISPLAY
+                        )
+                    ) {
                         SubNote(stringResource(R.string.float_ball_error_security))
                     }
                 }

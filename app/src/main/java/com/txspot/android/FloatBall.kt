@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.net.Uri
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
@@ -223,6 +224,7 @@ class FloatBallManager(
     private var recomposeJob: Job? = null
     private var tickerJob: Job? = null
     private var ringJob: Job? = null
+    private var showCheckJob: Job? = null
 
     /** When the last open failed, for the 10 s retry back-off. */
     private var lastShowFailureMillis = 0L
@@ -338,6 +340,30 @@ class FloatBallManager(
         // It is up: any earlier failure note is stale.
         prefs.floatBallLastError = ""
         prefs.floatBallLastErrorAtMillis = 0L
+        // Some vendor ROMs accept the window and then never
+        // show it — no exception at all. The code would
+        // think the ball is up while nothing is on screen,
+        // the error note would be cleared, and the retry
+        // would never fire. If the view still has no size
+        // 1.5 s after addView, it never got laid out: treat
+        // it as a failed open so the 10 s retry and the
+        // settings-page reason both work (v1.0.9 ball
+        // follow-up). Skipped while the screen is off —
+        // nothing lays out then, and that is not a refusal.
+        showCheckJob?.cancel()
+        showCheckJob = scope.launch {
+            delay(1500)
+            val shownView = composeView
+            if (shownView == null) return@launch
+            val power = service.getSystemService(Context.POWER_SERVICE)
+                as? PowerManager
+            if (power != null && !power.isInteractive) return@launch
+            if (shownView.width == 0 || shownView.height == 0) {
+                failBallWithMessage(
+                    "WindowNotShown: 悬浮窗加进去了但一直没有显示出来，系统可能把它拦住了"
+                )
+            }
+        }
     }
 
     /**
@@ -350,13 +376,17 @@ class FloatBallManager(
      * and the next tick retries (backed off to 10 s).
      */
     private fun failBall(e: Exception) {
+        failBallWithMessage(e.javaClass.simpleName + ": " + (e.message ?: ""))
+    }
+
+    /** Record a failure reason that is not an exception. */
+    private fun failBallWithMessage(message: String) {
         try {
             hide()
         } catch (_: Exception) {
         }
         lastShowFailureMillis = SystemClock.elapsedRealtime()
-        prefs.floatBallLastError =
-            e.javaClass.simpleName + ": " + (e.message ?: "")
+        prefs.floatBallLastError = message
         prefs.floatBallLastErrorAtMillis = System.currentTimeMillis()
     }
 
@@ -372,6 +402,19 @@ class FloatBallManager(
             }
             try {
                 tickerJob?.cancel()
+            } catch (_: Exception) {
+            }
+            try {
+                // The ring job too: a ball that is dying
+                // mid-ring must not call onStop() when the
+                // ring finishes (v1.0.9 F5).
+                ringJob?.cancel()
+                ringJob = null
+            } catch (_: Exception) {
+            }
+            try {
+                showCheckJob?.cancel()
+                showCheckJob = null
             } catch (_: Exception) {
             }
             try {
@@ -405,6 +448,10 @@ class FloatBallManager(
         tickerJob?.cancel()
         tickerJob = null
         cancelRing()
+        // A pending "did it show" check must not fire
+        // after a deliberate hide and judge the next ball.
+        showCheckJob?.cancel()
+        showCheckJob = null
         try {
             recomposer?.close()
         } catch (_: Exception) {

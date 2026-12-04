@@ -158,6 +158,13 @@ fun ProtectionContent() {
         onCheckedChange = { on ->
             blockScreenshots = on
             prefs.blockScreenshots = on
+            // Apply right now (v1.0.9 F3): waiting for the
+            // next onResume meant a screenshot taken on
+            // this very page still came out readable
+            // after switching it on.
+            (context as? android.app.Activity)?.let { activity ->
+                applyBlockScreenshots(activity, on)
+            }
         }
     )
 

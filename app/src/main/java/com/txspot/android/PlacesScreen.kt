@@ -3,6 +3,8 @@ package com.txspot.android
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -19,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
@@ -43,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -183,10 +188,10 @@ fun FavoritesScreen(
                     .padding(horizontal = 16.dp)
             )
             if (tab == 0) {
-                val shown = favorites.filter {
+                val shown = sortFavoritesByPin(favorites.filter {
                     searchQuery.isBlank() ||
                         it.name.contains(searchQuery, ignoreCase = true)
-                }
+                })
                 if (favorites.isEmpty()) {
                     Column(
                         modifier = Modifier
@@ -236,6 +241,18 @@ fun FavoritesScreen(
                             PlaceRow(
                                 place = place,
                                 subtitle = formatPoint(place.point),
+                                pinned = place.pinned,
+                                onTogglePin = {
+                                    val now = System.currentTimeMillis()
+                                    favorites = setFavoritePinned(
+                                        favorites, place.id, !place.pinned, now
+                                    )
+                                    prefs.saveFavorites(favorites)
+                                    toast(
+                                        if (place.pinned) R.string.fav_unpinned
+                                        else R.string.fav_pinned
+                                    )
+                                },
                                 onTap = { tryUsePoint(PendingPoint(place.point, place.name, false)) },
                                 onUse = { tryUsePoint(PendingPoint(place.point, place.name, true)) },
                                 onDelete = {
@@ -250,10 +267,10 @@ fun FavoritesScreen(
                     }
                 }
             } else {
-                val shown = walkConfigs.filter {
+                val shown = sortWalkConfigsByPin(walkConfigs.filter {
                     searchQuery.isBlank() ||
                         it.name.contains(searchQuery, ignoreCase = true)
-                }
+                })
                 if (walkConfigs.isEmpty()) {
                     Column(
                         modifier = Modifier
@@ -298,6 +315,18 @@ fun FavoritesScreen(
                         items(shown, key = { it.id }) { config ->
                             WalkConfigRow(
                                 config = config,
+                                pinned = config.pinned,
+                                onTogglePin = {
+                                    val now = System.currentTimeMillis()
+                                    walkConfigs = setWalkConfigPinned(
+                                        walkConfigs, config.id, !config.pinned, now
+                                    )
+                                    prefs.saveWalkConfigs(walkConfigs)
+                                    toast(
+                                        if (config.pinned) R.string.fav_unpinned
+                                        else R.string.fav_pinned
+                                    )
+                                },
                                 onStart = {
                                     runOrConfirm {
                                         val now = System.currentTimeMillis()
@@ -522,20 +551,53 @@ fun PlaceRow(
     onTap: () -> Unit,
     onUse: () -> Unit,
     onDelete: () -> Unit,
-    onRename: (() -> Unit)?
+    onRename: (() -> Unit)?,
+    pinned: Boolean = false,
+    onTogglePin: (() -> Unit)? = null
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onTap)
+            .then(
+                if (onTogglePin != null) {
+                    // Long-press pins / unpins; the pin
+                    // button in the action row does the same
+                    // (v1.0.9 F13). History rows pass no
+                    // toggle, so they keep the plain tap.
+                    Modifier.combinedClickable(
+                        onClick = onTap,
+                        onLongClick = onTogglePin
+                    )
+                } else {
+                    Modifier.clickable(onClick = onTap)
+                }
+            )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = place.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (pinned) {
+                    Icon(
+                        Icons.Filled.PushPin,
+                        contentDescription = stringResource(R.string.fav_pinned_label),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.fav_pinned_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    text = place.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+            }
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -549,6 +611,21 @@ fun PlaceRow(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onTogglePin != null) {
+                    IconButton(onClick = onTogglePin) {
+                        Icon(
+                            Icons.Filled.PushPin,
+                            contentDescription = stringResource(
+                                if (pinned) R.string.fav_unpin else R.string.fav_pin
+                            ),
+                            tint = if (pinned) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
                 if (onRename != null) {
                     IconButton(onClick = onRename) {
                         Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.rename_place_title))
@@ -572,18 +649,52 @@ fun WalkConfigRow(
     onStart: () -> Unit,
     onLoad: () -> Unit,
     onDelete: () -> Unit,
-    onRename: () -> Unit
+    onRename: () -> Unit,
+    pinned: Boolean = false,
+    onTogglePin: (() -> Unit)? = null
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onTogglePin != null) {
+                    // Long-press pins / unpins. The card
+                    // itself has no tap action, so only the
+                    // long-press is detected — a tap must
+                    // stay a no-op here (v1.0.9 F13).
+                    Modifier.pointerInput(onTogglePin) {
+                        detectTapGestures(onLongPress = { onTogglePin() })
+                    }
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = config.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (pinned) {
+                    Icon(
+                        Icons.Filled.PushPin,
+                        contentDescription = stringResource(R.string.fav_pinned_label),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.fav_pinned_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    text = config.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+            }
             Text(
                 text = stringResource(
                     R.string.fav_walk_summary,
@@ -612,6 +723,21 @@ fun WalkConfigRow(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onTogglePin != null) {
+                    IconButton(onClick = onTogglePin) {
+                        Icon(
+                            Icons.Filled.PushPin,
+                            contentDescription = stringResource(
+                                if (pinned) R.string.fav_unpin else R.string.fav_pin
+                            ),
+                            tint = if (pinned) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
                 IconButton(onClick = onRename) {
                     Icon(
                         Icons.Filled.Edit,

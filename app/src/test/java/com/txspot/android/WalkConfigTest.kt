@@ -87,4 +87,34 @@ class WalkConfigTest {
         assertEquals(listOf(b), removeWalkConfig(renamed, a.id))
         assertEquals(listOf(a, b), removeWalkConfig(listOf(a, b), "nope"))
     }
+
+    @Test
+    fun pin_sortsToFrontInPinOrder_unpinReturnsToOriginalSpot() {
+        val a = newWalkConfig("a", KIND_ROUTE, threePoints, disguise, 1L)
+        val b = newWalkConfig("b", KIND_ROUTE, threePoints, disguise, 2L)
+        val c = newWalkConfig("c", KIND_ROUTE, threePoints, disguise, 3L)
+        val list = listOf(a, b, c)
+        assertEquals(listOf("a", "b", "c"), sortWalkConfigsByPin(list).map { it.name })
+        val pinned = setWalkConfigPinned(list, c.id, true, 5_000L)
+        assertEquals(listOf("c", "a", "b"), sortWalkConfigsByPin(pinned).map { it.name })
+        val pinnedTwo = setWalkConfigPinned(pinned, a.id, true, 6_000L)
+        assertEquals(listOf("c", "a", "b"), sortWalkConfigsByPin(pinnedTwo).map { it.name })
+        val unpinned = setWalkConfigPinned(pinnedTwo, c.id, false, 7_000L)
+        assertEquals(listOf("a", "b", "c"), sortWalkConfigsByPin(unpinned).map { it.name })
+    }
+
+    @Test
+    fun pin_roundTripKeepsPin_oldRowsDefaultUnpinned() {
+        val config = newWalkConfig("上班路", KIND_MARKS, threePoints, disguise, 1000L)
+            .copy(pinned = true, pinnedAtMillis = 2_000L)
+        val decoded = decodeWalkConfigs(encodeWalkConfigs(listOf(config)))
+        assertEquals(1, decoded.size)
+        assertTrue(decoded[0].pinned)
+        assertEquals(2_000L, decoded[0].pinnedAtMillis)
+        val old = decodeWalkConfigs(
+            "[{\"id\":\"x\",\"name\":\"旧\",\"kind\":\"route\",\"points\":[{\"lat\":0.0,\"lon\":0.0}],\"createdAt\":1000}]"
+        )
+        assertEquals(1, old.size)
+        assertFalse(old[0].pinned)
+    }
 }

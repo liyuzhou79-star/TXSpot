@@ -336,51 +336,73 @@ fun MapScreen(
         // screen never shows "not started" for a feed that is
         // supposed to be running. A feed the user stopped
         // leaves no record behind, so this never revives one.
-        if (!MockService.isRunning) {
-            when (val outcome = resumeFeedDetailed(context)) {
-                is ResumeOutcome.Resumed -> {
-                    mocking = true
-                    mockingSince = outcome.startedAtMillis
-                    if (resumeLast) {
-                        onResumeLastConsumed()
-                        toast(R.string.feed_resumed)
+        //
+        // A local function, not inline in the effects: the
+        // same attempt runs at startup (LaunchedEffect
+        // Unit) and again when resumeLast flips true later
+        // — a tap on the feed-died notification while the
+        // activity is already alive (v1.0.9 F1).
+        fun attemptResume() {
+            if (!resumeLast && MockService.isRunning) return
+            if (!MockService.isRunning) {
+                when (val outcome = resumeFeedDetailed(context)) {
+                    is ResumeOutcome.Resumed -> {
+                        mocking = true
+                        mockingSince = outcome.startedAtMillis
+                        if (resumeLast) {
+                            onResumeLastConsumed()
+                            toast(R.string.feed_resumed)
+                        }
+                    }
+                    is ResumeOutcome.GatesClosed -> {
+                        // A gate closed after the feed died: the
+                        // record is kept, so show the guide card
+                        // instead of a bare toast — but only when
+                        // the user actually asked to restart. A
+                        // quiet auto-resume stays quiet.
+                        if (resumeLast) {
+                            onResumeLastConsumed()
+                            resumeGateFailure = outcome.gates
+                        }
+                    }
+                    ResumeOutcome.NothingToResume,
+                    ResumeOutcome.Failed -> {
+                        if (resumeLast) {
+                            onResumeLastConsumed()
+                            toast(R.string.feed_resume_failed)
+                        }
+                        // Nothing came back: if a record survived, the
+                        // feed died in the background (or its gates
+                        // closed). Say so after a short grace, unless
+                        // the feed comes back on its own meanwhile.
+                        if (prefs.activeMock() != null ||
+                            prefs.activeRouteWalk() != null ||
+                            prefs.activeMarksWalk() != null
+                        ) {
+                            scheduleFeedDiedCheck()
+                        }
                     }
                 }
-                is ResumeOutcome.GatesClosed -> {
-                    // A gate closed after the feed died: the
-                    // record is kept, so show the guide card
-                    // instead of a bare toast — but only when
-                    // the user actually asked to restart. A
-                    // quiet auto-resume stays quiet.
-                    if (resumeLast) {
-                        onResumeLastConsumed()
-                        resumeGateFailure = outcome.gates
-                    }
-                }
-                ResumeOutcome.NothingToResume,
-                ResumeOutcome.Failed -> {
-                    if (resumeLast) {
-                        onResumeLastConsumed()
-                        toast(R.string.feed_resume_failed)
-                    }
-                    // Nothing came back: if a record survived, the
-                    // feed died in the background (or its gates
-                    // closed). Say so after a short grace, unless
-                    // the feed comes back on its own meanwhile.
-                    if (prefs.activeMock() != null ||
-                        prefs.activeRouteWalk() != null ||
-                        prefs.activeMarksWalk() != null
-                    ) {
-                        scheduleFeedDiedCheck()
-                    }
-                }
+            } else if (resumeLast) {
+                // Already running (it restarted on its own): the
+                // restart request is satisfied.
+                onResumeLastConsumed()
+                mocking = true
             }
-        } else if (resumeLast) {
-            // Already running (it restarted on its own): the
-            // restart request is satisfied.
-            onResumeLastConsumed()
-            mocking = true
         }
+        attemptResume()
+    }
+
+    // A resume request that arrives after startup (the
+    // notification tap while the activity is alive):
+    // run the same attempt when the flag flips true.
+    // resumeLastSeen stops the first composition from
+    // running it a second time — LaunchedEffect(Unit)
+    // above already handled a true flag at startup.
+    var resumeLastSeen by remember { mutableStateOf(resumeLast) }
+    LaunchedEffect(resumeLast) {
+        if (resumeLast && !resumeLastSeen) attemptResume()
+        resumeLastSeen = resumeLast
     }
 
     // Returning from system settings (developer options,

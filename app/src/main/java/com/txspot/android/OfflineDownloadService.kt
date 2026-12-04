@@ -18,6 +18,7 @@ import androidx.core.app.NotificationCompat
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.cachemanager.CacheManager
 import org.osmdroid.tileprovider.modules.TileWriter
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.MapTileIndex
@@ -59,6 +60,7 @@ class OfflineDownloadService : Service() {
         const val ACTION_DELETE = "com.txspot.android.DELETE_PACKAGE"
         const val EXTRA_PACKAGE_ID = "package_id"
         const val EXTRA_LEVEL = "level"
+        const val EXTRA_LAYERS = "layers"
 
         private const val CHANNEL_ID = "offline_download"
         private const val NOTIFICATION_ID = 4001
@@ -69,19 +71,30 @@ class OfflineDownloadService : Service() {
         var currentJob: String? = null
             private set
 
-        fun startPackage(context: Context, packageId: String, level: OfflineLevel) {
+        fun startPackage(
+            context: Context,
+            packageId: String,
+            level: OfflineLevel,
+            layers: Set<String> = setOf(OFFLINE_LAYER_STANDARD)
+        ) {
             val intent = Intent(context, OfflineDownloadService::class.java).apply {
                 action = ACTION_START_PACKAGE
                 putExtra(EXTRA_PACKAGE_ID, packageId)
                 putExtra(EXTRA_LEVEL, level.name)
+                putExtra(EXTRA_LAYERS, offlineLayersString(layers))
             }
             startServiceCompat(context, intent)
         }
 
-        fun startAll(context: Context, level: OfflineLevel) {
+        fun startAll(
+            context: Context,
+            level: OfflineLevel,
+            layers: Set<String> = setOf(OFFLINE_LAYER_STANDARD)
+        ) {
             val intent = Intent(context, OfflineDownloadService::class.java).apply {
                 action = ACTION_START_ALL
                 putExtra(EXTRA_LEVEL, level.name)
+                putExtra(EXTRA_LAYERS, offlineLayersString(layers))
             }
             startServiceCompat(context, intent)
         }
@@ -109,19 +122,37 @@ class OfflineDownloadService : Service() {
             }
         }
 
-        /** True when the phone is on any network at all. */
+        /**
+         * True when the phone is on any network at all.
+         *
+         * v1.0.9 F11: this used to ask activeNetwork /
+         * getNetworkCapabilities and nothing else — but
+         * both calls need ACCESS_NETWORK_STATE, which the
+         * manifest never declared, so they always came
+         * back null and every download reported "no
+         * network" on a phone that was plainly online.
+         * The permission is declared now; the check also
+         * falls back to the legacy activeNetworkInfo when
+         * the modern call says nothing, instead of
+         * trusting one null as "offline".
+         */
         fun hasNetwork(context: Context): Boolean {
             return try {
                 val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE)
                     as ConnectivityManager
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    val network = manager.activeNetwork ?: return false
-                    val caps = manager.getNetworkCapabilities(network) ?: return false
-                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                } else {
-                    @Suppress("DEPRECATION")
-                    manager.activeNetworkInfo?.isConnected == true
+                    val network = manager.activeNetwork
+                    if (network != null) {
+                        val caps = manager.getNetworkCapabilities(network)
+                        if (caps != null) {
+                            return caps.hasCapability(
+                                NetworkCapabilities.NET_CAPABILITY_INTERNET
+                            )
+                        }
+                    }
                 }
+                @Suppress("DEPRECATION")
+                manager.activeNetworkInfo?.isConnected == true
             } catch (_: Exception) {
                 false
             }
@@ -164,7 +195,13 @@ class OfflineDownloadService : Service() {
                 val id = intent.getStringExtra(EXTRA_PACKAGE_ID) ?: return START_NOT_STICKY
                 if (currentJob != null) return START_NOT_STICKY
                 startForeground(NOTIFICATION_ID, buildNotification(id, 0, 1, deleting = true))
-                jobThread = Thread { runDelete(id); stopSelf() }.also { it.start() }
+                jobThread = Thread {
+                    try {
+                        runDelete(id)
+                    } finally {
+                        stopSelf()
+                    }
+                }.also { it.start() }
                 return START_NOT_STICKY
             }
             ACTION_START_PACKAGE -> {
@@ -172,22 +209,38 @@ class OfflineDownloadService : Service() {
                 val level = runCatching {
                     OfflineLevel.valueOf(intent.getStringExtra(EXTRA_LEVEL) ?: "")
                 }.getOrNull() ?: OfflineLevel.MEDIUM
-                startDownload(listOf(id), level, jobId = id)
+                val layers = offlineLayersSet(intent.getStringExtra(EXTRA_LAYERS) ?: "")
+                startDownload(listOf(id), level, layers, jobId = id)
                 return START_NOT_STICKY
             }
             ACTION_START_ALL -> {
                 val level = runCatching {
                     OfflineLevel.valueOf(intent.getStringExtra(EXTRA_LEVEL) ?: "")
                 }.getOrNull() ?: OfflineLevel.MEDIUM
-                startDownload(OFFLINE_CONTINENTS.map { it.id }, level, jobId = OFFLINE_PACKAGE_ALL)
+                val layers = offlineLayersSet(intent.getStringExtra(EXTRA_LAYERS) ?: "")
+                startDownload(
+                    OFFLINE_CONTINENTS.map { it.id }, level, layers,
+                    jobId = OFFLINE_PACKAGE_ALL
+                )
                 return START_NOT_STICKY
             }
             else -> return START_NOT_STICKY
         }
     }
 
-    private fun startDownload(packageIds: List<String>, level: OfflineLevel, jobId: String) {
-        if (currentJob != null) return
+    private fun startDownload(
+        packageIds: List<String>,
+        level: OfflineLevel,
+        layers: Set<String>,
+        jobId: String
+    ) {
+        if (currentJob != null) {
+            // The UI guards this too, but a tap that slips
+            // through the 1 s state lag must say so instead
+            // of vanishing silently (v1.0.9 F7).
+            toastMain(R.string.offline_downloading_other)
+            return
+        }
         if (!hasNetwork(this)) {
             toastMain(R.string.offline_no_network)
             return
@@ -199,17 +252,37 @@ class OfflineDownloadService : Service() {
             buildNotification(jobId, 0, 1, deleting = false)
         )
         jobThread = Thread {
-            runDownload(packageIds, level, jobId)
-            currentJob = null
-            stopSelf()
+            try {
+                runDownload(packageIds, level, layers, jobId)
+            } finally {
+                // A throw inside runDownload used to leave
+                // currentJob set forever, so every later
+                // download silently did nothing until the
+                // process was killed (v1.0.9 F4).
+                currentJob = null
+                stopSelf()
+            }
         }.also { it.start() }
     }
 
-    private fun runDownload(packageIds: List<String>, level: OfflineLevel, jobId: String) {
+    private fun runDownload(
+        packageIds: List<String>,
+        level: OfflineLevel,
+        layers: Set<String>,
+        jobId: String
+    ) {
         val prefs = Prefs(this)
-        val manager = offlineCacheManager(this)
+        // One CacheManager per layer: the tile indices are
+        // the same grid, only the tile server (and the
+        // cache folder) differs (v1.0.9 F12).
+        val managers = layers.map { layer ->
+            offlineCacheManager(this, tileSourceForLayer(layer))
+        }
+        val layerList = layers.toList()
         val totalAll = packageIds.sumOf { id ->
-            offlineTileIndices(this, id, level).size.toLong()
+            offlineTileLayerTotal(
+                offlineTileIndices(this, id, level).size.toLong(), layers
+            )
         }
         val doneAll = AtomicLong(0)
         val failedAll = AtomicLong(0)
@@ -217,10 +290,12 @@ class OfflineDownloadService : Service() {
         for (id in packageIds) {
             if (cancelled.get()) break
             val tiles = offlineTileIndices(this, id, level)
-            val total = tiles.size.toLong()
+            // One job per (tile, layer): the two workers
+            // pull from the same atomic counter.
+            val total = offlineTileLayerTotal(tiles.size.toLong(), layers)
             setState(
                 prefs, id, OfflinePackageStatus.DOWNLOADING,
-                level.name, 0, total, 0
+                level.name, 0, total, 0, layers
             )
             val next = AtomicInteger(0)
             val done = AtomicLong(0)
@@ -231,9 +306,13 @@ class OfflineDownloadService : Service() {
                 pool.execute {
                     while (!cancelled.get()) {
                         val i = next.getAndIncrement()
-                        if (i >= tiles.size) break
+                        if (i >= total) break
+                        val tileIndex = tiles[(i / layerList.size).coerceIn(0, tiles.size - 1)]
+                        val layerIndex = (i % layerList.size).coerceIn(0, managers.size - 1)
                         val ok = try {
-                            manager.loadTile(TileSourceFactory.MAPNIK, tiles[i])
+                            managers[layerIndex].loadTile(
+                                tileSourceForLayer(layerList[layerIndex]), tileIndex
+                            )
                         } catch (_: Exception) {
                             false
                         }
@@ -251,7 +330,7 @@ class OfflineDownloadService : Service() {
                             setState(
                                 prefs, id, OfflinePackageStatus.DOWNLOADING,
                                 level.name, d, total,
-                                d * OFFLINE_BYTES_PER_TILE
+                                d * OFFLINE_BYTES_PER_TILE, layers
                             )
                             updateNotification(
                                 jobId, doneAll.get(), totalAll, deleting = false
@@ -275,14 +354,14 @@ class OfflineDownloadService : Service() {
                 // resumes from the tiles already on disk.
                 setState(
                     prefs, id, OfflinePackageStatus.FAILED,
-                    level.name, d, total, d * OFFLINE_BYTES_PER_TILE
+                    level.name, d, total, d * OFFLINE_BYTES_PER_TILE, layers
                 )
             } else {
                 setState(
                     prefs, id,
                     if (f > 0 && d == 0L) OfflinePackageStatus.FAILED
                     else OfflinePackageStatus.DOWNLOADED,
-                    level.name, d, total, d * OFFLINE_BYTES_PER_TILE
+                    level.name, d, total, d * OFFLINE_BYTES_PER_TILE, layers
                 )
             }
         }
@@ -290,8 +369,10 @@ class OfflineDownloadService : Service() {
         if (cancelled.get()) {
             showDoneNotification(jobId, cancelled = true)
         } else {
-            val failed = failedAll.get()
-            showDoneNotification(jobId, cancelled = false, failed = failed)
+            showDoneNotification(
+                jobId, cancelled = false,
+                failed = failedAll.get(), downloaded = doneAll.get()
+            )
         }
         stopForeground(false)
     }
@@ -301,12 +382,15 @@ class OfflineDownloadService : Service() {
         val state = prefs.offlineStates().firstOrNull { it.id == packageId }
         val level = runCatching { OfflineLevel.valueOf(state?.level ?: "") }
             .getOrNull() ?: OfflineLevel.MEDIUM
-        val manager = offlineCacheManager(this)
+        val layers = offlineLayersSet(state?.layers ?: "")
         val tiles = offlineTileIndices(this, packageId, level)
-        tiles.forEach { index ->
-            try {
-                manager.deleteTile(index)
-            } catch (_: Exception) {
+        layers.forEach { layer ->
+            val manager = offlineCacheManager(this, tileSourceForLayer(layer))
+            tiles.forEach { index ->
+                try {
+                    manager.deleteTile(index)
+                } catch (_: Exception) {
+                }
             }
         }
         prefs.saveOfflineStates(
@@ -333,12 +417,14 @@ class OfflineDownloadService : Service() {
         level: String,
         downloadedTiles: Long,
         totalTiles: Long,
-        downloadedBytes: Long
+        downloadedBytes: Long,
+        layers: Set<String>
     ) {
         val states = prefs.offlineStates().toMutableList()
         val index = states.indexOfFirst { it.id == id }
         val row = OfflinePackageState(
-            id, status, level, downloadedTiles, totalTiles, downloadedBytes
+            id, status, level, downloadedTiles, totalTiles, downloadedBytes,
+            offlineLayersString(layers)
         )
         if (index >= 0) states[index] = row else states.add(row)
         prefs.saveOfflineStates(states)
@@ -407,11 +493,22 @@ class OfflineDownloadService : Service() {
         }
     }
 
-    private fun showDoneNotification(jobId: String, cancelled: Boolean, failed: Long = 0) {
+    private fun showDoneNotification(
+        jobId: String,
+        cancelled: Boolean,
+        failed: Long = 0,
+        downloaded: Long = 0
+    ) {
         try {
             val manager = notificationChannel()
             val text = when {
                 cancelled -> getString(R.string.offline_download_cancelled)
+                // The network gate already passed: failing
+                // every single tile means the tile server
+                // did not answer at all — say that, not
+                // "no network" (v1.0.9 F11).
+                failed > 0 && downloaded == 0L ->
+                    getString(R.string.offline_server_unreachable)
                 failed > 0 -> getString(R.string.offline_failed, failed)
                 else -> getString(R.string.offline_download_done)
             }
@@ -451,7 +548,10 @@ class OfflineDownloadService : Service() {
 }
 
 /** A CacheManager wired to this app's tile cache (filesDir/osmdroid). */
-fun offlineCacheManager(context: Context): CacheManager {
+fun offlineCacheManager(
+    context: Context,
+    source: OnlineTileSourceBase
+): CacheManager {
     Configuration.getInstance().load(
         context,
         context.getSharedPreferences("osmdroid", Context.MODE_PRIVATE)
@@ -459,8 +559,12 @@ fun offlineCacheManager(context: Context): CacheManager {
     Configuration.getInstance().userAgentValue = "TXSpot/${BuildConfig.VERSION_NAME}"
     Configuration.getInstance().osmdroidBasePath = File(context.filesDir, "osmdroid")
     Configuration.getInstance().tileFileSystemCacheMaxBytes = 4L * 1024 * 1024 * 1024
-    return CacheManager(TileSourceFactory.MAPNIK, TileWriter(), 0, 19)
+    return CacheManager(source, TileWriter(), 0, 19)
 }
+
+/** The tile source for one download layer (v1.0.9 F12). */
+fun tileSourceForLayer(layer: String): OnlineTileSourceBase =
+    if (layer == OFFLINE_LAYER_SATELLITE) EsriTileSource() else TileSourceFactory.MAPNIK
 
 /**
  * Tile indices (MapTileIndex longs) for one package at one

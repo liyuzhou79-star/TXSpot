@@ -15,6 +15,24 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.9",
+        date = "2026-12-04",
+        zh = listOf(
+            "离线地图下载修好了：以前点哪个包都报「没网」，其实是 App 查联网状态少了一个权限声明，明明有网也判成没网；现在有网就能下，没网才报没网；一张瓦片都下不来时，报错也说清是连不上地图服务器，而不是笼统地说没网。",
+            "离线下载可以选图层了：选清晰度的时候多两个勾——标准地图（默认勾上）、卫星图（默认不勾），下哪个由你定，至少勾一个才能确认；勾上卫星图大小会跟着翻倍。",
+            "收藏可以置顶了：收藏里的座标和路线，长按或点图钉按钮就能置顶，置顶的排在最前面、带图钉标记；再点一次取消置顶，回到原来的位置；置顶了好几个按置顶的先后排。",
+            "修了几个小毛病：掉线通知里点「重启上一个配置」现在真的会重启了；「全部下载」的进度条以前按中档算，选低档永远到不了头、选高档没下完就到 100%，现在按每个洲实际下的档位算；禁截屏开关一点就生效，不用等下次进 App；下载服务里出一次错不会再把后面的下载全卡死；下载进行中「清除缓存」点不了了，不会把正在下的瓦片删掉；悬浮窗状态球转圈时被异常打断，不会再转满一圈又把模拟停掉。",
+            "悬浮窗状态球再修一轮：给了权限、开了开关、开始模拟，球还是不出来的问题——有些魅族手机会把窗口悄悄拦下来、连错都不报，App 还以为球已经飘出来了；现在 1.5 秒后球还没显示出来就当打开失败记下来、10 秒后再试，设置里也会写清原因，魅族手机不管是什么错都会提示去开「后台弹出界面」，进设置页也能马上看到最新的原因，不用退出重进。",
+        ),
+        en = listOf(
+            "Offline map downloads fixed: every pack used to report “no network” even on a phone that was plainly online — the app checked the network state without the permission that check needs, so it always came back offline. Downloads now start when there is a network, and only report no network when there really is none; when not a single tile comes down, the error says the map server could not be reached instead of blaming the network.",
+            "Offline downloads can pick layers now: the detail dialog has two checkboxes — Standard map (on by default) and Satellite (off by default). Download whichever you want; at least one must stay checked, and the estimated size follows the choice.",
+            "Favorites can be pinned now: long-press a saved point or route, or tap the pin button, and it moves to the top with a pin mark. Tap again to unpin and it goes back where it was; several pinned items sort by when they were pinned.",
+            "A few small fixes: tapping “Restart the last config” in the feed-died notification actually restarts it now; the “Download all” progress bar used to be computed at medium detail, so a low-detail download never reached 100% and a high-detail one hit 100% early — it now uses each continent’s real detail level; the block-screenshots switch takes effect the moment it is flipped; one error in the download service no longer jams every later download; “Clear cache” is disabled while a download is running, so it cannot delete the tiles being downloaded; and a ball interrupted mid-ring no longer stops the feed when the ring finishes.",
+            "Floating status ball, another round: the ball still would not appear with the permission granted, the switch on and a feed running — some Meizu phones silently swallow the window without any error, so the app thought the ball was already up. If the ball still has no size 1.5 seconds after opening, it now counts as a failed open, gets recorded and retried after 10 seconds; Settings shows the reason, and on Meizu phones any failure points at the “Background pop-ups” permission. Returning to Settings now refreshes the reason right away.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.8",
         date = "2026-12-04",
         zh = listOf(

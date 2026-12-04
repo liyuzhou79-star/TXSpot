@@ -1,6 +1,8 @@
 package com.txspot.android
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -29,6 +31,13 @@ class MainActivity : FragmentActivity() {
     private val lockedState = mutableStateOf(false)
     private var backgroundAtMillis: Long = 0
 
+    // The feed-died notification re-opens the app with
+    // resume_last (v1.0.9 F1): kept on the activity (like
+    // lockedState) because a tap can arrive through
+    // onNewIntent while the activity is already alive —
+    // a remember inside setContent would never see it.
+    private val resumeLastState = mutableStateOf(false)
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(wrapContextWithLanguage(newBase))
     }
@@ -36,6 +45,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lockedState.value = Prefs(this).lockEnabled
+        resumeLastState.value = intent.getBooleanExtra(EXTRA_RESUME_LAST, false)
         setContent {
             TXSpotTheme {
                 var screen by remember { mutableStateOf("home") }
@@ -67,12 +77,12 @@ class MainActivity : FragmentActivity() {
                 var pendingWalk by remember { mutableStateOf<PendingWalk?>(null) }
                 // The feed-died notification re-opens the app
                 // with resume_last: replay the last feed config.
-                // Read once at launch; a fresh instance is
-                // created for the notification intent (standard
-                // launch mode + CLEAR_TOP), so onCreate sees it.
-                var resumeLast by remember {
-                    mutableStateOf(intent.getBooleanExtra(EXTRA_RESUME_LAST, false))
-                }
+                // Read from the activity state (onCreate and
+                // onNewIntent both write it), not from a
+                // remember — a tap that arrives while the
+                // activity is alive must still be seen
+                // (v1.0.9 F1).
+                val resumeLast by resumeLastState
                 // Terms + what's new: shown once per version,
                 // the first time the app opens after an update.
                 var showTerms by remember { mutableStateOf(false) }
@@ -200,7 +210,7 @@ class MainActivity : FragmentActivity() {
                         pendingWalk = pendingWalk,
                         onPendingWalkConsumed = { pendingWalk = null },
                         resumeLast = resumeLast,
-                        onResumeLastConsumed = { resumeLast = false }
+                        onResumeLastConsumed = { resumeLastState.value = false }
                     )
                     }
                 }
@@ -218,15 +228,25 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /**
+     * A tap on the feed-died notification while this
+     * activity is already alive (backgrounded, or even
+     * in the foreground when the notice fired) arrives
+     * here, not in onCreate. Without this the resume_last
+     * extra was silently dropped and the tap did nothing
+     * at all (v1.0.9 F1).
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        resumeLastState.value = intent.getBooleanExtra(EXTRA_RESUME_LAST, false)
+    }
+
     override fun onResume() {
         super.onResume()
         val prefs = Prefs(this)
         // Screenshots of this app go black while the switch is on.
-        if (prefs.blockScreenshots) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        applyBlockScreenshots(this, prefs.blockScreenshots)
         // Back from the background: lock when the timeout says so.
         // backgroundAtMillis is 0 on the first resume after a
         // fresh start — shouldLock treats that as "lock", and
@@ -242,5 +262,23 @@ class MainActivity : FragmentActivity() {
         super.onStop()
         backgroundAtMillis = System.currentTimeMillis()
         Prefs(this).lastBackgroundMillis = backgroundAtMillis
+    }
+}
+
+/**
+ * Apply the in-app screenshot block right now (v1.0.9
+ * F3): the protection page calls this the moment the
+ * switch flips, so a screenshot taken without leaving
+ * the app is black too — onResume alone only applied
+ * it on the next resume.
+ */
+fun applyBlockScreenshots(activity: Activity, block: Boolean) {
+    try {
+        if (block) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    } catch (_: Exception) {
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -92,7 +93,13 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     }
 
     fun anyDownloading(): Boolean =
-        states.any { it.status == OfflinePackageStatus.DOWNLOADING }
+        states.any { it.status == OfflinePackageStatus.DOWNLOADING } ||
+            // The service writes its state to disk with a
+            // lag: a tap that slips through in the first
+            // second must still see the running job, or it
+            // starts a second download that the service
+            // silently drops (v1.0.9 F7).
+            OfflineDownloadService.currentJob != null
 
     fun requestDownload(packageId: String) {
         if (anyDownloading()) {
@@ -106,12 +113,12 @@ fun OfflineContent(onPickRegion: () -> Unit) {
         levelDialogFor = packageId
     }
 
-    fun startDownload(packageId: String, level: OfflineLevel) {
+    fun startDownload(packageId: String, level: OfflineLevel, layers: Set<String>) {
         levelDialogFor = null
         if (packageId == OFFLINE_PACKAGE_ALL) {
-            OfflineDownloadService.startAll(context, level)
+            OfflineDownloadService.startAll(context, level, layers)
         } else {
-            OfflineDownloadService.startPackage(context, packageId, level)
+            OfflineDownloadService.startPackage(context, packageId, level, layers)
         }
         hapticHeavy(context)
         refresh()
@@ -120,7 +127,11 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     fun stateOf(id: String): OfflinePackageState? =
         states.firstOrNull { it.id == id }
 
-    fun estimateFor(id: String, level: OfflineLevel): Long {
+    fun estimateFor(
+        id: String,
+        level: OfflineLevel,
+        layers: Set<String> = setOf(OFFLINE_LAYER_STANDARD)
+    ): Long {
         val tiles = when (id) {
             OFFLINE_PACKAGE_ALL -> OFFLINE_CONTINENTS.sumOf { continent ->
                 offlineTileCount(continent.bbox, level.zoomMin, level.zoomMax)
@@ -134,8 +145,12 @@ fun OfflineContent(onPickRegion: () -> Unit) {
                 offlineTileCount(continent.bbox, level.zoomMin, level.zoomMax)
             }
         }
-        return offlineEstimatedBytes(tiles)
+        return offlineEstimatedBytes(offlineTileLayerTotal(tiles, layers))
     }
+
+    /** Layers a row already uses (or the standard map when it never downloaded). */
+    fun layersOf(id: String): Set<String> =
+        offlineLayersSet(stateOf(id)?.layers ?: "")
 
     Text(
         text = stringResource(R.string.offline_cache_total, cacheMb),
@@ -157,7 +172,9 @@ fun OfflineContent(onPickRegion: () -> Unit) {
             onDownload = { requestDownload(continent.id) },
             onCancel = { OfflineDownloadService.cancel(context) },
             onDelete = { deleteConfirmFor = continent.id },
-            estimateFor = { level -> estimateFor(continent.id, level) },
+            estimateFor = { level ->
+                estimateFor(continent.id, level, layersOf(continent.id))
+            },
             downloading = anyDownloading()
         )
         Spacer(Modifier.height(12.dp))
@@ -181,8 +198,23 @@ fun OfflineContent(onPickRegion: () -> Unit) {
         downloadedTiles = states.filter {
             it.id in OFFLINE_CONTINENTS.map { c -> c.id }
         }.sumOf { it.downloadedTiles },
+        // v1.0.9 F2: the total used to be hard-coded at the
+        // medium detail range (0–8), so a low-detail "all"
+        // never reached 100% and a high-detail one hit
+        // 100% before it was done. Use the totals the
+        // service wrote at each pack's real level; a pack
+        // that never started is estimated at its stored
+        // level (medium when there is none).
         totalTiles = OFFLINE_CONTINENTS.sumOf { continent ->
-            offlineTileCount(continent.bbox, 0, 8)
+            val row = states.firstOrNull { it.id == continent.id }
+            if (row != null && row.totalTiles > 0) {
+                row.totalTiles
+            } else {
+                val level = runCatching {
+                    OfflineLevel.valueOf(row?.level ?: "")
+                }.getOrNull() ?: OfflineLevel.MEDIUM
+                offlineTileCount(continent.bbox, level.zoomMin, level.zoomMax)
+            }
         },
         downloadedBytes = states.filter {
             it.id in OFFLINE_CONTINENTS.map { c -> c.id }
@@ -201,7 +233,9 @@ fun OfflineContent(onPickRegion: () -> Unit) {
         onDownload = { requestDownload(OFFLINE_PACKAGE_ALL) },
         onCancel = { OfflineDownloadService.cancel(context) },
         onDelete = null,
-        estimateFor = { level -> estimateFor(OFFLINE_PACKAGE_ALL, level) },
+        estimateFor = { level ->
+            estimateFor(OFFLINE_PACKAGE_ALL, level, layersOf(OFFLINE_PACKAGE_ALL))
+        },
         downloading = anyDownloading()
     )
     Spacer(Modifier.height(12.dp))
@@ -226,7 +260,9 @@ fun OfflineContent(onPickRegion: () -> Unit) {
             onDownload = { requestDownload(OFFLINE_PACKAGE_CUSTOM) },
             onCancel = { OfflineDownloadService.cancel(context) },
             onDelete = { deleteConfirmFor = OFFLINE_PACKAGE_CUSTOM },
-            estimateFor = { level -> estimateFor(OFFLINE_PACKAGE_CUSTOM, level) },
+            estimateFor = { level ->
+                estimateFor(OFFLINE_PACKAGE_CUSTOM, level, layersOf(OFFLINE_PACKAGE_CUSTOM))
+            },
             downloading = anyDownloading()
         )
         Spacer(Modifier.height(12.dp))
@@ -251,6 +287,9 @@ fun OfflineContent(onPickRegion: () -> Unit) {
             refresh()
             toast(R.string.cache_cleared)
         },
+        // A running download would have the tiles pulled
+        // out from under it (v1.0.9 F6).
+        enabled = !anyDownloading(),
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(stringResource(R.string.clear_cache))
@@ -259,8 +298,8 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     levelDialogFor?.let { packageId ->
         OfflineLevelDialog(
             packageId = packageId,
-            estimateFor = { level -> estimateFor(packageId, level) },
-            onConfirm = { level -> startDownload(packageId, level) },
+            estimateFor = { level, layers -> estimateFor(packageId, level, layers) },
+            onConfirm = { level, layers -> startDownload(packageId, level, layers) },
             onDismiss = { levelDialogFor = null }
         )
     }
@@ -341,6 +380,12 @@ private fun OfflinePackageRow(
                     R.string.offline_partial,
                     formatOfflineSize(state?.downloadedBytes ?: 0L)
                 )
+            } else if (total > 0) {
+                // The network gate already passed when this
+                // started: zero tiles down means the tile
+                // server did not answer — not "no network"
+                // (v1.0.9 F11).
+                stringResource(R.string.offline_server_unreachable)
             } else {
                 stringResource(
                     R.string.offline_failed,
@@ -492,12 +537,21 @@ private fun OfflinePackageRow(
 @Composable
 private fun OfflineLevelDialog(
     packageId: String,
-    estimateFor: (OfflineLevel) -> Long,
-    onConfirm: (OfflineLevel) -> Unit,
+    estimateFor: (OfflineLevel, Set<String>) -> Long,
+    onConfirm: (OfflineLevel, Set<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf(OfflineLevel.MEDIUM) }
+    // Layers (v1.0.9 F12): standard map on by default,
+    // satellite off; at least one must stay checked.
+    var standard by remember { mutableStateOf(true) }
+    var satellite by remember { mutableStateOf(false) }
+    val layers: Set<String>
+        get() = buildSet {
+            if (standard) add(OFFLINE_LAYER_STANDARD)
+            if (satellite) add(OFFLINE_LAYER_SATELLITE)
+        }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.offline_level_dialog_title)) },
@@ -526,11 +580,55 @@ private fun OfflineLevelDialog(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = formatOfflineSize(estimateFor(level)),
+                            text = formatOfflineSize(estimateFor(level, layers)),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            hapticClick(context)
+                            if (satellite || !standard) standard = !standard
+                        }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = standard,
+                        onCheckedChange = {
+                            if (satellite || it) standard = it
+                        }
+                    )
+                    Text(
+                        text = stringResource(R.string.offline_layer_standard),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            hapticClick(context)
+                            if (standard || !satellite) satellite = !satellite
+                        }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = satellite,
+                        onCheckedChange = {
+                            if (standard || it) satellite = it
+                        }
+                    )
+                    Text(
+                        text = stringResource(R.string.offline_layer_satellite),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
                 }
                 Text(
                     text = stringResource(R.string.offline_level_note),
@@ -541,7 +639,10 @@ private fun OfflineLevelDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(selected) }) {
+            TextButton(
+                onClick = { onConfirm(selected, layers) },
+                enabled = layers.isNotEmpty()
+            ) {
                 Text(stringResource(R.string.offline_download))
             }
         },

@@ -1,6 +1,8 @@
 package com.txspot.android
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatBallTest {
@@ -83,5 +85,20 @@ class FloatBallTest {
             880 to 2200,
             clampFloatBallPosition(2000, 3000, 1080, 2400, 200, 200)
         )
+    }
+
+    @Test
+    fun vendorHint_meizuAnyFailure_shows() {
+        assertTrue(shouldShowBallVendorHint("BadTokenException: x", "Meizu", "Flyme 10"))
+        assertTrue(shouldShowBallVendorHint("WindowNotShown: x", "Meizu", "Flyme 10"))
+        assertTrue(shouldShowBallVendorHint("IllegalStateException: x", "MEIZU", ""))
+    }
+
+    @Test
+    fun vendorHint_otherPhones_onlyBlockedWindowKinds() {
+        assertTrue(shouldShowBallVendorHint("SecurityException: x", "Xiaomi", ""))
+        assertTrue(shouldShowBallVendorHint("WindowNotShown: x", "samsung", ""))
+        assertFalse(shouldShowBallVendorHint("IllegalStateException: x", "Xiaomi", ""))
+        assertFalse(shouldShowBallVendorHint("", "Meizu", "Flyme 10"))
     }
 }
