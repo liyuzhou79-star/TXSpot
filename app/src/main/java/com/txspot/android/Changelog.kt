@@ -22,23 +22,25 @@ val CHANGELOG: List<ChangelogEntry> = listOf(
             "新增离线地图下载：设置 → 地图 → 离线地图，七大洲可以一个一个下，也能一次性全部下载，还能在地图上点几下圈一块地方下载；每行都标着大概大小，点「下载」之后再选高、中、低三档清晰度；下载在后台接着跑，通知栏能看到进度、能取消，下次接着上次断的地方继续下，不用重下。",
             "新增「本应用保护」：设置 → 安全里可以给 TXSpot 加应用锁（数字密码＋指纹），切到后台多久自动上锁可以调，App 内禁止截屏可以选；「屏幕录制提醒」默认开着——有人截屏或者录屏保存下来了，哪怕你当时在别的 App 里、TXSpot 还在后台跑着，也会弹一条通知提醒你。录屏只能在文件保存下来后才发现，录的过程中发现不了，这里是按实话写的。",
             "主界面下方的展开胶囊收起、展开更顺了：以前有时候一卡一卡的，现在展开收起都是一气呵成，走着路线时展开也不卡。",
+            "悬浮窗状态球修好了：以前给了悬浮窗权限、开始了模拟，球还是不出来——球打开失败后开关被悄悄关掉了，原因也没地方看。现在失败了开关不再自己关，设置里会写清上次没打开的原因（魅族手机还可能是「后台弹出界面」没开），修好后球自己就飘出来了。",
         ),
         en = listOf(
             "Settings is reorganised: the old flat list of 14 rows is now 6 groups — Map, Mocking, Background, General, Data & About, Security — with every item in exactly one place. The mock interval and the default auto-stop now live together on one \"Mock settings\" page, the tile cache moved into the offline maps page, version, update check and changelog moved into About, and the vibration switch and vibration test share one row.",
             "New: offline map downloads. Settings → Map → Offline maps: download by continent, all at once, or draw a custom region on the map. Every row shows its rough size; tapping Download asks for a detail level — high, medium or low — before it starts. Downloads keep going in the background with progress and a cancel button in the notification, and resume from where they stopped instead of starting over.",
             "New: \"App protection\" under Settings → Security. Lock TXSpot with a PIN and fingerprint, pick how long in the background before it locks itself, and optionally block screenshots inside the app. \"Screen recording reminder\" is on by default: if a screenshot is taken or a recording is saved while TXSpot is running in the background — even when you are in another app — you get a warning notification. A recording can only be spotted once its file is saved, not while it is running, and the app says so honestly.",
             "The home screen's bottom sheet opens and closes smoothly now: it used to stutter now and then; expanding and collapsing are one clean motion, even while a route is walking.",
+            "Floating status ball fixed: it used to stay hidden even with the overlay permission granted and a feed running — a failed open silently switched the ball off, and the reason was nowhere to see. A failure no longer switches it off; Settings now says why the last open failed (on Meizu phones the “Background pop-ups” permission may also be missing), and the ball appears on its own once the refusal is lifted.",
         ),
     ),
     ChangelogEntry(
         version = "1.0.7.1",
         date = "2026-12-04",
         zh = listOf(
-            "修好了悬浮窗状态球一开就闪退：以前给完悬浮窗权限、球一飘出来就闪退，再进 App 也进不去了；现在球稳稳飘着，万一哪天球再出问题，它会自己关掉开关、不连累主界面。",
+            "修好了悬浮窗状态球一开就闪退：以前给完悬浮窗权限、球一飘出来就闪退，再进 App 也进不去了；现在球稳稳飘着，万一哪天球再出问题，设置里会写清原因、球自己再试，不连累主界面。",
             "检查更新不再吃 GitHub 的限额：以前每次查都走限额 60 次／小时的接口，共享出口 IP 被别人占满了就查不了；现在先走不吃限额的网页跳转拿版本号，有新版才拉一次更新内容，限额了也会明说。",
         ),
         en = listOf(
-            "Fixed the floating status ball crashing the app: granting the overlay permission used to crash the app the moment the ball appeared, and it could not be opened again afterwards. The ball now shows properly, and if it ever fails again it switches itself off instead of taking the app down with it.",
+            "Fixed the floating status ball crashing the app: granting the overlay permission used to crash the app the moment the ball appeared, and it could not be opened again afterwards. The ball now shows properly, and if it ever fails again Settings says why instead of silently switching it off.",
             "Update check no longer eats GitHub's rate limit: every check used to hit the API capped at 60 requests an hour, which a shared outgoing IP could use up. The version now comes from a quota-free web redirect, and the changelog is fetched only when an update really exists; a rate limit is now reported plainly.",
         ),
     ),

@@ -224,6 +224,9 @@ class FloatBallManager(
     private var tickerJob: Job? = null
     private var ringJob: Job? = null
 
+    /** When the last open failed, for the 10 s retry back-off. */
+    private var lastShowFailureMillis = 0L
+
     /** Anchor = top-left of the collapsed window, in screen pixels. */
     private var anchorX = -1
     private var anchorY = -1
@@ -232,6 +235,12 @@ class FloatBallManager(
     fun update(ui: FloatBallUi) {
         uiState = ui
         if (composeView == null) {
+            // After a failed open, back off: retry at most
+            // every 10 seconds, so a refusal (a vendor ROM
+            // saying no to the window) does not churn a new
+            // ComposeView on every tick — and the ball
+            // appears on its own once the refusal is lifted.
+            if (SystemClock.elapsedRealtime() - lastShowFailureMillis < 10_000L) return
             try {
                 show()
             } catch (e: Exception) {
@@ -243,9 +252,8 @@ class FloatBallManager(
     /**
      * Show the ball. Any failure here must never kill the
      * service (and with it the whole app process): the
-     * ball goes down, its switch goes off, and the reason
-     * is written down, so the feed and the home screen
-     * keep working.
+     * ball goes down and the reason is written down, so
+     * the feed and the home screen keep working.
      */
     fun show() {
         if (composeView != null) return
@@ -324,22 +332,29 @@ class FloatBallManager(
         // The permission may have been revoked between the
         // check and the add, or a vendor ROM may refuse
         // the overlay: that throws out to show(), which
-        // takes the ball down and switches it off — the
+        // takes the ball down and records why — the
         // feed itself is unaffected.
         windowManager.addView(view, p)
+        // It is up: any earlier failure note is stale.
+        prefs.floatBallLastError = ""
+        prefs.floatBallLastErrorAtMillis = 0L
     }
 
     /**
-     * The ball blew up: take it down, switch it off so the
-     * service never retries into the same crash, and write
-     * down why for the next bug hunt.
+     * The ball failed to open: take it down and write down
+     * why. The switch is deliberately NOT touched — the
+     * try-catch already stops any crash, and switching it
+     * off would hide a fixable refusal (a vendor ROM
+     * saying no to the window) behind a switch the user
+     * never touched. Settings shows the recorded reason,
+     * and the next tick retries (backed off to 10 s).
      */
     private fun failBall(e: Exception) {
         try {
             hide()
         } catch (_: Exception) {
         }
-        prefs.floatBallEnabled = false
+        lastShowFailureMillis = SystemClock.elapsedRealtime()
         prefs.floatBallLastError =
             e.javaClass.simpleName + ": " + (e.message ?: "")
         prefs.floatBallLastErrorAtMillis = System.currentTimeMillis()

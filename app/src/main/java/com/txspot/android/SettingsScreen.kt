@@ -234,6 +234,7 @@ fun SettingsScreen(
     // Floating status ball (v1.0.7 F6).
     var floatBallEnabled by remember { mutableStateOf(prefs.floatBallEnabled) }
     var overlayGranted by remember { mutableStateOf(canDrawOverlays(context)) }
+    var ballError by remember { mutableStateOf(prefs.floatBallLastError) }
     // Disguise knobs, shared with the marks page.
     var disguise by remember { mutableStateOf(prefs.disguiseSettings()) }
     var disguiseSpeedIndex by remember {
@@ -306,6 +307,7 @@ fun SettingsScreen(
         // system page and back, so re-read it on entry.
         overlayGranted = canDrawOverlays(context)
         floatBallEnabled = prefs.floatBallEnabled
+        ballError = prefs.floatBallLastError
         disguise = prefs.disguiseSettings()
         // The speed / dwell capsules keep their own index
         // state: re-derive it from the reloaded disguise, or
@@ -791,9 +793,26 @@ fun SettingsScreen(
                     onSelect = { index ->
                         floatBallEnabled = index == 0
                         prefs.floatBallEnabled = floatBallEnabled
+                        if (floatBallEnabled) {
+                            // Fresh attempt: an old failure
+                            // note is stale.
+                            prefs.floatBallLastError = ""
+                            prefs.floatBallLastErrorAtMillis = 0L
+                            ballError = ""
+                        }
                     }
                 )
                 SubNote(stringResource(R.string.float_ball_note))
+                if (ballError.isNotBlank()) {
+                    // A failed open used to switch the ball
+                    // off and leave no trace; now the reason
+                    // is shown here, and the switch stays
+                    // as the user left it.
+                    SubNote(stringResource(R.string.float_ball_error, ballError))
+                    if (ballError.startsWith("SecurityException")) {
+                        SubNote(stringResource(R.string.float_ball_error_security))
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = stringResource(

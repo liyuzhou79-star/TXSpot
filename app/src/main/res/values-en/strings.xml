@@ -362,6 +362,8 @@
     <!-- Floating status ball (v1.0.7 F6) -->
     <string name="float_ball_title">Floating status ball</string>
     <string name="float_ball_note">After mocking starts, a dark ball floats on the desktop: single-point mocking shows the connected time with a pause / resume toggle in the middle — long-press to turn a ring once round it and stop. Route / marks walks show which stop of how many and the live speed; tap the small arrow on its edge to open a menu, where you can pause or end it too. Drag it to move it; it disappears when mocking stops.</string>
+    <string name="float_ball_error">The ball failed to open last time: %1$s</string>
+    <string name="float_ball_error_security">The system refused the overlay. On Meizu phones the overlay permission alone is not enough — also allow “Background pop-ups” in the app settings.</string>
     <string name="float_ball_permission_granted">Overlay permission: granted</string>
     <string name="float_ball_permission_missing">Overlay permission: not granted</string>
     <string name="float_ball_open_permission">Open overlay permission settings</string>

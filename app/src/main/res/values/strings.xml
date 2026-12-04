@@ -362,6 +362,8 @@
     <!-- Floating status ball (v1.0.7 F6) -->
     <string name="float_ball_title">悬浮窗状态球</string>
     <string name="float_ball_note">开始模拟后，桌面上飘一个深色小球：单点模拟显示已连时长、中间点一下暂停／继续，长按转一圈光环就结束；走路线／多标点显示第几站、共几站和速度，点边缘的小箭头展开菜单，也能暂停或结束。拖一下能换位置，停止模拟后小球自己消失。</string>
+    <string name="float_ball_error">悬浮球上次没能打开：%1$s</string>
+    <string name="float_ball_error_security">系统拒绝了悬浮窗。魅族手机只开悬浮窗权限还不够，还需要在应用设置里允许「后台弹出界面」。</string>
     <string name="float_ball_permission_granted">悬浮窗权限：已开启</string>
     <string name="float_ball_permission_missing">悬浮窗权限：未开启</string>
     <string name="float_ball_open_permission">去开启悬浮窗权限</string>

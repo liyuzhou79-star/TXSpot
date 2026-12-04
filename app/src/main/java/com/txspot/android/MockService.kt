@@ -347,7 +347,8 @@ class MockService : Service() {
             updateFloatBallUnsafe()
         } catch (e: Exception) {
             // The ball must never kill the feed or the app:
-            // take it down, switch it off, write down why.
+            // take it down and write down why. Do not
+            // switch it off (see FloatBallManager.failBall).
             // (The manager guards itself too; this catches
             // anything escaping from the model or the
             // service side, e.g. a bad feed state.)
@@ -356,7 +357,6 @@ class MockService : Service() {
             } catch (_: Exception) {
             }
             val prefs = Prefs(this)
-            prefs.floatBallEnabled = false
             prefs.floatBallLastError =
                 e.javaClass.simpleName + ": " + (e.message ?: "")
             prefs.floatBallLastErrorAtMillis = System.currentTimeMillis()
