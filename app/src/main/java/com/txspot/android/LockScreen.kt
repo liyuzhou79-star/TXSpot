@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,8 +69,8 @@ fun LockScreen(onUnlocked: () -> Unit) {
     val scope = rememberCoroutineScope()
     val activity = context as? FragmentActivity
 
-    var entered by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf(false) }
+    var entered by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf(false) }
     var lockoutLeft by remember { mutableStateOf(0) }
     var showForgot by remember { mutableStateOf(false) }
     val shakeX = remember { Animatable(0f) }

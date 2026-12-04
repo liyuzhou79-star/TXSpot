@@ -154,16 +154,16 @@ fun RouteScreen(
             }
         )
     }
-    var customSpeedText by remember {
+    var customSpeedText by rememberSaveable {
         mutableStateOf(if (speedIndex == 3) speedMps.toString() else "")
     }
-    var customSpeedError by remember { mutableStateOf(false) }
+    var customSpeedError by rememberSaveable { mutableStateOf(false) }
     var endMode by remember { mutableStateOf(prefs.draftEndMode) }
     // Saved walks live in the favorites route tab now; this
     // page only writes new ones there.
     var walkConfigs by remember { mutableStateOf(prefs.walkConfigs()) }
     var favorites by remember { mutableStateOf(prefs.favorites()) }
-    var routeName by remember {
+    var routeName by rememberSaveable {
         mutableStateOf(context.getString(R.string.route_default_name, walkConfigs.size + 1))
     }
     var showClearConfirm by remember { mutableStateOf(false) }

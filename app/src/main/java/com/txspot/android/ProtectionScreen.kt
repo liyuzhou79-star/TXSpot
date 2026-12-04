@@ -28,6 +28,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +64,7 @@ fun ProtectionContent() {
     var screenWatchEnabled by remember { mutableStateOf(prefs.screenWatchEnabled) }
     var mediaGranted by remember { mutableStateOf(mediaPermissionGranted(context)) }
     var notifyGranted by remember { mutableStateOf(notificationPermissionGranted(context)) }
-    var pinDialog by remember { mutableStateOf<PinDialogMode?>(null) }
+    var pinDialog by rememberSaveable(stateSaver = pinDialogModeSaver) { mutableStateOf<PinDialogMode?>(null) }
 
     // The two rows below open the system settings page
     // and come back: re-read both states on resume, or
@@ -269,6 +271,15 @@ fun ProtectionContent() {
 private enum class PinDialogMode { SET, CHANGE, VERIFY_OFF }
 
 /**
+ * Value saver (Saver<PinDialogMode?, String>, v1.0.28 F1):
+ * save by name, restore tolerates unknown names.
+ */
+private val pinDialogModeSaver = Saver<PinDialogMode?, String>(
+    save = { it?.name },
+    restore = { name -> name?.let { runCatching { PinDialogMode.valueOf(it) }.getOrNull() } }
+)
+
+/**
  * Open the system app-details page (v1.0.11 F5): the
  * page where the user flips any permission. Never
  * crashes if no app handles the intent — and says so
@@ -358,10 +369,10 @@ private fun PinDialog(
 ) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
-    var step by remember { mutableStateOf(if (mode == PinDialogMode.SET) 1 else 0) }
-    var field by remember { mutableStateOf("") }
-    var firstNew by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var step by rememberSaveable { mutableStateOf(if (mode == PinDialogMode.SET) 1 else 0) }
+    var field by rememberSaveable { mutableStateOf("") }
+    var firstNew by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     val titleRes = when {
         mode == PinDialogMode.SET -> R.string.protection_set_pin

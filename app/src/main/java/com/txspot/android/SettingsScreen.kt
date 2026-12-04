@@ -90,6 +90,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -244,10 +245,10 @@ fun SettingsScreen(
             }
         )
     }
-    var disguiseCustomSpeedText by remember {
+    var disguiseCustomSpeedText by rememberSaveable {
         mutableStateOf(if (disguiseSpeedIndex == 3) disguise.speedMps.toString() else "")
     }
-    var disguiseCustomSpeedError by remember { mutableStateOf(false) }
+    var disguiseCustomSpeedError by rememberSaveable { mutableStateOf(false) }
     var disguiseDwellIndex by remember {
         mutableIntStateOf(
             when (disguise.dwellSeconds) {
@@ -259,10 +260,10 @@ fun SettingsScreen(
             }
         )
     }
-    var disguiseCustomDwellText by remember {
+    var disguiseCustomDwellText by rememberSaveable {
         mutableStateOf(if (disguiseDwellIndex == 4) disguise.dwellSeconds.toString() else "")
     }
-    var disguiseCustomDwellError by remember { mutableStateOf(false) }
+    var disguiseCustomDwellError by rememberSaveable { mutableStateOf(false) }
     var cacheMb by remember { mutableStateOf(formatCacheMb(0)) }
     // Offline packs: how much is downloaded in total.
     var offlineSummary by remember {

@@ -155,11 +155,11 @@ fun MarksScreen(
             }
         )
     }
-    var customSpeedText by remember {
+    var customSpeedText by rememberSaveable {
         mutableStateOf(if (speedIndex == 3) disguise.speedMps.toString() else "")
     }
-    var customSpeedError by remember { mutableStateOf(false) }
-    var templateName by remember {
+    var customSpeedError by rememberSaveable { mutableStateOf(false) }
+    var templateName by rememberSaveable {
         mutableStateOf(context.getString(R.string.marks_template_default_name, walkConfigs.size + 1))
     }
     var showClearConfirm by remember { mutableStateOf(false) }

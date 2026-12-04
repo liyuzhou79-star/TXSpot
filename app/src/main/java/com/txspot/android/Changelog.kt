@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.28",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了一个转屏丢输入的小毛病：坐标、起名、自定义速度这些弹窗里打了一半的字，转一下手机就没了。现在转屏后弹窗还在、打的字也还在。",
+            "逐页扫查了一轮，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed a small rotation bug: text typed halfway into popups (coordinates, names, custom speeds) was lost when rotating the phone. The popup and the typed text now survive rotation.",
+            "Swept every page once more; nothing else new turned up."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.27",
         date = "2026-12-05",
         zh = listOf(

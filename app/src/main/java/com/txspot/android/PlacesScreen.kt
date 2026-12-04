@@ -102,8 +102,13 @@ fun FavoritesScreen(
     // search text are where the user was, not a reset.
     var tab by rememberSaveable { mutableStateOf(0) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var renaming by remember { mutableStateOf<SavedPlace?>(null) }
-    var renamingWalk by remember { mutableStateOf<WalkConfig?>(null) }
+    // Rename targets survive rotation as ids (v1.0.28 F1):
+    // the dialog reopens and the typed name is kept by
+    // NamePlaceDialog's own rememberSaveable below.
+    var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renamingWalkId by rememberSaveable { mutableStateOf<String?>(null) }
+    val renaming = favorites.firstOrNull { it.id == renamingId }
+    val renamingWalk = walkConfigs.firstOrNull { it.id == renamingWalkId }
     // An action waiting on the "GPS may pause" confirm dialog.
     var pendingInterruptAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -269,7 +274,7 @@ fun FavoritesScreen(
                                     prefs.saveFavorites(favorites)
                                     toast(R.string.place_deleted)
                                 },
-                                onRename = { renaming = place }
+                                onRename = { renamingId = place.id }
                             )
                         }
                         item { Spacer(Modifier.height(16.dp)) }
@@ -358,7 +363,7 @@ fun FavoritesScreen(
                                     )
                                 },
                                 onDelete = { deleteWalk(config) },
-                                onRename = { renamingWalk = config }
+                                onRename = { renamingWalkId = config.id }
                             )
                         }
                         item { Spacer(Modifier.height(16.dp)) }
@@ -373,11 +378,11 @@ fun FavoritesScreen(
         NamePlaceDialog(
             titleRes = R.string.rename_place_title,
             initialName = place.name,
-            onDismiss = { renaming = null },
+            onDismiss = { renamingId = null },
             onConfirm = { name ->
                 favorites = renameFavorite(favorites, place.id, name)
                 prefs.saveFavorites(favorites)
-                renaming = null
+                renamingId = null
                 toast(R.string.name_saved)
             }
         )
@@ -387,11 +392,11 @@ fun FavoritesScreen(
         NamePlaceDialog(
             titleRes = R.string.rename_place_title,
             initialName = config.name,
-            onDismiss = { renamingWalk = null },
+            onDismiss = { renamingWalkId = null },
             onConfirm = { name ->
                 walkConfigs = renameWalkConfig(walkConfigs, config.id, name)
                 prefs.saveWalkConfigs(walkConfigs)
-                renamingWalk = null
+                renamingWalkId = null
                 toast(R.string.name_saved)
             }
         )
@@ -778,8 +783,8 @@ fun NamePlaceDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
-    var name by remember { mutableStateOf(initialName) }
-    var error by remember { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    var error by rememberSaveable { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

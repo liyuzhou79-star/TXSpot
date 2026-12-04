@@ -38,6 +38,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,7 +80,7 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     // keeps saying "downloaded" until the user leaves.
     var deleteRefreshUntilMillis by remember { mutableStateOf(0L) }
     var expandedId by remember { mutableStateOf<String?>(null) }
-    var levelDialogFor by remember { mutableStateOf<String?>(null) }
+    var levelDialogFor by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteConfirmFor by remember { mutableStateOf<String?>(null) }
     var customRegion by remember { mutableStateOf(prefs.offlineCustomRegion()) }
 
@@ -602,6 +604,15 @@ private fun OfflinePackageRow(
 }
 
 /** The "pick a detail level" dialog: shown after tapping Download. */
+/**
+ * Value saver (Saver<OfflineLevel, String>, v1.0.28 F1):
+ * save by name, unknown names fall back to MEDIUM.
+ */
+private val offlineLevelSaver = Saver<OfflineLevel, String>(
+    save = { it.name },
+    restore = { name -> runCatching { OfflineLevel.valueOf(name) }.getOrDefault(OfflineLevel.MEDIUM) }
+)
+
 @Composable
 private fun OfflineLevelDialog(
     packageId: String,
@@ -610,11 +621,11 @@ private fun OfflineLevelDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var selected by remember { mutableStateOf(OfflineLevel.MEDIUM) }
+    var selected by rememberSaveable(stateSaver = offlineLevelSaver) { mutableStateOf(OfflineLevel.MEDIUM) }
     // Layers (v1.0.9 F12): standard map on by default,
     // satellite off; at least one must stay checked.
-    var standard by remember { mutableStateOf(true) }
-    var satellite by remember { mutableStateOf(false) }
+    var standard by rememberSaveable { mutableStateOf(true) }
+    var satellite by rememberSaveable { mutableStateOf(false) }
     // Recomputed on every recomposition, so the estimate
     // follows the checkboxes as they change.
     val layers: Set<String> = buildSet {

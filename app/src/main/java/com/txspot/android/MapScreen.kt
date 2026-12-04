@@ -337,17 +337,17 @@ fun MapScreen(
     var mockingSince by remember { mutableStateOf<Long?>(null) }
     var mockingMinutes by remember { mutableStateOf(0) }
     var mockSelected by remember { mutableStateOf(MockManager.isMockAppSelected(context)) }
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var searchResults by remember { mutableStateOf<List<SearchResult>>(emptyList()) }
-    var searchActive by remember { mutableStateOf(false) }
+    var searchActive by rememberSaveable { mutableStateOf(false) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
-    var showCoordinateDialog by remember { mutableStateOf(false) }
+    var showCoordinateDialog by rememberSaveable { mutableStateOf(false) }
     var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
     var favorites by remember { mutableStateOf(prefs.favorites()) }
-    var showNameDialog by remember { mutableStateOf(false) }
+    var showNameDialog by rememberSaveable { mutableStateOf(false) }
     // Save the whole running walk as a walk config.
-    var showWalkNameDialog by remember { mutableStateOf(false) }
+    var showWalkNameDialog by rememberSaveable { mutableStateOf(false) }
     // Follow lock: the map center follows the pin.
     var followLocked by remember { mutableStateOf(false) }
     // Ball-failure banner (v1.0.13 F5): why the ball
@@ -379,9 +379,9 @@ fun MapScreen(
     var pendingMarksWalk by rememberSaveable(stateSaver = pendingMarksWalkSaver) {
         mutableStateOf<PendingMarksWalk?>(null)
     }
-    var showAutoStopDialog by remember { mutableStateOf(false) }
+    var showAutoStopDialog by rememberSaveable { mutableStateOf(false) }
     // First-start battery-whitelist guide, shown once.
-    var showBatteryGuide by remember { mutableStateOf(false) }
+    var showBatteryGuide by rememberSaveable { mutableStateOf(false) }
     // "Start in order" from the marks banner, waiting on
     // the GPS-may-pause confirm (v1.0.6 F3).
     var showMarksInterruptConfirm by remember { mutableStateOf(false) }
@@ -2363,9 +2363,9 @@ fun CoordinateDialog(
     onDismiss: () -> Unit,
     onConfirm: (LocationPoint) -> Unit
 ) {
-    var latText by remember { mutableStateOf(String.format(java.util.Locale.US, "%.6f", initial.latitude)) }
-    var lonText by remember { mutableStateOf(String.format(java.util.Locale.US, "%.6f", initial.longitude)) }
-    var error by remember { mutableStateOf(false) }
+    var latText by rememberSaveable { mutableStateOf(String.format(java.util.Locale.US, "%.6f", initial.latitude)) }
+    var lonText by rememberSaveable { mutableStateOf(String.format(java.util.Locale.US, "%.6f", initial.longitude)) }
+    var error by rememberSaveable { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2448,13 +2448,13 @@ fun AutoStopDialog(
         60 -> 4
         else -> 5
     }
-    var selected by remember { mutableStateOf(initialIndex) }
-    var customText by remember {
+    var selected by rememberSaveable { mutableStateOf(initialIndex) }
+    var customText by rememberSaveable {
         mutableStateOf(
             if (initialIndex == 5) (initialMinutes ?: 0).toString() else ""
         )
     }
-    var error by remember { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
