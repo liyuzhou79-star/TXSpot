@@ -66,6 +66,40 @@ class UpdateCheckTest {
     }
 
     @Test
+    fun parseLatestTagFromLocation_readsTag() {
+        assertEquals(
+            "v1.0.8",
+            parseLatestTagFromLocation(
+                "https://github.com/liyuzhou79-star/TXSpot/releases/tag/v1.0.8"
+            )
+        )
+        assertEquals(
+            "v1.0.7.1",
+            parseLatestTagFromLocation("/x/y/releases/tag/v1.0.7.1")
+        )
+        assertNull(
+            parseLatestTagFromLocation(
+                "https://github.com/liyuzhou79-star/TXSpot/releases"
+            )
+        )
+        assertNull(
+            parseLatestTagFromLocation(
+                "https://github.com/liyuzhou79-star/TXSpot/releases/tag/"
+            )
+        )
+        assertNull(parseLatestTagFromLocation(null))
+        assertNull(parseLatestTagFromLocation(""))
+    }
+
+    @Test
+    fun classifyUpdateError_rateLimited_passesThrough() {
+        assertTrue(
+            classifyUpdateError(UpdateCheckFailure.RateLimited())
+                is UpdateCheckFailure.RateLimited
+        )
+    }
+
+    @Test
     fun githubErrorMessage_rateLimit_detected() {
         val json = "{\"message\":\"API rate limit exceeded for 1.2.3.4. (But here's the good news: Authenticated requests get a higher rate limit. Check out the documentation for more details.)\",\"documentation_url\":\"https://docs.github.com\"}"
         val message = githubErrorMessage(json)

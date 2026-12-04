@@ -345,7 +345,9 @@
     <string name="update_check_no_network">No network — can’t reach GitHub. Please check your connection and try again.</string>
     <string name="update_check_timeout">The check timed out (no reply in 10 seconds). Please try again on another network.</string>
     <string name="update_check_github">GitHub returned an error (%1$d). Please try again later.</string>
-    <string name="update_check_rate_limit">Checked too often — GitHub won’t allow another check right now. Please try again in a while.</string>
+    <string name="update_check_rate_limit">GitHub rate limit hit (the shared outgoing IP is used up by others). Try again in a while.</string>
+    <string name="update_notes_rate_limited">Couldn’t load the changelog this time: GitHub rate limit. Tap “Download” to see it on GitHub.</string>
+    <string name="update_notes_unavailable">Couldn’t load the changelog this time. Tap “Download” to see it on GitHub.</string>
     <string name="changelog_title">View version history</string>
     <string name="changelog_current">Current version</string>
     <string name="changelog_history">Version history</string>

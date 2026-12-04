@@ -12,16 +12,23 @@ import java.net.UnknownHostException
 /**
  * Check for updates against GitHub Releases (v1.0.4).
  * The version compare and the JSON parse are pure and
- * unit-tested; only [fetchLatestRelease] touches the
- * network, with a 10 second connect and read timeout, and
- * it never fails silently — every failure comes back as a
- * Result.failure the caller must show.
+ * unit-tested; only [fetchLatestRelease] and
+ * [fetchReleaseNotes] touch the network, with a 10 second
+ * connect and read timeout, and they never fail silently —
+ * every failure comes back as a Result.failure the caller
+ * must show.
  */
 data class LatestRelease(
     val tag: String,
     val name: String,
     val body: String,
-    val htmlUrl: String
+    val htmlUrl: String,
+    /**
+     * Why the changelog is missing (v1.0.7.1): the tag came
+     * from the redirect, the notes fetch failed. Null when
+     * the notes loaded, or when there are none to show.
+     */
+    val notesFailure: UpdateCheckFailure? = null
 )
 
 /**
@@ -74,6 +81,22 @@ fun parseLatestRelease(json: String): LatestRelease? {
     }
 }
 
+/**
+ * Pure: pull the release tag out of a /releases/latest
+ * redirect Location
+ * ("https://github.com/<owner>/<repo>/releases/tag/v1.0.8").
+ * Null when the Location is not a release tag at all.
+ */
+fun parseLatestTagFromLocation(location: String?): String? {
+    if (location.isNullOrBlank()) return null
+    val marker = "/releases/tag/"
+    val index = location.indexOf(marker)
+    if (index < 0) return null
+    val tag = location.substring(index + marker.length)
+        .substringBefore("?").substringBefore("#").trim()
+    return tag.takeIf { it.isNotEmpty() }
+}
+
 /** Why an update check failed, so the UI can say the real reason instead of one blanket line. */
 sealed class UpdateCheckFailure(message: String) : Exception(message) {
     /** Nothing reachable: no network, DNS dead, or the connection refused. */
@@ -88,10 +111,19 @@ sealed class UpdateCheckFailure(message: String) : Exception(message) {
 
     /** GitHub answered 200, but the body is not a release. */
     class BadResponse : UpdateCheckFailure("bad release JSON")
+
+    /**
+     * GitHub is rate-limiting the check. The app's own taps
+     * are rare — one tap, one request, no background
+     * re-checks — so when this fires on a shared outgoing
+     * IP, the quota was eaten by other people, not by
+     * tapping too often.
+     */
+    class RateLimited : UpdateCheckFailure("GitHub rate limit")
 }
 
 /**
- * Pure: sort an exception into one of the four failures. A
+ * Pure: sort an exception into one of the failures. A
  * timeout is a timeout, not "no network"; anything else
  * from the socket layer means the phone could not reach
  * GitHub at all.
@@ -117,18 +149,92 @@ fun githubErrorMessage(json: String): String? {
 fun isRateLimitMessage(message: String?): Boolean =
     message != null && message.contains("rate limit", ignoreCase = true)
 
-/** GET the latest TXSpot release from GitHub. Runs on the caller's thread. */
+/**
+ * GET the latest TXSpot release tag from GitHub. Runs on
+ * the caller's thread.
+ *
+ * v1.0.7.1: the tag comes from the github.com
+ * /releases/latest redirect, not the api.github.com
+ * endpoint — the web redirect costs no API quota, so a
+ * shared outgoing IP's 60/hour API budget can no longer
+ * block the check. The redirect only carries the tag
+ * (name = tag, body empty): the changelog still comes
+ * from the API, but only when an update really exists
+ * (see fetchReleaseNotes).
+ */
 fun fetchLatestRelease(): Result<LatestRelease> {
     return try {
-        val url = URL("https://api.github.com/repos/liyuzhou79-star/TXSpot/releases/latest")
+        val url = URL("https://github.com/liyuzhou79-star/TXSpot/releases/latest")
         val connection = url.openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
+        // Follow the redirect by hand: the Location header
+        // is the answer. Letting the client follow it would
+        // fetch the whole release page for nothing.
+        connection.instanceFollowRedirects = false
         // Every tap re-checks online: never serve a cached
         // answer, from this device or from a carrier proxy
-        // in the middle (GitHub's own response carries a
-        // max-age, so without this a stale copy can stand
-        // in for the real latest release).
+        // in the middle.
+        connection.useCaches = false
+        connection.setRequestProperty("User-Agent", "TXSpot")
+        connection.setRequestProperty("Cache-Control", "no-cache")
+        connection.setRequestProperty("Pragma", "no-cache")
+        try {
+            val code = connection.responseCode
+            if (code == HttpURLConnection.HTTP_FORBIDDEN || code == 429) {
+                return Result.failure(UpdateCheckFailure.RateLimited())
+            }
+            if (code != HttpURLConnection.HTTP_MOVED_PERM &&
+                code != HttpURLConnection.HTTP_MOVED_TEMP &&
+                code != HttpURLConnection.HTTP_SEE_OTHER &&
+                code != 307 && code != 308
+            ) {
+                return Result.failure(
+                    if (code == HttpURLConnection.HTTP_OK) {
+                        UpdateCheckFailure.BadResponse()
+                    } else {
+                        UpdateCheckFailure.HttpStatus(code, null)
+                    }
+                )
+            }
+            val tag = parseLatestTagFromLocation(
+                connection.getHeaderField("Location")
+            )
+            if (tag == null) {
+                return Result.failure(UpdateCheckFailure.BadResponse())
+            }
+            Result.success(
+                LatestRelease(
+                    tag = tag,
+                    name = tag,
+                    body = "",
+                    htmlUrl = "https://github.com/liyuzhou79-star/TXSpot/releases/tag/$tag"
+                )
+            )
+        } finally {
+            connection.disconnect()
+        }
+    } catch (e: Exception) {
+        // Never swallow coroutine cancellation as a
+        // "failure": the caller must see the cancel.
+        if (e is CancellationException) throw e
+        Result.failure(classifyUpdateError(e))
+    }
+}
+
+/**
+ * One API call for the changelog of [tag], only when an
+ * update really exists. The tag check above costs no API
+ * quota; this is the single API request per update found.
+ * A rate limit here does not hide the update — the caller
+ * still shows the new version, just without its notes.
+ */
+fun fetchReleaseNotes(tag: String): Result<LatestRelease> {
+    return try {
+        val url = URL("https://api.github.com/repos/liyuzhou79-star/TXSpot/releases/tags/$tag")
+        val connection = url.openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
         connection.useCaches = false
         connection.setRequestProperty("Accept", "application/vnd.github+json")
         connection.setRequestProperty("User-Agent", "TXSpot")
@@ -145,8 +251,14 @@ fun fetchLatestRelease(): Result<LatestRelease> {
                 } catch (_: Exception) {
                     null
                 }
+                val message = errorBody?.let { githubErrorMessage(it) }
+                if ((code == HttpURLConnection.HTTP_FORBIDDEN || code == 429) &&
+                    isRateLimitMessage(message)
+                ) {
+                    return Result.failure(UpdateCheckFailure.RateLimited())
+                }
                 return Result.failure(
-                    UpdateCheckFailure.HttpStatus(code, errorBody?.let { githubErrorMessage(it) })
+                    UpdateCheckFailure.HttpStatus(code, message)
                 )
             }
             val body = connection.inputStream.bufferedReader().use { it.readText() }

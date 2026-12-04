@@ -418,4 +418,18 @@ class Prefs(context: Context) {
     var floatBallY: Int
         get() = prefs.getInt("float_ball_y", -1)
         set(value) = prefs.edit().putInt("float_ball_y", value).apply()
+
+    /**
+     * Why the ball last failed to open (v1.0.7.1 hotfix).
+     * The ball switches itself off on any error so the
+     * service never retries into the same crash; this is
+     * the note it leaves behind. Empty = never failed.
+     */
+    var floatBallLastError: String
+        get() = prefs.getString("float_ball_last_error", "") ?: ""
+        set(value) = prefs.edit().putString("float_ball_last_error", value).apply()
+
+    var floatBallLastErrorAtMillis: Long
+        get() = prefs.getLong("float_ball_last_error_at", 0L)
+        set(value) = prefs.edit().putLong("float_ball_last_error_at", value).apply()
 }

@@ -446,7 +446,25 @@ fun SettingsScreen(
                 val release = result.getOrNull()
                 if (release != null) {
                     if (isNewerVersion(release.tag, BuildConfig.VERSION_NAME)) {
-                        updateDialog = release
+                        // The redirect only carries the tag:
+                        // one API call fetches the changelog
+                        // for the dialog, only now that an
+                        // update really exists. If that call
+                        // is rate-limited the update is still
+                        // real — the dialog says so, and the
+                        // notes just say they could not load.
+                        val notes = withContext(Dispatchers.IO) {
+                            fetchReleaseNotes(release.tag)
+                        }
+                        val full = notes.getOrNull()
+                        updateDialog = if (full != null) {
+                            full
+                        } else {
+                            release.copy(
+                                notesFailure = notes.exceptionOrNull()
+                                    as? UpdateCheckFailure
+                            )
+                        }
                     } else {
                         toast(R.string.update_latest)
                     }
@@ -454,10 +472,13 @@ fun SettingsScreen(
                     // Say the real reason, not one blanket
                     // line: no network, a timeout, GitHub's
                     // own error (rate limit above all — the
-                    // unauthenticated API is capped at 60
-                    // checks an hour per IP) and a bad
-                    // response are four different problems.
+                    // check itself no longer eats API quota,
+                    // but a shared outgoing IP can still be
+                    // over the limit) and a bad response are
+                    // four different problems.
                     when (val failure = result.exceptionOrNull()) {
+                        is UpdateCheckFailure.RateLimited ->
+                            toast(R.string.update_check_rate_limit)
                         is UpdateCheckFailure.HttpStatus ->
                             if (isRateLimitMessage(failure.githubMessage)) {
                                 toast(R.string.update_check_rate_limit)
@@ -1193,7 +1214,24 @@ fun SettingsScreen(
             title = {
                 Text(stringResource(R.string.update_available_title, release.tag))
             },
-            text = { Text(release.body.take(500)) },
+            text = {
+                if (release.body.isNotBlank()) {
+                    Text(release.body.take(500))
+                } else {
+                    // The tag came from the redirect; the
+                    // notes fetch failed, so say why instead
+                    // of showing an empty box.
+                    Text(
+                        stringResource(
+                            if (release.notesFailure is UpdateCheckFailure.RateLimited) {
+                                R.string.update_notes_rate_limited
+                            } else {
+                                R.string.update_notes_unavailable
+                            }
+                        )
+                    )
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     updateDialog = null

@@ -343,6 +343,27 @@ class MockService : Service() {
      * permission granted mid-feed shows the ball.
      */
     private fun updateFloatBall() {
+        try {
+            updateFloatBallUnsafe()
+        } catch (e: Exception) {
+            // The ball must never kill the feed or the app:
+            // take it down, switch it off, write down why.
+            // (The manager guards itself too; this catches
+            // anything escaping from the model or the
+            // service side, e.g. a bad feed state.)
+            try {
+                hideFloatBall()
+            } catch (_: Exception) {
+            }
+            val prefs = Prefs(this)
+            prefs.floatBallEnabled = false
+            prefs.floatBallLastError =
+                e.javaClass.simpleName + ": " + (e.message ?: "")
+            prefs.floatBallLastErrorAtMillis = System.currentTimeMillis()
+        }
+    }
+
+    private fun updateFloatBallUnsafe() {
         if (!isRunning || !Prefs(this).floatBallEnabled || !canDrawOverlays(this)) {
             hideFloatBall()
             return

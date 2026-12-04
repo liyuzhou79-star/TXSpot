@@ -83,6 +83,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import com.txspot.android.ui.theme.TXSpotTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -138,6 +142,30 @@ private class BallLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner {
     override val savedStateRegistry: SavedStateRegistry
         get() = savedStateRegistryController.savedStateRegistry
     fun handle(event: Lifecycle.Event) = registry.handleLifecycleEvent(event)
+
+    /**
+     * Attach the saved-state registry while the lifecycle
+     * is still INITIALIZED. Without this the registry is
+     * never restored, and the first composition throws
+     * IllegalStateException out of
+     * consumeRestoredStateForKey — that uncaught throw in
+     * the recomposer killed the whole process on v1.0.7,
+     * and START_STICKY restarted the service straight
+     * into the same crash, so the app could not be opened
+     * at all. Must run before any lifecycle event.
+     */
+    fun attachSavedState() = savedStateRegistryController.performAttach()
+}
+
+/**
+ * The ball's third owner: Compose also wants a
+ * ViewModelStoreOwner in the view tree (a ComponentActivity
+ * normally supplies all three). The ball never uses a
+ * ViewModel, but the owner must exist so nothing in the
+ * composition has to guess.
+ */
+private class BallViewModelStoreOwner : ViewModelStoreOwner {
+    override val viewModelStore = ViewModelStore()
 }
 
 /**
@@ -203,23 +231,51 @@ class FloatBallManager(
     /** Push new content; shows the ball the first time it is called. */
     fun update(ui: FloatBallUi) {
         uiState = ui
-        if (composeView == null) show()
+        if (composeView == null) {
+            try {
+                show()
+            } catch (e: Exception) {
+                failBall(e)
+            }
+        }
     }
 
+    /**
+     * Show the ball. Any failure here must never kill the
+     * service (and with it the whole app process): the
+     * ball goes down, its switch goes off, and the reason
+     * is written down, so the feed and the home screen
+     * keep working.
+     */
     fun show() {
         if (composeView != null) return
         if (!canDrawOverlays(service)) return
+        try {
+            showUnsafe()
+        } catch (e: Exception) {
+            failBall(e)
+        }
+    }
+
+    private fun showUnsafe() {
         val (x, y) = initialAnchor()
         anchorX = x
         anchorY = y
         tabOnLeft = anchorX + containerPx / 2 < screenW / 2
         val view = ComposeView(service)
         val ballOwner = BallLifecycleOwner()
-        owner = ballOwner
-        val rec = Recomposer(AndroidUiDispatcher.Main)
-        recomposer = rec
+        // Owners first, lifecycle to RESUMED second, content
+        // last: the first composition must run after the
+        // saved-state registry is restored, or it throws.
+        ballOwner.attachSavedState()
         view.setViewTreeLifecycleOwner(ballOwner)
         view.setViewTreeSavedStateRegistryOwner(ballOwner)
+        view.setViewTreeViewModelStoreOwner(BallViewModelStoreOwner())
+        ballOwner.handle(Lifecycle.Event.ON_CREATE)
+        ballOwner.handle(Lifecycle.Event.ON_START)
+        ballOwner.handle(Lifecycle.Event.ON_RESUME)
+        val rec = Recomposer(AndroidUiDispatcher.Main)
+        recomposer = rec
         view.compositionContext = rec
         view.setContent {
             TXSpotTheme {
@@ -253,6 +309,11 @@ class FloatBallManager(
             this.y = y
         }
         params = p
+        // Assigned before addView on purpose: if the add
+        // throws, the catch in show() can still tear the
+        // view, the recomposer and the lifecycle down.
+        composeView = view
+        owner = ballOwner
         recomposeJob = scope.launch { rec.runRecomposeAndApplyChanges() }
         tickerJob = scope.launch {
             while (true) {
@@ -260,26 +321,59 @@ class FloatBallManager(
                 delay(1000)
             }
         }
-        ballOwner.handle(Lifecycle.Event.ON_CREATE)
-        ballOwner.handle(Lifecycle.Event.ON_START)
-        ballOwner.handle(Lifecycle.Event.ON_RESUME)
-        // Assigned before addView on purpose: if the add
-        // throws, hide() below can still tear the view,
-        // the recomposer and the lifecycle down.
-        composeView = view
+        // The permission may have been revoked between the
+        // check and the add, or a vendor ROM may refuse
+        // the overlay: that throws out to show(), which
+        // takes the ball down and switches it off — the
+        // feed itself is unaffected.
+        windowManager.addView(view, p)
+    }
+
+    /**
+     * The ball blew up: take it down, switch it off so the
+     * service never retries into the same crash, and write
+     * down why for the next bug hunt.
+     */
+    private fun failBall(e: Exception) {
         try {
-            windowManager.addView(view, p)
-        } catch (_: Exception) {
-            // The permission was revoked between the check
-            // and the add, or a vendor ROM refuses the
-            // overlay: stay silent, the feed itself is
-            // unaffected.
             hide()
-            return
+        } catch (_: Exception) {
         }
+        prefs.floatBallEnabled = false
+        prefs.floatBallLastError =
+            e.javaClass.simpleName + ": " + (e.message ?: "")
+        prefs.floatBallLastErrorAtMillis = System.currentTimeMillis()
     }
 
     fun hide() {
+        // Tear-down must never throw: a dying ball must not
+        // take the service down with it.
+        try {
+            hideUnsafe()
+        } catch (_: Exception) {
+            try {
+                recomposeJob?.cancel()
+            } catch (_: Exception) {
+            }
+            try {
+                tickerJob?.cancel()
+            } catch (_: Exception) {
+            }
+            try {
+                recomposer?.close()
+            } catch (_: Exception) {
+            }
+            composeView = null
+            params = null
+            owner = null
+            recomposer = null
+            recomposeJob = null
+            tickerJob = null
+            expanded = false
+        }
+    }
+
+    private fun hideUnsafe() {
         val view = composeView ?: return
         composeView = null
         params = null

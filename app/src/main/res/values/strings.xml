@@ -345,7 +345,9 @@
     <string name="update_check_no_network">没连上网，连不上 GitHub，请检查网络后重试</string>
     <string name="update_check_timeout">检查超时了（10 秒没回音），请换个网络再试一次</string>
     <string name="update_check_github">GitHub 那边出了问题（%1$d），请稍后再试一次</string>
-    <string name="update_check_rate_limit">查得太频繁了，GitHub 暂时不让查，请过一会儿再试</string>
+    <string name="update_check_rate_limit">GitHub 限额了（共享出口 IP 被别人占满了），过一会儿再查</string>
+    <string name="update_notes_rate_limited">更新内容这次没拉到：GitHub 限额了，点“去下载”去 GitHub 页面看。</string>
+    <string name="update_notes_unavailable">更新内容这次没拉到，点“去下载”去 GitHub 页面看。</string>
     <string name="changelog_title">查看历史版本</string>
     <string name="changelog_current">当前版本</string>
     <string name="changelog_history">历史版本</string>

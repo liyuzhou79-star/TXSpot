@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.7.1",
+        date = "2026-12-04",
+        zh = listOf(
+            "修好了悬浮窗状态球一开就闪退：以前给完悬浮窗权限、球一飘出来就闪退，再进 App 也进不去了；现在球稳稳飘着，万一哪天球再出问题，它会自己关掉开关、不连累主界面。",
+            "检查更新不再吃 GitHub 的限额：以前每次查都走限额 60 次／小时的接口，共享出口 IP 被别人占满了就查不了；现在先走不吃限额的网页跳转拿版本号，有新版才拉一次更新内容，限额了也会明说。",
+        ),
+        en = listOf(
+            "Fixed the floating status ball crashing the app: granting the overlay permission used to crash the app the moment the ball appeared, and it could not be opened again afterwards. The ball now shows properly, and if it ever fails again it switches itself off instead of taking the app down with it.",
+            "Update check no longer eats GitHub's rate limit: every check used to hit the API capped at 60 requests an hour, which a shared outgoing IP could use up. The version now comes from a quota-free web redirect, and the changelog is fetched only when an update really exists; a rate limit is now reported plainly.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.7",
         date = "2026-12-04",
         zh = listOf(
