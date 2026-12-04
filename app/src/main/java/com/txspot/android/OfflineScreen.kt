@@ -67,23 +67,41 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     var deleteConfirmFor by remember { mutableStateOf<String?>(null) }
     var customRegion by remember { mutableStateOf(prefs.offlineCustomRegion()) }
 
-    fun refresh() {
+    fun refreshStates() {
         states = prefs.offlineStates()
-        cacheMb = formatCacheMb(dirSizeBytes(osmdroidCacheDir(context)))
         customRegion = prefs.offlineCustomRegion()
+    }
+
+    /**
+     * The cache total is a full recursive walk of the
+     * tile cache: thousands of files. It must not run on
+     * the main thread every second while a download runs
+     * (v1.0.10 F2) — the states refresh stays at 1 s,
+     * the size only every 10th tick.
+     */
+    fun refreshCache() {
+        cacheMb = formatCacheMb(dirSizeBytes(osmdroidCacheDir(context)))
+    }
+
+    fun refresh() {
+        refreshStates()
+        refreshCache()
     }
 
     // While a download runs, the states on disk change
     // under us: poll once a second so the progress bar
     // moves without leaving the page.
     LaunchedEffect(Unit) {
+        var ticks = 0
         while (true) {
             delay(1000)
             if (prefs.offlineStates().any {
                     it.status == OfflinePackageStatus.DOWNLOADING
                 }
             ) {
-                refresh()
+                refreshStates()
+                ticks++
+                if (ticks % 10 == 0) refreshCache()
             }
         }
     }
@@ -99,7 +117,12 @@ fun OfflineContent(onPickRegion: () -> Unit) {
             // second must still see the running job, or it
             // starts a second download that the service
             // silently drops (v1.0.9 F7).
-            OfflineDownloadService.currentJob != null
+            OfflineDownloadService.currentJob != null ||
+            // A delete is running too: downloads and
+            // deletes share one foreground notification,
+            // and a delete's stopForeground would yank a
+            // download out of the foreground (v1.0.10 F1).
+            OfflineDownloadService.deletingJob != null
 
     fun requestDownload(packageId: String) {
         if (anyDownloading()) {
@@ -521,6 +544,11 @@ private fun OfflinePackageRow(
                                     hapticClick(context)
                                     onDelete()
                                 },
+                                // A delete while another pack
+                                // downloads used to vanish
+                                // silently in the service
+                                // (v1.0.10 F1): grey it out.
+                                enabled = !downloading,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(stringResource(R.string.offline_delete))

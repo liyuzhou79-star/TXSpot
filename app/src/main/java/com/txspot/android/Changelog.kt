@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.10",
+        date = "2026-12-04",
+        zh = listOf(
+            "修了几个小毛病：下一个地图包时点另一个已下包的删除，以前确认框关了、包还在，也没任何提示，现在删不掉会明说、按钮也会灰掉；删除进行中再点下载也不会把下载顶出前台了；离线页下载时每秒扫一遍整个地图缓存、界面一卡一卡的，现在缓存大小改成 10 秒刷一次；半夜定时响、屏幕灭着开始模拟时，悬浮窗状态球被拦住了也不会再悄悄没了——开屏后会重新检查，没出来就记下原因、10 秒后再试。",
+        ),
+        en = listOf(
+            "A few small fixes: deleting a downloaded map pack while another one was downloading used to close the confirm dialog and do nothing at all — it now says so and the button is greyed out; starting a download mid-delete no longer knocks the download out of the foreground; the offline page used to walk the whole tile cache on the main thread every second while downloading, which made it stutter — the cache size now refreshes every 10 seconds; and when a timer fires at night with the screen off, a refused floating ball no longer vanishes silently — it is re-checked once the screen is on, the reason is recorded, and it retries after 10 seconds.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.9",
         date = "2026-12-04",
         zh = listOf(

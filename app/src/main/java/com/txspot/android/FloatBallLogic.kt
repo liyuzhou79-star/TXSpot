@@ -110,3 +110,25 @@ fun shouldShowBallVendorHint(
         error.startsWith("SecurityException") ||
         error.startsWith("WindowNotShown")
 }
+
+/**
+ * Backstop for the 1.5 s show check (v1.0.10 F3): the
+ * feed can start while the screen is off (a timer
+ * firing at night), and nothing lays out then — the
+ * one-shot check gives up, and update() never retries
+ * once the view exists. Judge on later ticks instead:
+ * screen on, more than 2 s since addView, still no size
+ * means the window never showed.
+ */
+fun shouldFailBallNotShown(
+    nowMillis: Long,
+    shownAtMillis: Long,
+    screenInteractive: Boolean,
+    width: Int,
+    height: Int
+): Boolean {
+    if (!screenInteractive) return false
+    if (shownAtMillis <= 0L) return false
+    if (nowMillis - shownAtMillis < 2000L) return false
+    return width == 0 || height == 0
+}

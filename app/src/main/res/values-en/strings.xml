@@ -438,6 +438,8 @@
     <string name="offline_delete_confirm_title">Delete this map pack?</string>
     <string name="offline_delete_confirm_text">The area will need the network again until it is downloaded once more.</string>
     <string name="offline_downloading_other">Another pack is downloading — wait for it to finish</string>
+    <string name="offline_delete_busy">Another map pack is downloading — try deleting again in a moment</string>
+    <string name="offline_download_delete_busy">A map pack is being deleted — try downloading again in a moment</string>
     <string name="continent_asia">Asia</string>
     <string name="continent_europe">Europe</string>
     <string name="continent_north_america">North America</string>

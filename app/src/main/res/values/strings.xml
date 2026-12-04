@@ -438,6 +438,8 @@
     <string name="offline_delete_confirm_title">删除这个地图包？</string>
     <string name="offline_delete_confirm_text">删掉后这个区域的地图又要联网才能看了。</string>
     <string name="offline_downloading_other">正在下载别的包，请等它下完</string>
+    <string name="offline_delete_busy">正在下载别的地图包，稍后再删</string>
+    <string name="offline_download_delete_busy">正在删除地图包，稍后再下</string>
     <string name="continent_asia">亚洲</string>
     <string name="continent_europe">欧洲</string>
     <string name="continent_north_america">北美洲</string>

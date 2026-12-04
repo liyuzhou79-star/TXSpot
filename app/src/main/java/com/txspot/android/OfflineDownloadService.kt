@@ -71,6 +71,18 @@ class OfflineDownloadService : Service() {
         var currentJob: String? = null
             private set
 
+        /**
+         * A delete currently running: a package id, or null.
+         * Deletes do not set currentJob, so without this a
+         * download could start mid-delete — and the
+         * delete's stopForeground(true) at the end would
+         * yank the download out of the foreground — and
+         * two deletes could run at once (v1.0.10 F1).
+         */
+        @Volatile
+        var deletingJob: String? = null
+            private set
+
         fun startPackage(
             context: Context,
             packageId: String,
@@ -193,12 +205,20 @@ class OfflineDownloadService : Service() {
             }
             ACTION_DELETE -> {
                 val id = intent.getStringExtra(EXTRA_PACKAGE_ID) ?: return START_NOT_STICKY
-                if (currentJob != null) return START_NOT_STICKY
+                if (currentJob != null || deletingJob != null) {
+                    // Same silent-drop class as v1.0.9 F7: a
+                    // tap that does nothing and says nothing
+                    // (v1.0.10 F1).
+                    toastMain(R.string.offline_delete_busy)
+                    return START_NOT_STICKY
+                }
+                deletingJob = id
                 startForeground(NOTIFICATION_ID, buildNotification(id, 0, 1, deleting = true))
                 jobThread = Thread {
                     try {
                         runDelete(id)
                     } finally {
+                        deletingJob = null
                         stopSelf()
                     }
                 }.also { it.start() }
@@ -239,6 +259,13 @@ class OfflineDownloadService : Service() {
             // through the 1 s state lag must say so instead
             // of vanishing silently (v1.0.9 F7).
             toastMain(R.string.offline_downloading_other)
+            return
+        }
+        if (deletingJob != null) {
+            // A download started mid-delete would lose
+            // its foreground status when the delete ends
+            // (v1.0.10 F1).
+            toastMain(R.string.offline_download_delete_busy)
             return
         }
         if (!hasNetwork(this)) {

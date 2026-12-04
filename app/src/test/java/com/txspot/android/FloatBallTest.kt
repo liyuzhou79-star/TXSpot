@@ -101,4 +101,26 @@ class FloatBallTest {
         assertFalse(shouldShowBallVendorHint("IllegalStateException: x", "Xiaomi", ""))
         assertFalse(shouldShowBallVendorHint("", "Meizu", "Flyme 10"))
     }
+
+    @Test
+    fun notShown_screenOff_neverFails() {
+        assertFalse(shouldFailBallNotShown(100_000L, 90_000L, false, 0, 0))
+    }
+
+    @Test
+    fun notShown_withinGrace_neverFails() {
+        assertFalse(shouldFailBallNotShown(101_999L, 100_000L, true, 0, 0))
+    }
+
+    @Test
+    fun notShown_afterGrace_zeroSize_fails() {
+        assertTrue(shouldFailBallNotShown(102_000L, 100_000L, true, 0, 0))
+        assertTrue(shouldFailBallNotShown(105_000L, 100_000L, true, 200, 0))
+    }
+
+    @Test
+    fun notShown_afterGrace_hasSize_ok() {
+        assertFalse(shouldFailBallNotShown(105_000L, 100_000L, true, 200, 200))
+        assertFalse(shouldFailBallNotShown(105_000L, 0L, true, 0, 0))
+    }
 }

@@ -229,6 +229,13 @@ class FloatBallManager(
     /** When the last open failed, for the 10 s retry back-off. */
     private var lastShowFailureMillis = 0L
 
+    /**
+     * When the current view went up (elapsedRealtime),
+     * for the not-shown backstop (v1.0.10 F3). 0 when no
+     * view is up.
+     */
+    private var shownAtMillis = 0L
+
     /** Anchor = top-left of the collapsed window, in screen pixels. */
     private var anchorX = -1
     private var anchorY = -1
@@ -248,6 +255,26 @@ class FloatBallManager(
             } catch (e: Exception) {
                 failBall(e)
             }
+            return
+        }
+        // Backstop for the 1.5 s show check (v1.0.10 F3):
+        // the feed can start while the screen is off (a
+        // timer firing at night) — the one-shot check
+        // gives up then, and nothing would ever judge the
+        // window again. On later ticks, with the screen
+        // on and 2 s gone, a view with no size still
+        // means it never showed: record it and retry.
+        val view = composeView ?: return
+        val power = service.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val interactive = power?.isInteractive ?: true
+        if (shouldFailBallNotShown(
+                SystemClock.elapsedRealtime(), shownAtMillis, interactive,
+                view.width, view.height
+            )
+        ) {
+            failBallWithMessage(
+                "WindowNotShown: 悬浮窗加进去了但一直没有显示出来，系统可能把它拦住了"
+            )
         }
     }
 
@@ -337,6 +364,9 @@ class FloatBallManager(
         // takes the ball down and records why — the
         // feed itself is unaffected.
         windowManager.addView(view, p)
+        // When this view went up, for the not-shown
+        // backstop in update() (v1.0.10 F3).
+        shownAtMillis = SystemClock.elapsedRealtime()
         // It is up: any earlier failure note is stale.
         prefs.floatBallLastError = ""
         prefs.floatBallLastErrorAtMillis = 0L
@@ -427,6 +457,7 @@ class FloatBallManager(
             recomposer = null
             recomposeJob = null
             tickerJob = null
+            shownAtMillis = 0L
             expanded = false
         }
     }
@@ -447,6 +478,7 @@ class FloatBallManager(
         recomposeJob = null
         tickerJob?.cancel()
         tickerJob = null
+        shownAtMillis = 0L
         cancelRing()
         // A pending "did it show" check must not fire
         // after a deliberate hide and judge the next ball.
