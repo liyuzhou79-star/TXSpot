@@ -382,6 +382,7 @@ class MockService : Service() {
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
+        Prefs(this).feedWasRunning = false
         clearRouteState()
         clearMarksState()
         Prefs(this).saveActiveMock(null)
@@ -683,6 +684,7 @@ class MockService : Service() {
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
+        Prefs(this).feedWasRunning = false
         val name = marksNameStr
         clearMarksState()
         Prefs(this).autoStopAtMillis = 0L
@@ -748,6 +750,7 @@ class MockService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
         MockManager.start(this, point)
         isRunning = true
+        Prefs(this).feedWasRunning = true
         handler.removeCallbacks(feedTask)
         handler.post(feedTask)
     }
@@ -793,6 +796,7 @@ class MockService : Service() {
         MockManager.start(this, point)
         setRouteStatics(true, name, stops, point, routeDistance, routeTotal, speed)
         isRunning = true
+        Prefs(this).feedWasRunning = true
         handler.removeCallbacks(feedTask)
         handler.post(feedTask)
     }
@@ -859,6 +863,7 @@ class MockService : Service() {
             reversed, disguise.cornerArc
         )
         isRunning = true
+        Prefs(this).feedWasRunning = true
         handler.removeCallbacks(feedTask)
         handler.post(feedTask)
     }
@@ -968,6 +973,7 @@ class MockService : Service() {
                             prefs.saveActiveRouteWalk(null)
                             prefs.saveActiveMarksWalk(null)
                             prefs.autoStopAtMillis = 0L
+                            prefs.feedWasRunning = false
                             stopSelf()
                         }
                         else -> {
@@ -980,6 +986,7 @@ class MockService : Service() {
                             prefs.saveActiveRouteWalk(null)
                             prefs.saveActiveMarksWalk(null)
                             prefs.autoStopAtMillis = 0L
+                            prefs.feedWasRunning = false
                             postTimerNotification(
                                 this,
                                 getString(R.string.background_stopped_title),
@@ -1002,6 +1009,7 @@ class MockService : Service() {
             // The feed never started: a stop time left behind
             // here would kill the next feed on its first tick.
             Prefs(this).autoStopAtMillis = 0L
+            Prefs(this).feedWasRunning = false
             isRunning = false
             try {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -1038,6 +1046,7 @@ class MockService : Service() {
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
+        Prefs(this).feedWasRunning = false
         clearRouteState()
         clearMarksState()
         Prefs(this).saveActiveMock(null)
@@ -1066,6 +1075,7 @@ class MockService : Service() {
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
+        Prefs(this).feedWasRunning = false
         val name = routeNameStr
         clearRouteState()
         Prefs(this).autoStopAtMillis = 0L

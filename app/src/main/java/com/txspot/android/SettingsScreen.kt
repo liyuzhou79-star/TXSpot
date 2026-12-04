@@ -123,6 +123,8 @@ fun collectBackupData(prefs: Prefs): BackupData = BackupData(
     walkConfigs = prefs.walkConfigs(),
     timers = prefs.timers(),
     draftRoute = prefs.draftRoute(),
+    draftRouteSpeedMps = prefs.draftSpeedMps,
+    draftRouteEndMode = prefs.draftEndMode,
     draftMarks = prefs.draftMarks(),
     settings = BackupSettings(
         language = prefs.language,
@@ -146,6 +148,8 @@ fun applyBackupData(prefs: Prefs, merged: BackupData) {
     prefs.saveWalkConfigs(merged.walkConfigs)
     prefs.saveTimers(merged.timers)
     prefs.saveDraftRoute(merged.draftRoute)
+    prefs.draftSpeedMps = merged.draftRouteSpeedMps
+    prefs.draftEndMode = merged.draftRouteEndMode
     prefs.saveDraftMarks(merged.draftMarks)
     val settings = merged.settings
     prefs.language = settings.language

@@ -39,6 +39,8 @@ data class BackupData(
     val walkConfigs: List<WalkConfig> = emptyList(),
     val timers: List<MockTimer> = emptyList(),
     val draftRoute: List<LocationPoint> = emptyList(),
+    val draftRouteSpeedMps: Double = SPEED_WALK_MPS,
+    val draftRouteEndMode: String = END_STOP,
     val draftMarks: List<LocationPoint> = emptyList(),
     val settings: BackupSettings = BackupSettings(),
     val lastPoint: LocationPoint? = null,
@@ -88,6 +90,8 @@ fun buildBackupJson(data: BackupData): String {
         put("walkConfigs", JSONArray(encodeWalkConfigs(data.walkConfigs)))
         put("timers", JSONArray(encodeMockTimers(data.timers)))
         put("draftRoute", JSONArray(encodeStops(data.draftRoute)))
+        put("draftRouteSpeedMps", data.draftRouteSpeedMps)
+        put("draftRouteEndMode", data.draftRouteEndMode)
         put("draftMarks", JSONArray(encodeStops(data.draftMarks)))
         put("settings", settings)
         data.lastPoint?.let {
@@ -138,6 +142,10 @@ fun parseBackupJson(json: String): BackupData? {
             walkConfigs = decodeWalkConfigs(obj.optJSONArray("walkConfigs")?.toString() ?: "[]"),
             timers = decodeMockTimers(obj.optJSONArray("timers")?.toString() ?: "[]"),
             draftRoute = decodeStopsArray(obj.optJSONArray("draftRoute")),
+            draftRouteSpeedMps = obj.optDouble("draftRouteSpeedMps", SPEED_WALK_MPS)
+                .takeIf { isValidSpeedMps(it) } ?: SPEED_WALK_MPS,
+            draftRouteEndMode = obj.optString("draftRouteEndMode")
+                .takeIf { isValidEndMode(it) } ?: END_STOP,
             draftMarks = decodeStopsArray(obj.optJSONArray("draftMarks")),
             settings = settings,
             lastPoint = lastPoint,
@@ -259,6 +267,8 @@ fun mergeBackup(
         walkConfigs = walkConfigs,
         timers = timers,
         draftRoute = incoming.draftRoute,
+        draftRouteSpeedMps = incoming.draftRouteSpeedMps,
+        draftRouteEndMode = incoming.draftRouteEndMode,
         draftMarks = incoming.draftMarks,
         settings = incoming.settings,
         lastPoint = incoming.lastPoint ?: existing.lastPoint,

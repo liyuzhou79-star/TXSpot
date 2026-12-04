@@ -378,6 +378,19 @@ class Prefs(context: Context) {
         get() = prefs.getLong("feed_died_notified_for", -1L)
         set(value) = prefs.edit().putLong("feed_died_notified_for", value).apply()
 
+    /**
+     * True while a feed is actually running. Written by
+     * MockService on start, cleared on every clean stop
+     * (manual, auto, finished, lost gates, never started).
+     * When the process is killed the flag stays true, so
+     * the home screen can tell a feed that died from one
+     * that was never started. onDestroy deliberately does
+     * not clear it: a kill does not reliably call it.
+     */
+    var feedWasRunning: Boolean
+        get() = prefs.getBoolean("feed_was_running", false)
+        set(value) = prefs.edit().putBoolean("feed_was_running", value).apply()
+
     // ---- Terms + update popup (v1.0.4) ----
     // Version the user last completed the terms + what's-new
     // flow for. Empty means never; the popup shows whenever

@@ -41,6 +41,36 @@ class BackupTest {
     }
 
     @Test
+    fun json_roundTrip_keepsDraftRouteSpeedAndEndMode() {
+        val data = sampleData().copy(
+            draftRouteSpeedMps = 4.0,
+            draftRouteEndMode = END_PINGPONG
+        )
+        val back = parseBackupJson(buildBackupJson(data))
+        assertTrue(back != null)
+        assertEquals(4.0, back!!.draftRouteSpeedMps, 0.001)
+        assertEquals(END_PINGPONG, back.draftRouteEndMode)
+    }
+
+    @Test
+    fun parse_oldBackupWithoutDraftFields_defaults() {
+        // A v1.0.4 backup has no draft speed / end mode keys.
+        val old = "{\"format\":\"txspot-backup\",\"version\":1," +
+            "\"draftRoute\":[{\"lat\":39.9,\"lon\":116.4}]}"
+        val back = parseBackupJson(old)
+        assertTrue(back != null)
+        assertEquals(SPEED_WALK_MPS, back!!.draftRouteSpeedMps, 0.001)
+        assertEquals(END_STOP, back.draftRouteEndMode)
+        // Illegal values fall back to the same defaults.
+        val bad = "{\"format\":\"txspot-backup\",\"version\":1," +
+            "\"draftRouteSpeedMps\":999.0,\"draftRouteEndMode\":\"nope\"}"
+        val backBad = parseBackupJson(bad)
+        assertTrue(backBad != null)
+        assertEquals(SPEED_WALK_MPS, backBad!!.draftRouteSpeedMps, 0.001)
+        assertEquals(END_STOP, backBad.draftRouteEndMode)
+    }
+
+    @Test
     fun parse_rejectsWrongFormatAndVersion() {
         assertNull(parseBackupJson("{\"format\":\"other\",\"version\":1}"))
         assertNull(parseBackupJson("{\"format\":\"txspot-backup\",\"version\":2}"))

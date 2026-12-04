@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.5",
+        date = "2026-12-04",
+        zh = listOf(
+            "导出备份现在会把草稿路线的速度和到终点方式一起带上：以前导出去再导回来，草稿路线变回了默认的走路速度、到终点就停，现在骑行速度、倒退走这些都原样回来。",
+            "后台掉了的通知更准了：以前只要有记录在就可能弹，现在只有服务真的在跑过、又被系统清掉时才弹；手动停掉、走完路线都不会误弹。",
+        ),
+        en = listOf(
+            "Backups now carry the draft route's speed and end mode: exporting and importing used to reset a draft route to walking speed and stop-at-end; now a cycling speed or ping-pong return comes back as it was.",
+            "The feed-died notification is more accurate: it now only fires when a feed was really running and got cleared by the system — a manual stop or a finished walk no longer triggers it.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.4",
         date = "2026-12-04",
         zh = listOf(

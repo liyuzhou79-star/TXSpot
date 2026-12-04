@@ -253,7 +253,7 @@ fun MapScreen(
             prefs.activeRouteWalk() != null || prefs.activeMarksWalk() != null
         val lastAlive = prefs.lastFeedAliveMillis
         if (shouldNotifyFeedDied(
-                recordExists, MockService.isRunning, true,
+                recordExists, MockService.isRunning, prefs.feedWasRunning,
                 lastAlive, prefs.feedDiedNotifiedFor, now
             )
         ) {

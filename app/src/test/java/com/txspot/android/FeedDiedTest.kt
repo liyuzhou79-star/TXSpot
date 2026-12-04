@@ -34,4 +34,17 @@ class FeedDiedTest {
         // No heartbeat at all.
         assertFalse(shouldNotifyFeedDied(true, false, true, 0L, -1L, now))
     }
+
+    @Test
+    fun shouldNotifyFeedDied_wasRunningIsARealGate() {
+        val lastAlive = 1_000_000L
+        val now = lastAlive + 60_000L
+        // Every other gate passes; only wasRunning=false blocks it —
+        // a feed that never started must not notify (v1.0.5: the
+        // flag is written by MockService on start, cleared on
+        // every clean stop, never hardcoded).
+        assertFalse(shouldNotifyFeedDied(true, false, false, lastAlive, -1L, now))
+        // Same situation, feed really was running: notify.
+        assertTrue(shouldNotifyFeedDied(true, false, true, lastAlive, -1L, now))
+    }
 }
