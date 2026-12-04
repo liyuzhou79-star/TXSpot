@@ -297,10 +297,16 @@ class BootReceiver : BroadcastReceiver() {
                 }
                 is ResumeDecision.ResumeRoute -> {
                     val walk = decision.walk
+                    // Pass the true start time (v1.0.22 F2):
+                    // without it startedAtMillis defaults to
+                    // now and "connected since" resets to
+                    // zero after a reboot. The marks branch
+                    // above, resumeFeedDetailed and the
+                    // START_STICKY restore all pass it.
                     MockService.startRoute(
                         context, walk.routeId, walk.name, walk.stops,
                         walk.speedMps, walk.endMode, walk.distanceMeters,
-                        walk.reversed
+                        walk.reversed, walk.startedAt
                     )
                 }
                 ResumeDecision.None -> {

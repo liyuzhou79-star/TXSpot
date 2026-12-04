@@ -223,6 +223,11 @@ fun SettingsScreen(
     var autoResume by remember { mutableStateOf(prefs.autoResumeOnBoot) }
     var batteryWhitelisted by remember { mutableStateOf(isBatteryWhitelisted(context)) }
     var feedRunning by remember { mutableStateOf(MockService.isRunning) }
+    // Exact-alarm grant (v1.0.22 F1): a plain val in the
+    // timer sub-page would freeze at composition time, so
+    // it lives here as state, refreshed on entry and on
+    // resume like the two rows above.
+    var exactAlarmOk by remember { mutableStateOf(canScheduleExactAlarms(context)) }
     // Floating status ball (v1.0.7 F6).
     var floatBallEnabled by remember { mutableStateOf(prefs.floatBallEnabled) }
     var overlayGranted by remember { mutableStateOf(canDrawOverlays(context)) }
@@ -310,6 +315,7 @@ fun SettingsScreen(
         autoResume = prefs.autoResumeOnBoot
         batteryWhitelisted = isBatteryWhitelisted(context)
         feedRunning = MockService.isRunning
+        exactAlarmOk = canScheduleExactAlarms(context)
         // The overlay permission can be granted in the
         // system page and back, so re-read it on entry.
         overlayGranted = canDrawOverlays(context)
@@ -355,6 +361,15 @@ fun SettingsScreen(
                 overlayGranted = canDrawOverlays(context)
                 floatBallEnabled = prefs.floatBallEnabled
                 ballError = prefs.floatBallLastError
+                // The battery whitelist, the running state
+                // and the exact-alarm grant can all change
+                // in a system page and back (v1.0.22 F1):
+                // re-read them here, or the rows keep
+                // saying "not granted" until the page is
+                // left and re-entered.
+                batteryWhitelisted = isBatteryWhitelisted(context)
+                feedRunning = MockService.isRunning
+                exactAlarmOk = canScheduleExactAlarms(context)
                 // Audit (v1.0.11 F4): settle the rows the
                 // three settings-page buttons above left
                 // pending, from the live state just read.
@@ -765,7 +780,7 @@ fun SettingsScreen(
                 title = stringResource(R.string.timer),
                 onBack = { sub = SUB_MAIN }
             ) {
-                val exactOk = canScheduleExactAlarms(context)
+                val exactOk = exactAlarmOk
                 Text(
                     text = if (exactOk) {
                         stringResource(R.string.exact_alarm_granted)

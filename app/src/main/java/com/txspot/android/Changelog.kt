@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.22",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了设置页一个小毛病：后台常驻页的省电白名单和当前状态、定时页的精确闹钟状态，从系统设置页回来后还是旧的——刚在系统里开了白名单、授了精确闹钟，回来页面仍写「未加入」／「未授予」，要离开重进才变；现在回来那一刻就对了。",
+            "修了重启后路线「已连」归零的小毛病：路线走路跑着的时候重启手机，开机自动恢复继续走，但「已连」从 0 重新数；现在接得上原来的开始时间。标记走路和单点模拟重启后本来就接得上，没动。",
+        ),
+        en = listOf(
+            "Fixed a small glitch in Settings: the battery-whitelist and running-state rows on the background page, and the exact-alarm row on the timers page, kept showing the old state after coming back from the system settings — a whitelist just granted or an exact-alarm permission just allowed still read “not granted” until the page was left and re-entered. They now update the moment you come back.",
+            "Fixed a small glitch where a route walk's “connected since” reset to zero after a reboot: with a route walk running, restarting the phone resumed the walk but counted the connection from zero. It now picks up from the original start time. Marks walks and single-point feeds already survived a reboot, unchanged.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.21",
         date = "2026-12-05",
         zh = listOf(
