@@ -3,6 +3,8 @@ package com.txspot.android
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -491,6 +493,10 @@ fun TimerEditorScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(max = 240.dp)
+                                        // Past ~5 favorites the list
+                                        // used to be clipped here with
+                                        // no way to reach the rest.
+                                        .verticalScroll(rememberScrollState())
                                         .padding(top = 8.dp)
                                 ) {
                                     favorites.forEach { favorite ->

@@ -1,6 +1,7 @@
 package com.txspot.android
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,20 +73,36 @@ class SavedPlaceTest {
     }
 
     @Test
-    fun `default cities are ten and hiding one hides exactly that one`() {
-        assertEquals(10, defaultCities().size)
-        assertEquals(10, visibleCities(emptySet()).size)
-        val visible = visibleCities(setOf("beijing"))
-        assertEquals(9, visible.size)
-        assertTrue(visible.none { it.key == "beijing" })
-        assertTrue(visible.any { it.key == "tokyo" })
-    }
-
-    @Test
     fun `relative time buckets minutes hours days`() {
         assertEquals(Pair(0L, 0), relativeTimeParts(1_000L, 1_030L))
         assertEquals(Pair(5L, 1), relativeTimeParts(0L, 5 * 60_000L))
         assertEquals(Pair(3L, 2), relativeTimeParts(0L, 3 * 3_600_000L))
         assertEquals(Pair(2L, 3), relativeTimeParts(0L, 2 * 86_400_000L))
+    }
+
+    @Test
+    fun frequent_fullAt12_refuses() {
+        val full = (1..MAX_FREQUENT_PLACES).map { place("p$it", it * 0.001, 0.0) }
+        assertNull(addFrequentPlace(full, place("one more", 9.0, 9.0)))
+        val almost = full.dropLast(1)
+        assertEquals(MAX_FREQUENT_PLACES, addFrequentPlace(almost, place("last", 9.0, 9.0))!!.size)
+    }
+
+    @Test
+    fun frequent_samePlace_countsAsDuplicate() {
+        val one = addFrequentPlace(emptyList(), place("a", 39.9042, 116.4074))!!
+        assertTrue(isFrequentPlace(one, LocationPoint(39.9042, 116.4074)))
+        assertFalse(isFrequentPlace(one, LocationPoint(31.2304, 121.4737)))
+        // Same coordinates, different name: still the same place.
+        assertTrue(isFrequentPlace(one, LocationPoint(39.904201, 116.407401)))
+    }
+
+    @Test
+    fun frequent_remove_dropsOnlyThatId() {
+        val a = place("a", 0.0, 0.0)
+        val b = place("b", 1.0, 1.0)
+        val list = listOf(a, b)
+        assertEquals(listOf(b), removeFrequentPlace(list, a.id))
+        assertEquals(list, removeFrequentPlace(list, "nope"))
     }
 }

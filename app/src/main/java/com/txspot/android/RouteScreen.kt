@@ -71,7 +71,7 @@ private data class RouteWalkRequest(
     val name: String,
     val stops: List<LocationPoint>,
     val speedMps: Double,
-    val loop: Boolean
+    val endMode: String
 )
 
 /** "1.2 km" / "350 m", bilingual. */
@@ -102,22 +102,22 @@ fun RouteScreen(
     val prefs = remember { Prefs(context) }
 
     var draftStops by remember { mutableStateOf(prefs.draftRoute()) }
-    var speedKmh by remember { mutableStateOf(prefs.draftSpeedKmh) }
+    var speedMps by remember { mutableStateOf(prefs.draftSpeedMps) }
     var speedIndex by remember {
         mutableIntStateOf(
-            when (speedKmh) {
-                SPEED_WALK_KMH -> 0
-                SPEED_BIKE_KMH -> 1
-                SPEED_CAR_KMH -> 2
+            when (speedMps) {
+                SPEED_WALK_MPS -> 0
+                SPEED_BIKE_MPS -> 1
+                SPEED_CAR_MPS -> 2
                 else -> 3
             }
         )
     }
     var customSpeedText by remember {
-        mutableStateOf(if (speedIndex == 3) speedKmh.toString() else "")
+        mutableStateOf(if (speedIndex == 3) speedMps.toString() else "")
     }
     var customSpeedError by remember { mutableStateOf(false) }
-    var loop by remember { mutableStateOf(prefs.draftLoop) }
+    var endMode by remember { mutableStateOf(prefs.draftEndMode) }
     var savedRoutes by remember { mutableStateOf(prefs.savedRoutes()) }
     var favorites by remember { mutableStateOf(prefs.favorites()) }
     var routeName by remember {
@@ -152,9 +152,9 @@ fun RouteScreen(
     }
 
     fun currentSpeedMps(): Double {
-        if (speedIndex != 3) return speedToMps(speedKmh)
+        if (speedIndex != 3) return speedMps
         val custom = customSpeedText.toDoubleOrNull()
-        return if (custom != null && isValidSpeedKmh(custom)) speedToMps(custom) else -1.0
+        return if (custom != null && isValidSpeedMps(custom)) custom else -1.0
     }
 
     // Declared before the launcher below: the callback calls
@@ -163,7 +163,7 @@ fun RouteScreen(
     fun beginRouteWalk(request: RouteWalkRequest) {
         MockService.startRoute(
             context, request.routeId, request.name,
-            request.stops, request.speedMps, request.loop
+            request.stops, request.speedMps, request.endMode
         )
         toast(R.string.route_started)
     }
@@ -215,7 +215,7 @@ fun RouteScreen(
                 name = formatPoint(draftStops.first()),
                 stops = draftStops,
                 speedMps = speed,
-                loop = loop
+                endMode = endMode
             )
         )
     }
@@ -223,6 +223,33 @@ fun RouteScreen(
     fun stopWalk() {
         MockService.stop(context)
         toast(R.string.route_stopped)
+    }
+
+    fun startSavedRoute(route: SavedRoute) {
+        // Same rule as the draft start: a typed-but-invalid
+        // custom speed is an error, not a silent fall back
+        // to the old preset speed.
+        val speed = currentSpeedMps()
+        if (speed <= 0) {
+            customSpeedError = true
+            return
+        }
+        startRouteWalk(
+            RouteWalkRequest(
+                routeId = route.id,
+                name = route.name,
+                stops = route.stops,
+                speedMps = speed,
+                endMode = endMode
+            )
+        )
+        // Remember this route was used.
+        val used = replaceSavedRoute(
+            savedRoutes,
+            route.copy(lastUsedAt = System.currentTimeMillis())
+        )
+        savedRoutes = used
+        prefs.saveSavedRoutes(used)
     }
 
     fun saveRoute() {
@@ -395,7 +422,7 @@ fun RouteScreen(
                                 R.string.route_summary,
                                 draftStops.size,
                                 formatDistance(routeLengthMeters(draftStops)),
-                                routeMinutes(routeLengthMeters(draftStops), currentSpeedMps().takeIf { it > 0 } ?: speedToMps(speedKmh))
+                                routeMinutes(routeLengthMeters(draftStops), currentSpeedMps().takeIf { it > 0 } ?: speedMps)
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -466,8 +493,8 @@ fun RouteScreen(
                     ),
                     onSelect = { index ->
                         speedIndex = index
-                        speedKmh = if (index == 0) SPEED_WALK_KMH else SPEED_BIKE_KMH
-                        prefs.draftSpeedKmh = speedKmh
+                        speedMps = if (index == 0) SPEED_WALK_MPS else SPEED_BIKE_MPS
+                        prefs.draftSpeedMps = speedMps
                     }
                 )
                 Spacer(Modifier.height(8.dp))
@@ -479,8 +506,8 @@ fun RouteScreen(
                     onSelect = { index ->
                         speedIndex = if (index == 0) 2 else 3
                         if (index == 0) {
-                            speedKmh = SPEED_CAR_KMH
-                            prefs.draftSpeedKmh = speedKmh
+                            speedMps = SPEED_CAR_MPS
+                            prefs.draftSpeedMps = speedMps
                         }
                     }
                 )
@@ -517,12 +544,17 @@ fun RouteScreen(
                 )
                 CapsuleRow(
                     options = listOf(
-                        stringResource(R.string.route_end_stop) to (!loop),
-                        stringResource(R.string.route_end_loop) to loop
+                        stringResource(R.string.route_end_stop) to (endMode == END_STOP),
+                        stringResource(R.string.route_end_loop) to (endMode == END_LOOP),
+                        stringResource(R.string.route_end_pingpong) to (endMode == END_PINGPONG)
                     ),
                     onSelect = { index ->
-                        loop = index == 1
-                        prefs.draftLoop = loop
+                        endMode = when (index) {
+                            1 -> END_LOOP
+                            2 -> END_PINGPONG
+                            else -> END_STOP
+                        }
+                        prefs.draftEndMode = endMode
                     }
                 )
             }
@@ -600,7 +632,7 @@ fun RouteScreen(
                                 R.string.route_summary,
                                 route.stops.size,
                                 formatDistance(routeLengthMeters(route.stops)),
-                                routeMinutes(routeLengthMeters(route.stops), speedToMps(speedKmh))
+                                routeMinutes(routeLengthMeters(route.stops), speedMps)
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -616,25 +648,7 @@ fun RouteScreen(
                             IconButton(onClick = { deleteSaved = route }) {
                                 Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
                             }
-                            FilledTonalButton(onClick = {
-                                startRouteWalk(
-                                    RouteWalkRequest(
-                                        routeId = route.id,
-                                        name = route.name,
-                                        stops = route.stops,
-                                        speedMps = currentSpeedMps().takeIf { it > 0 }
-                                            ?: speedToMps(speedKmh),
-                                        loop = loop
-                                    )
-                                )
-                                // Remember this route was used.
-                                val used = replaceSavedRoute(
-                                    savedRoutes,
-                                    route.copy(lastUsedAt = System.currentTimeMillis())
-                                )
-                                savedRoutes = used
-                                prefs.saveSavedRoutes(used)
-                            }) {
+                            FilledTonalButton(onClick = { startSavedRoute(route) }) {
                                 Text(stringResource(R.string.route_start))
                             }
                         }

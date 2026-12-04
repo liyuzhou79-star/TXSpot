@@ -232,11 +232,14 @@ class BootReceiver : BroadcastReceiver() {
             ) {
                 // A gate closed while the phone was off: drop
                 // the stale record instead of resuming into a
-                // feed that cannot feed.
+                // feed that cannot feed — and the auto-stop time
+                // with it, or the next manual start would trip
+                // over a stop time that belongs to a dead feed.
                 if (decision !is ResumeDecision.None) {
                     prefs.saveActiveMock(null)
                     prefs.saveActiveRouteWalk(null)
                     prefs.saveActiveMarksWalk(null)
+                    prefs.autoStopAtMillis = 0L
                 }
                 return
             }
@@ -249,14 +252,15 @@ class BootReceiver : BroadcastReceiver() {
                     MockService.startMarks(
                         context, walk.templateId, walk.name, walk.points,
                         walk.disguise, walk.distanceMeters, walk.index,
-                        walk.dwellUntilMillis, walk.startedAt
+                        walk.dwellUntilMillis, walk.startedAt, walk.reversed
                     )
                 }
                 is ResumeDecision.ResumeRoute -> {
                     val walk = decision.walk
                     MockService.startRoute(
                         context, walk.routeId, walk.name, walk.stops,
-                        walk.speedMps, walk.loop, walk.distanceMeters
+                        walk.speedMps, walk.endMode, walk.distanceMeters,
+                        walk.reversed
                     )
                 }
                 ResumeDecision.None -> {

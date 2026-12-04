@@ -172,7 +172,8 @@ fun resumeFeedIfNeeded(context: Context): Long? {
                 val walk = decision.walk
                 MockService.startRoute(
                     context, walk.routeId, walk.name, walk.stops,
-                    walk.speedMps, walk.loop, walk.distanceMeters
+                    walk.speedMps, walk.endMode, walk.distanceMeters,
+                    walk.reversed
                 )
                 walk.startedAt
             }
@@ -181,7 +182,7 @@ fun resumeFeedIfNeeded(context: Context): Long? {
                 MockService.startMarks(
                     context, walk.templateId, walk.name, walk.points,
                     walk.disguise, walk.distanceMeters, walk.index,
-                    walk.dwellUntilMillis, walk.startedAt
+                    walk.dwellUntilMillis, walk.startedAt, walk.reversed
                 )
                 walk.startedAt
             }

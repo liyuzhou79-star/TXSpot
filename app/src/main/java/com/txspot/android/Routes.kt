@@ -26,16 +26,25 @@ const val MAX_ROUTE_STOPS = 10
 const val MIN_ROUTE_STOPS = 2
 const val MAX_SAVED_ROUTES = 20
 
-/** Speed presets, km/h. Custom is typed in, 1–200. */
-const val SPEED_WALK_KMH = 5.0
-const val SPEED_BIKE_KMH = 15.0
-const val SPEED_CAR_KMH = 60.0
-
 fun newSavedRoute(name: String, stops: List<LocationPoint>, now: Long): SavedRoute =
     SavedRoute(UUID.randomUUID().toString(), name, stops, now, null)
 
-fun isValidSpeedKmh(kmh: Double): Boolean = kmh in 1.0..200.0
+/** Speed presets, m/s. Custom is typed in, 0.5–50. */
+const val SPEED_WALK_MPS = 1.4
+const val SPEED_BIKE_MPS = 4.0
+const val SPEED_CAR_MPS = 16.7
 
+/** What to do at the end of a route or marks walk. */
+const val END_STOP = "stop"
+const val END_LOOP = "loop"
+const val END_PINGPONG = "pingpong"
+
+fun isValidEndMode(mode: String): Boolean =
+    mode == END_STOP || mode == END_LOOP || mode == END_PINGPONG
+
+fun isValidSpeedMps(mps: Double): Boolean = mps in 0.5..50.0
+
+/** Old km/h values divide by 3.6 when migrating stored data. */
 fun speedToMps(kmh: Double): Double = kmh / 3.6
 
 /** Great-circle distance between two points, in meters. */
@@ -143,6 +152,64 @@ fun nextRouteDistance(
     return null
 }
 
+/**
+ * One ping-pong step: walk to the end, turn around, walk
+ * back to the start, and so on. The expanded coordinate u
+ * runs 0..2*total (there and back); folding it back gives
+ * the distance along the route, and the second value says
+ * which way the walker is facing after the step. A
+ * zero-length route stays at 0, facing forward.
+ */
+fun nextPingPongDistance(
+    current: Double,
+    reversed: Boolean,
+    speedMps: Double,
+    dtSeconds: Double,
+    total: Double
+): Pair<Double, Boolean> {
+    if (total <= 0) return 0.0 to false
+    val span = 2 * total
+    val u = if (reversed) span - current else current
+    var next = (u + speedMps * dtSeconds) % span
+    if (next < 0) next += span
+    return if (next <= total) next to false else (span - next) to true
+}
+
+/**
+ * Which stop (1-based) the walker is heading for while
+ * walking backwards. It is the stop at the start of the
+ * leg being walked, or 1 when the walker is at the start.
+ */
+fun stationIndexWhenReversing(stops: List<LocationPoint>, distanceMeters: Double): Int {
+    if (stops.size <= 1) return stops.size
+    var heading = 1
+    for (i in stops.indices) {
+        if (cumulativeDistanceToIndex(stops, i) < distanceMeters) heading = i + 1
+    }
+    return heading
+}
+
+/**
+ * The polyline between two distances along the route, for
+ * drawing one leg (for example the leg being walked right
+ * now, in green). Empty when the range is empty.
+ */
+fun subRoutePointsBetween(
+    stops: List<LocationPoint>,
+    fromMeters: Double,
+    toMeters: Double
+): List<LocationPoint> {
+    if (stops.isEmpty() || toMeters <= fromMeters) return emptyList()
+    val out = ArrayList<LocationPoint>()
+    pointAlongRoute(stops, fromMeters)?.let { out.add(it) }
+    for (i in 1 until stops.size) {
+        val at = cumulativeDistanceToIndex(stops, i)
+        if (at > fromMeters && at < toMeters) out.add(stops[i])
+    }
+    pointAlongRoute(stops, toMeters)?.let { out.add(it) }
+    return out
+}
+
 /** Append a stop. Returns null when the route is already full. */
 fun addRouteStop(stops: List<LocationPoint>, point: LocationPoint): List<LocationPoint>? {
     if (stops.size >= MAX_ROUTE_STOPS) return null
@@ -172,7 +239,8 @@ data class RouteWalkState(
     val stops: List<LocationPoint>,
     val distanceMeters: Double,
     val speedMps: Double,
-    val loop: Boolean,
+    val endMode: String,
+    val reversed: Boolean = false,
     val startedAt: Long
 )
 
@@ -183,7 +251,8 @@ fun routeWalkStateToJson(state: RouteWalkState): JSONObject =
         put("stops", stopsToJsonArray(state.stops))
         put("distance", state.distanceMeters)
         put("speedMps", state.speedMps)
-        put("loop", state.loop)
+        put("endMode", state.endMode)
+        put("reversed", state.reversed)
         put("startedAt", state.startedAt)
     }
 
@@ -194,13 +263,17 @@ fun routeWalkStateFromJson(obj: JSONObject): RouteWalkState? {
         if (stops.size < MIN_ROUTE_STOPS) return null
         val speed = obj.optDouble("speedMps", 0.0)
         if (speed <= 0) return null
+        val endMode = if (obj.has("endMode")) {
+            obj.optString("endMode").takeIf { isValidEndMode(it) } ?: END_STOP
+        } else if (obj.optBoolean("loop", false)) END_LOOP else END_STOP
         RouteWalkState(
             routeId = obj.optString("routeId").ifEmpty { UUID.randomUUID().toString() },
             name = obj.optString("name"),
             stops = stops,
             distanceMeters = obj.optDouble("distance", 0.0).coerceAtLeast(0.0),
             speedMps = speed,
-            loop = obj.optBoolean("loop", false),
+            endMode = endMode,
+            reversed = obj.optBoolean("reversed", false),
             startedAt = obj.optLong("startedAt", 0L)
         )
     } catch (_: Exception) {

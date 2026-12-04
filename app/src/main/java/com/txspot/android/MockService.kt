@@ -38,7 +38,10 @@ class MockService : Service() {
         const val EXTRA_ROUTE_NAME = "route_name"
         const val EXTRA_STOPS_JSON = "stops_json"
         const val EXTRA_SPEED_MPS = "speed_mps"
+        const val EXTRA_END_MODE = "end_mode"
+        /** Pre-v1.0.1 key: read-only fallback when end_mode is missing. */
         const val EXTRA_LOOP = "loop"
+        const val EXTRA_REVERSED = "reversed"
         const val EXTRA_DISTANCE_METERS = "distance_meters"
         const val EXTRA_MARKS_ID = "marks_id"
         const val EXTRA_MARKS_NAME = "marks_name"
@@ -86,6 +89,11 @@ class MockService : Service() {
         var routeSpeedMps = 0.0
             private set
 
+        /** True while a ping-pong walk is on its way back. */
+        @Volatile
+        var routeReversed = false
+            private set
+
         /** Read-only multi-mark walk state for the UI (home + marks page). */
         @Volatile
         var isMarksWalking = false
@@ -124,6 +132,16 @@ class MockService : Service() {
         var marksMoveMode: String = MOVE_SMOOTH
             private set
 
+        /** True while a ping-pong marks walk is on its way back. */
+        @Volatile
+        var marksReversed = false
+            private set
+
+        /** True while the running marks walk rounds corners with arcs. */
+        @Volatile
+        var marksCornerArc = false
+            private set
+
         fun start(context: Context, point: LocationPoint) {
             val intent = Intent(context, MockService::class.java).apply {
                 action = ACTION_START
@@ -139,8 +157,9 @@ class MockService : Service() {
             name: String,
             stops: List<LocationPoint>,
             speedMps: Double,
-            loop: Boolean,
-            distanceMeters: Double = 0.0
+            endMode: String,
+            distanceMeters: Double = 0.0,
+            reversed: Boolean = false
         ) {
             val intent = Intent(context, MockService::class.java).apply {
                 action = ACTION_START_ROUTE
@@ -148,8 +167,9 @@ class MockService : Service() {
                 putExtra(EXTRA_ROUTE_NAME, name)
                 putExtra(EXTRA_STOPS_JSON, encodeStops(stops))
                 putExtra(EXTRA_SPEED_MPS, speedMps)
-                putExtra(EXTRA_LOOP, loop)
+                putExtra(EXTRA_END_MODE, endMode)
                 putExtra(EXTRA_DISTANCE_METERS, distanceMeters)
+                putExtra(EXTRA_REVERSED, reversed)
             }
             context.startForegroundService(intent)
         }
@@ -163,7 +183,8 @@ class MockService : Service() {
             distanceMeters: Double = 0.0,
             index: Int = 0,
             dwellUntilMillis: Long = 0L,
-            startedAt: Long = System.currentTimeMillis()
+            startedAt: Long = System.currentTimeMillis(),
+            reversed: Boolean = false
         ) {
             val intent = Intent(context, MockService::class.java).apply {
                 action = ACTION_START_MARKS
@@ -175,6 +196,7 @@ class MockService : Service() {
                 putExtra(EXTRA_MARKS_INDEX, index)
                 putExtra(EXTRA_MARKS_DWELL_UNTIL, dwellUntilMillis)
                 putExtra(EXTRA_STARTED_AT, startedAt)
+                putExtra(EXTRA_REVERSED, reversed)
             }
             context.startForegroundService(intent)
         }
@@ -215,7 +237,9 @@ class MockService : Service() {
             covered: Double,
             total: Double,
             speed: Double,
-            moveMode: String
+            moveMode: String,
+            reversed: Boolean = false,
+            cornerArc: Boolean = false
         ) {
             isMarksWalking = walking
             marksName = name
@@ -226,6 +250,8 @@ class MockService : Service() {
             marksTotal = total
             marksSpeedMps = speed
             marksMoveMode = moveMode
+            marksReversed = reversed
+            marksCornerArc = cornerArc
         }
     }
 
@@ -246,7 +272,8 @@ class MockService : Service() {
     private var routeDistance = 0.0
     private var routeTotal = 0.0
     private var routeSpeed = 0.0
-    private var routeLoop = false
+    private var routeEndMode = END_STOP
+    private var routeGoingBack = false
     private var routeId = ""
     private var routeNameStr = ""
     private var lastTickElapsed = 0L
@@ -371,7 +398,18 @@ class MockService : Service() {
             ((nowElapsed - lastTickElapsed) / 1000.0).coerceIn(0.0, 10.0)
         }
         lastTickElapsed = nowElapsed
-        val next = nextRouteDistance(routeDistance, routeSpeed, dtSeconds, routeTotal, routeLoop)
+        val next: Double? = when (routeEndMode) {
+            END_PINGPONG -> {
+                val stepped = nextPingPongDistance(
+                    routeDistance, routeGoingBack, routeSpeed, dtSeconds, routeTotal
+                )
+                routeGoingBack = stepped.second
+                MockService.routeReversed = routeGoingBack
+                stepped.first
+            }
+            END_LOOP -> nextRouteDistance(routeDistance, routeSpeed, dtSeconds, routeTotal, true)
+            else -> nextRouteDistance(routeDistance, routeSpeed, dtSeconds, routeTotal, false)
+        }
         if (next == null) {
             // Reached the last stop and not looping: feed
             // the final stop once, then finish with a note.
@@ -398,7 +436,7 @@ class MockService : Service() {
         Prefs(this).saveActiveRouteWalk(
             RouteWalkState(
                 routeId, routeNameStr, stops, routeDistance,
-                routeSpeed, routeLoop, System.currentTimeMillis()
+                routeSpeed, routeEndMode, routeGoingBack, System.currentTimeMillis()
             )
         )
     }
@@ -417,7 +455,13 @@ class MockService : Service() {
         val nowElapsed = SystemClock.elapsedRealtime()
         val points = state.points
         val disguise = state.disguise
-        val total = routeLengthMeters(points)
+        // With corner arcs on, the walk follows the rounded
+        // path; it is a little shorter than the straight legs,
+        // and the dwell triggers land a few metres past each
+        // corner — close enough that the fed point still sits
+        // on the mark itself.
+        val pathPoints = if (disguise.cornerArc) smoothedMarksPath(points) else points
+        val total = routeLengthMeters(pathPoints)
         val jitterMeters =
             if (disguise.jitterEnabled) jitterMetersFor(disguise.jitterLevel) else 0.0
         fun fed(raw: LocationPoint): LocationPoint =
@@ -427,26 +471,27 @@ class MockService : Service() {
             if (now < state.dwellUntilMillis) {
                 point = fed(points[state.index])
                 MockManager.setLocation(this@MockService, point)
-                setMarksStatics(true, state.name, points, point, state.index, state.distanceMeters, total, state.legSpeedMps, MOVE_JUMP)
+                setMarksStatics(true, state.name, points, point, state.index, state.distanceMeters, total, state.legSpeedMps, MOVE_JUMP, state.reversed, disguise.cornerArc)
                 updateNotification()
                 handler.postDelayed(feedTask, 1000L)
                 return
             }
-            val nextIndex = nextJumpIndex(state.index, points.size, disguise.loop)
-            if (nextIndex == null) {
+            val nextJump = nextJumpIndex(state.index, points.size, state.reversed, disguise.endMode)
+            if (nextJump == null) {
                 point = fed(points.last())
                 MockManager.setLocation(this@MockService, point)
-                setMarksStatics(true, state.name, points, point, points.size - 1, total, total, state.legSpeedMps, MOVE_JUMP)
+                setMarksStatics(true, state.name, points, point, points.size - 1, total, total, state.legSpeedMps, MOVE_JUMP, state.reversed, disguise.cornerArc)
                 finishMarks()
                 return
             }
+            val (nextIndex, nextReversed) = nextJump
             val dwellUntil =
                 if (disguise.dwellSeconds > 0) now + disguise.dwellSeconds * 1000L else 0L
-            val next = state.copy(index = nextIndex, dwellUntilMillis = dwellUntil)
+            val next = state.copy(index = nextIndex, dwellUntilMillis = dwellUntil, reversed = nextReversed)
             marksWalk = next
             point = fed(points[nextIndex])
             MockManager.setLocation(this@MockService, point)
-            setMarksStatics(true, state.name, points, point, nextIndex, state.distanceMeters, total, state.legSpeedMps, MOVE_JUMP)
+            setMarksStatics(true, state.name, points, point, nextIndex, state.distanceMeters, total, state.legSpeedMps, MOVE_JUMP, nextReversed, disguise.cornerArc)
             persistMarksProgress(nowElapsed)
             updateNotification()
             handler.postDelayed(feedTask, 1000L)
@@ -457,7 +502,7 @@ class MockService : Service() {
         if (now < state.dwellUntilMillis) {
             point = fed(points[state.index])
             MockManager.setLocation(this@MockService, point)
-            setMarksStatics(true, state.name, points, point, state.index, state.distanceMeters, total, state.legSpeedMps, MOVE_SMOOTH)
+            setMarksStatics(true, state.name, points, point, state.index, state.distanceMeters, total, state.legSpeedMps, MOVE_SMOOTH, state.reversed, disguise.cornerArc)
             updateNotification()
             handler.postDelayed(feedTask, 1000L)
             return
@@ -468,34 +513,65 @@ class MockService : Service() {
             ((nowElapsed - lastTickElapsed) / 1000.0).coerceIn(0.0, 10.0)
         }
         lastTickElapsed = nowElapsed
-        val next = nextRouteDistance(
-            state.distanceMeters, state.legSpeedMps, dtSeconds, total, disguise.loop
-        )
+        val next: Double?
+        var nextReversed = state.reversed
+        when (disguise.endMode) {
+            END_PINGPONG -> {
+                val stepped = nextPingPongDistance(
+                    state.distanceMeters, state.reversed, state.legSpeedMps, dtSeconds, total
+                )
+                next = stepped.first
+                nextReversed = stepped.second
+            }
+            END_LOOP -> next = nextRouteDistance(state.distanceMeters, state.legSpeedMps, dtSeconds, total, true)
+            else -> next = nextRouteDistance(state.distanceMeters, state.legSpeedMps, dtSeconds, total, false)
+        }
         if (next == null) {
             point = fed(points.last())
             MockManager.setLocation(this@MockService, point)
-            setMarksStatics(true, state.name, points, point, points.size - 1, total, total, state.legSpeedMps, MOVE_SMOOTH)
+            setMarksStatics(true, state.name, points, point, points.size - 1, total, total, state.legSpeedMps, MOVE_SMOOTH, state.reversed, disguise.cornerArc)
             finishMarks()
             return
         }
-        val crossed = crossedStopIndex(state.distanceMeters, next, points)
-        if (crossed >= 0 && disguise.dwellSeconds > 0) {
+        // A ping-pong turn lands exactly on an end mark: sit
+        // on it for the dwell seconds, like any other mark.
+        // (A tick that jumps the end twice in one step skips
+        // the dwell; the fed position is still right.)
+        val turnedAtEnd = disguise.endMode == END_PINGPONG && !state.reversed && nextReversed
+        val turnedAtStart = disguise.endMode == END_PINGPONG && state.reversed && !nextReversed
+        val crossed = if (state.reversed) {
+            crossedStopIndexReversed(state.distanceMeters, next, points)
+        } else {
+            crossedStopIndex(state.distanceMeters, next, points)
+        }
+        val endpoint = when {
+            turnedAtEnd -> points.size - 1
+            turnedAtStart -> 0
+            else -> -1
+        }
+        if ((crossed >= 0 || endpoint >= 0) && disguise.dwellSeconds > 0) {
             // Reached a mark: sit on it for the dwell seconds.
-            val atStop = cumulativeDistanceToIndex(points, crossed)
+            val stopIndex = if (endpoint >= 0) endpoint else crossed
+            val atStop = if (endpoint >= 0) {
+                if (turnedAtEnd) total else 0.0
+            } else {
+                cumulativeDistanceToIndex(points, crossed)
+            }
             val legSpeed = effectiveSpeedMps(
-                speedToMps(disguise.speedKmh),
+                disguise.speedMps,
                 disguise.speedJitterEnabled, marksRandom
             )
             val updated = state.copy(
                 distanceMeters = atStop,
-                index = crossed,
+                index = stopIndex,
                 dwellUntilMillis = now + disguise.dwellSeconds * 1000L,
-                legSpeedMps = legSpeed
+                legSpeedMps = legSpeed,
+                reversed = nextReversed
             )
             marksWalk = updated
-            point = fed(points[crossed])
+            point = fed(points[stopIndex])
             MockManager.setLocation(this@MockService, point)
-            setMarksStatics(true, state.name, points, point, crossed, atStop, total, legSpeed, MOVE_SMOOTH)
+            setMarksStatics(true, state.name, points, point, stopIndex, atStop, total, legSpeed, MOVE_SMOOTH, nextReversed, disguise.cornerArc)
             persistMarksProgress(nowElapsed)
             updateNotification()
             handler.postDelayed(feedTask, 1000L)
@@ -505,22 +581,26 @@ class MockService : Service() {
         if (crossed >= 0) {
             // Crossed a mark with no dwell: re-roll the leg speed.
             legSpeed = effectiveSpeedMps(
-                speedToMps(disguise.speedKmh),
+                disguise.speedMps,
                 disguise.speedJitterEnabled, marksRandom
             )
         }
-        val headingFor = (stationIndexAtDistance(points, next) - 1)
-            .coerceIn(0, points.size - 1)
+        val headingFor = if (nextReversed) {
+            (stationIndexWhenReversing(points, next) - 1).coerceIn(0, points.size - 1)
+        } else {
+            (stationIndexAtDistance(points, next) - 1).coerceIn(0, points.size - 1)
+        }
         val updated = state.copy(
             distanceMeters = next,
             index = headingFor,
             dwellUntilMillis = 0L,
-            legSpeedMps = legSpeed
+            legSpeedMps = legSpeed,
+            reversed = nextReversed
         )
         marksWalk = updated
-        point = fed(pointAlongRoute(points, next) ?: points.last())
+        point = fed(pointAlongRoute(pathPoints, next) ?: points.last())
         MockManager.setLocation(this@MockService, point)
-        setMarksStatics(true, state.name, points, point, headingFor, next, total, legSpeed, MOVE_SMOOTH)
+        setMarksStatics(true, state.name, points, point, headingFor, next, total, legSpeed, MOVE_SMOOTH, nextReversed, disguise.cornerArc)
         persistMarksProgress(nowElapsed)
         updateNotification()
         handler.postDelayed(feedTask, 1000L)
@@ -568,7 +648,9 @@ class MockService : Service() {
         routeDistance = 0.0
         routeTotal = 0.0
         routeSpeed = 0.0
-        routeLoop = false
+        routeEndMode = END_STOP
+        routeGoingBack = false
+        MockService.routeReversed = false
         routeId = ""
         routeNameStr = ""
         lastTickElapsed = 0L
@@ -617,10 +699,11 @@ class MockService : Service() {
     private fun startRouteInternal(
         stops: List<LocationPoint>,
         speed: Double,
-        loop: Boolean,
+        endMode: String,
         routeId: String,
         name: String,
-        distanceMeters: Double
+        distanceMeters: Double,
+        reversed: Boolean = false
     ) {
         Prefs(this).autoStopAtMillis = sanitizeAutoStopMillis(
             Prefs(this).autoStopAtMillis, System.currentTimeMillis()
@@ -629,7 +712,9 @@ class MockService : Service() {
         routeTotal = routeLengthMeters(stops)
         routeDistance = distanceMeters.coerceIn(0.0, routeTotal)
         routeSpeed = speed
-        routeLoop = loop
+        routeEndMode = endMode
+        routeGoingBack = reversed
+        MockService.routeReversed = reversed
         this.routeId = routeId
         routeNameStr = name
         point = pointAlongRoute(stops, routeDistance) ?: stops.first()
@@ -644,7 +729,7 @@ class MockService : Service() {
         Prefs(this).saveActiveRouteWalk(
             RouteWalkState(
                 routeId, name, stops, routeDistance,
-                speed, loop, System.currentTimeMillis()
+                speed, endMode, reversed, System.currentTimeMillis()
             )
         )
         startForeground(NOTIFICATION_ID, buildNotification())
@@ -664,14 +749,16 @@ class MockService : Service() {
         distanceMeters: Double,
         index: Int,
         dwellUntilMillis: Long,
-        startedAt: Long
+        startedAt: Long,
+        reversed: Boolean = false
     ) {
         Prefs(this).autoStopAtMillis = sanitizeAutoStopMillis(
             Prefs(this).autoStopAtMillis, System.currentTimeMillis()
         )
-        val total = routeLengthMeters(points)
+        val pathPoints = if (disguise.cornerArc) smoothedMarksPath(points) else points
+        val total = routeLengthMeters(pathPoints)
         val legSpeed = effectiveSpeedMps(
-            speedToMps(disguise.speedKmh),
+            disguise.speedMps,
             disguise.speedJitterEnabled, marksRandom
         )
         // Start by sitting on the first mark for the dwell
@@ -687,7 +774,7 @@ class MockService : Service() {
             templateId, name, points, disguise,
             distanceMeters.coerceIn(0.0, total),
             index.coerceIn(0, points.size - 1),
-            dwellUntil, legSpeed, startedAt
+            dwellUntil, legSpeed, reversed, startedAt
         )
         marksWalk = state
         marksNameStr = name
@@ -705,7 +792,8 @@ class MockService : Service() {
         MockManager.start(this, point)
         setMarksStatics(
             true, name, points, point, state.index,
-            state.distanceMeters, total, legSpeed, disguise.moveMode
+            state.distanceMeters, total, legSpeed, disguise.moveMode,
+            reversed, disguise.cornerArc
         )
         isRunning = true
         handler.removeCallbacks(feedTask)
@@ -732,12 +820,15 @@ class MockService : Service() {
                         stopSelf()
                         return START_STICKY
                     }
+                    val endMode = intent.getStringExtra(EXTRA_END_MODE)
+                        ?.takeIf { isValidEndMode(it) }
+                        ?: if (intent.getBooleanExtra(EXTRA_LOOP, false)) END_LOOP else END_STOP
                     startRouteInternal(
-                        stops, speed,
-                        intent.getBooleanExtra(EXTRA_LOOP, false),
+                        stops, speed, endMode,
                         intent.getStringExtra(EXTRA_ROUTE_ID) ?: "",
                         intent.getStringExtra(EXTRA_ROUTE_NAME) ?: "",
-                        intent.getDoubleExtra(EXTRA_DISTANCE_METERS, 0.0)
+                        intent.getDoubleExtra(EXTRA_DISTANCE_METERS, 0.0),
+                        intent.getBooleanExtra(EXTRA_REVERSED, false)
                     )
                 }
                 ACTION_START_MARKS -> {
@@ -747,7 +838,7 @@ class MockService : Service() {
                     val disguise = DisguiseSettings.fromJsonString(
                         intent.getStringExtra(EXTRA_DISGUISE_JSON) ?: "{}"
                     )
-                    if (points.isEmpty() || !isValidSpeedKmh(disguise.speedKmh)) {
+                    if (points.isEmpty() || !isValidSpeedMps(disguise.speedMps)) {
                         stopSelf()
                         return START_STICKY
                     }
@@ -758,7 +849,8 @@ class MockService : Service() {
                         intent.getDoubleExtra(EXTRA_MARKS_DISTANCE, 0.0),
                         intent.getIntExtra(EXTRA_MARKS_INDEX, 0),
                         intent.getLongExtra(EXTRA_MARKS_DWELL_UNTIL, 0L),
-                        intent.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis())
+                        intent.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis()),
+                        intent.getBooleanExtra(EXTRA_REVERSED, false)
                     )
                 }
                 ACTION_STOP -> {
@@ -796,7 +888,7 @@ class MockService : Service() {
                             startMarksInternal(
                                 walk.points, walk.disguise, walk.templateId,
                                 walk.name, walk.distanceMeters, walk.index,
-                                walk.dwellUntilMillis, walk.startedAt
+                                walk.dwellUntilMillis, walk.startedAt, walk.reversed
                             )
                         }
                         decision is ResumeDecision.ResumeRoute &&
@@ -804,8 +896,8 @@ class MockService : Service() {
                             hasLocationPermission(this) -> {
                             val walk = decision.walk
                             startRouteInternal(
-                                walk.stops, walk.speedMps, walk.loop,
-                                walk.routeId, walk.name, walk.distanceMeters
+                                walk.stops, walk.speedMps, walk.endMode,
+                                walk.routeId, walk.name, walk.distanceMeters, walk.reversed
                             )
                         }
                         decision is ResumeDecision.None -> {
@@ -844,6 +936,9 @@ class MockService : Service() {
             clearRouteState()
             clearMarksState()
             Prefs(this).saveActiveMock(null)
+            // The feed never started: a stop time left behind
+            // here would kill the next feed on its first tick.
+            Prefs(this).autoStopAtMillis = 0L
             isRunning = false
             try {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -863,6 +958,9 @@ class MockService : Service() {
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
+        routeReversed = false
+        marksReversed = false
+        marksCornerArc = false
         setRouteStatics(false, null, emptyList(), null, 0.0, 0.0, 0.0)
         setMarksStatics(false, null, emptyList(), null, 0, 0.0, 0.0, 0.0, MOVE_SMOOTH)
         super.onDestroy()
@@ -954,7 +1052,11 @@ class MockService : Service() {
             val walk = marksWalk!!
             getString(R.string.notification_marks, marksNameStr, walk.index + 1, walk.points.size)
         } else if (routeStops != null) {
-            val station = stationIndexAtDistance(routeStops!!, routeDistance)
+            val station = if (routeReversed) {
+                stationIndexWhenReversing(routeStops!!, routeDistance)
+            } else {
+                stationIndexAtDistance(routeStops!!, routeDistance)
+            }
             getString(R.string.notification_route, routeNameStr, station, routeStops!!.size)
         } else {
             val minutes = feedMinutes(feedStartedAtMillis, System.currentTimeMillis())

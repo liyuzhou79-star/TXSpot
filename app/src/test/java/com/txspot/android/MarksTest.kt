@@ -20,9 +20,9 @@ class MarksTest {
         jitterEnabled = true,
         jitterLevel = JITTER_MEDIUM,
         dwellSeconds = 10,
-        speedKmh = 15.0,
+        speedMps = 4.0,
         speedJitterEnabled = true,
-        loop = true
+        endMode = END_LOOP
     )
 
     @Test
@@ -106,10 +106,109 @@ class MarksTest {
     }
 
     @Test
-    fun nextJumpIndex_middle_plusOne_endNull_loopWraps() {
-        assertEquals(1, nextJumpIndex(0, 3, false))
-        assertNull(nextJumpIndex(2, 3, false))
-        assertEquals(0, nextJumpIndex(2, 3, true))
+    fun nextJumpIndex_stop_endIsNull_loopWraps() {
+        assertEquals(1 to false, nextJumpIndex(0, 3, false, END_STOP))
+        assertNull(nextJumpIndex(2, 3, false, END_STOP))
+        assertEquals(0 to false, nextJumpIndex(2, 3, false, END_LOOP))
+    }
+
+    @Test
+    fun nextJumpIndex_pingpong_turnsAtBothEnds() {
+        // Forward to the last mark, then turn and walk back.
+        assertEquals(1 to true, nextJumpIndex(2, 3, false, END_PINGPONG))
+        assertEquals(0 to true, nextJumpIndex(1, 3, true, END_PINGPONG))
+        // Back at the first mark, turn and walk forward again.
+        assertEquals(1 to false, nextJumpIndex(0, 3, true, END_PINGPONG))
+        // One mark alone has nowhere to jump to.
+        assertNull(nextJumpIndex(0, 1, false, END_PINGPONG))
+        assertNull(nextJumpIndex(0, 1, false, END_STOP))
+    }
+
+    @Test
+    fun disguise_defaults_areBalanced_notExtreme() {
+        val d = DisguiseSettings()
+        assertTrue(d.jitterEnabled)
+        assertEquals(JITTER_MEDIUM, d.jitterLevel)
+        assertEquals(10, d.dwellSeconds)
+        assertEquals(SPEED_WALK_MPS, d.speedMps, 0.0)
+        assertTrue(d.speedJitterEnabled)
+        assertEquals(END_STOP, d.endMode)
+        assertFalse(d.cornerArc)
+    }
+
+    @Test
+    fun disguise_oldKmhAndLoop_migrate() {
+        val kmh = DisguiseSettings.fromJsonString("{\"speedKmh\":36}")
+        assertEquals(10.0, kmh.speedMps, 0.001)
+        val loop = DisguiseSettings.fromJsonString("{\"loop\":true}")
+        assertEquals(END_LOOP, loop.endMode)
+        val noLoop = DisguiseSettings.fromJsonString("{\"loop\":false}")
+        assertEquals(END_STOP, noLoop.endMode)
+    }
+
+    @Test
+    fun crossedStopIndexReversed_hitsStopsGoingBack() {
+        val leg = haversineMeters(threeMarks[0], threeMarks[1])
+        assertEquals(1, crossedStopIndexReversed(leg * 2, leg * 0.5, threeMarks))
+        assertEquals(-1, crossedStopIndexReversed(leg * 2, leg * 1.5, threeMarks))
+        assertEquals(-1, crossedStopIndexReversed(leg * 0.5, leg * 2, threeMarks))
+    }
+
+    @Test
+    fun cornerArcRadius_capsAt30m_andQuarterOfShortLeg() {
+        assertEquals(25.0, cornerArcRadius(100.0, 100.0), 0.001)
+        assertEquals(30.0, cornerArcRadius(200.0, 200.0), 0.001)
+        assertEquals(10.0, cornerArcRadius(40.0, 200.0), 0.001)
+    }
+
+    @Test
+    fun arcCornerPoints_rightAngle_ninePointsInsideRadius() {
+        val prev = LocationPoint(0.0, 0.0)
+        val vertex = LocationPoint(0.0, 0.01)
+        val next = LocationPoint(0.01, 0.01)
+        val arc = arcCornerPoints(prev, vertex, next)
+        assertEquals(9, arc.size)
+        assertTrue(haversineMeters(arc.first(), vertex) > 20.0)
+        arc.forEach { point ->
+            assertTrue(haversineMeters(point, vertex) <= 31.0)
+        }
+        var arcLen = 0.0
+        for (i in 1 until arc.size) arcLen += haversineMeters(arc[i - 1], arc[i])
+        assertTrue("arc $arcLen should be shorter than the 60 m corner", arcLen < 60.0)
+        assertTrue("arc $arcLen should still cover the turn", arcLen > 40.0)
+    }
+
+    @Test
+    fun arcCornerPoints_straight_returnsTwoTangents_zeroLegReturnsVertex() {
+        val straight = arcCornerPoints(
+            LocationPoint(0.0, 0.0),
+            LocationPoint(0.0, 0.01),
+            LocationPoint(0.0, 0.02)
+        )
+        assertEquals(2, straight.size)
+        val zero = arcCornerPoints(
+            LocationPoint(0.0, 0.01),
+            LocationPoint(0.0, 0.01),
+            LocationPoint(0.01, 0.01)
+        )
+        assertEquals(listOf(LocationPoint(0.0, 0.01)), zero)
+    }
+
+    @Test
+    fun smoothedMarksPath_keepsEnds_shortensCorners() {
+        val points = listOf(
+            LocationPoint(0.0, 0.0),
+            LocationPoint(0.0, 0.01),
+            LocationPoint(0.01, 0.01)
+        )
+        val smoothed = smoothedMarksPath(points)
+        assertEquals(points.first(), smoothed.first())
+        assertEquals(points.last(), smoothed.last())
+        assertEquals(11, smoothed.size)
+        var smoothedLen = 0.0
+        for (i in 1 until smoothed.size) smoothedLen += haversineMeters(smoothed[i - 1], smoothed[i])
+        assertTrue(smoothedLen < routeLengthMeters(points))
+        assertEquals(points.take(2), smoothedMarksPath(points.take(2)))
     }
 
     @Test
@@ -131,9 +230,10 @@ class MarksTest {
                 "\"dwellSeconds\":9999,\"speedKmh\":9999}"
         )
         assertEquals(MOVE_SMOOTH, back.moveMode)
-        assertEquals(JITTER_SMALL, back.jitterLevel)
+        assertEquals(JITTER_MEDIUM, back.jitterLevel)
         assertEquals(300, back.dwellSeconds)
-        assertEquals(SPEED_WALK_KMH, back.speedKmh, 0.0)
+        // 9999 km/h migrates to m/s then clamps to the 50 m/s cap.
+        assertEquals(50.0, back.speedMps, 0.0)
     }
 
     @Test
@@ -186,6 +286,30 @@ class MarksTest {
         )
         val back = decodeMarksWalkState(encodeMarksWalkState(state))!!
         assertEquals(state, back)
+    }
+
+    @Test
+    fun effectiveDisguise_presetIndex_returnsSameSettings() {
+        assertEquals(disguise, effectiveDisguise(disguise, 0, ""))
+        assertEquals(disguise, effectiveDisguise(disguise, 2, "999"))
+    }
+
+    @Test
+    fun effectiveDisguise_validCustom_returnsCopyWithSpeed() {
+        val out = effectiveDisguise(disguise, 3, "25")
+        assertEquals(25.0, out!!.speedMps, 0.0)
+        assertEquals(MOVE_JUMP, out.moveMode)
+        assertEquals(10, out.dwellSeconds)
+        assertEquals(25.5, effectiveDisguise(disguise, 3, "25.5")!!.speedMps, 0.0)
+    }
+
+    @Test
+    fun effectiveDisguise_invalidCustom_returnsNull() {
+        assertNull(effectiveDisguise(disguise, 3, "abc"))
+        assertNull(effectiveDisguise(disguise, 3, ""))
+        assertNull(effectiveDisguise(disguise, 3, "0"))
+        assertNull(effectiveDisguise(disguise, 3, "999"))
+        assertNull(effectiveDisguise(disguise, 3, "-5"))
     }
 
     @Test

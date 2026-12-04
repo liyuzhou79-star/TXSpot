@@ -12,9 +12,17 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,19 +33,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PinDrop
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
@@ -47,20 +60,26 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,9 +90,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -92,12 +113,21 @@ import java.io.File
 
 /**
  * Home screen: the map fills the screen, the controls float at
- * the bottom — zoom buttons, city chips and the bottom card in
- * one bottom-anchored column, so the card can never cover the
- * buttons above it. The bottom card holds the coordinates, the
- * Start/Stop button, the status line and the shortcuts to the
- * favorites, history, timers, routes and marks pages.
+ * the bottom — zoom buttons and the bottom sheet in one
+ * bottom-anchored column, so the sheet can never cover the
+ * buttons above it. The sheet is a peek row when collapsed
+ * (status + Start/Stop) and expands to the coordinates, the
+ * status line and the shortcut grid. Marks the user pinned
+ * stay drawn on the map with numbered bubbles; the mark being
+ * fed right now turns green.
  */
+/** A marks walk waiting on the location permission dialog. */
+private data class PendingMarksWalk(
+    val points: List<LocationPoint>,
+    val disguise: DisguiseSettings,
+    val name: String
+)
+
 /** True when the app already holds a location permission. */
 fun hasLocationPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(
@@ -145,6 +175,7 @@ fun MapScreen(
     val routeLineColor = MaterialTheme.colorScheme.outline.toArgb()
     val routeWalkedColor = MaterialTheme.colorScheme.primary.toArgb()
     val routeBubbleTextColor = MaterialTheme.colorScheme.onPrimary.toArgb()
+    val greenColor = androidx.compose.ui.graphics.Color(0xFF2E7D32).toArgb()
 
     var point by remember { mutableStateOf(prefs.lastPoint()) }
     var mocking by remember { mutableStateOf(MockService.isRunning) }
@@ -159,10 +190,14 @@ fun MapScreen(
     var showCoordinateDialog by remember { mutableStateOf(false) }
     var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
     var favorites by remember { mutableStateOf(prefs.favorites()) }
-    var hiddenCities by remember { mutableStateOf(prefs.hiddenCities) }
+    var frequentPlaces by remember { mutableStateOf(prefs.frequentPlaces()) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
     var showNameDialog by remember { mutableStateOf(false) }
+    // The bottom sheet: collapsed it is one peek row.
+    var bottomExpanded by remember { mutableStateOf(false) }
     // A Start tap that arrived before the permission came back.
     var pendingStart by remember { mutableStateOf<PendingPoint?>(null) }
+    var pendingMarksWalk by remember { mutableStateOf<PendingMarksWalk?>(null) }
     var showAutoStopDialog by remember { mutableStateOf(false) }
     // First-start battery-whitelist guide, shown once.
     var showBatteryGuide by remember { mutableStateOf(false) }
@@ -182,6 +217,8 @@ fun MapScreen(
     var marksWalkStops by remember { mutableStateOf(MockService.marksStopsSnapshot) }
     var marksWalkName by remember { mutableStateOf(MockService.marksName) }
     var marksWalkIndex by remember { mutableStateOf(MockService.marksIndex) }
+    var marksWalkReversed by remember { mutableStateOf(MockService.marksReversed) }
+    var routeWalkReversed by remember { mutableStateOf(MockService.routeReversed) }
     // Signature of the route overlays currently drawn, so a
     // search keystroke does not rebuild them for nothing.
     // Plain refs, not snapshot state: the AndroidView update
@@ -191,13 +228,21 @@ fun MapScreen(
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var markerRef by remember { mutableStateOf<Marker?>(null) }
 
+    // System back while editing a route or marks leaves the
+    // edit mode instead of closing the app; the banner has a
+    // Done button too, but back is the handier way out.
+    BackHandler(enabled = routeEditMode || marksEditMode) {
+        if (routeEditMode) onRouteEditModeChange(false)
+        else if (marksEditMode) onMarksEditModeChange(false)
+    }
+
     // Refresh the "mock app selected" flag every time the screen
     // comes back — the user may have just picked it in Settings.
     LaunchedEffect(Unit) {
         mockSelected = MockManager.isMockAppSelected(context)
         mocking = MockService.isRunning
         favorites = prefs.favorites()
-        hiddenCities = prefs.hiddenCities
+        frequentPlaces = prefs.frequentPlaces()
         draftStops = prefs.draftRoute()
         draftMarks = prefs.draftMarks()
         routeWalking = MockService.isRouteWalking
@@ -238,6 +283,7 @@ fun MapScreen(
                     marksWalkStops = MockService.marksStopsSnapshot
                     marksWalkName = MockService.marksName
                     marksWalkIndex = MockService.marksIndex
+                    marksWalkReversed = MockService.marksReversed
                     MockService.currentMarksPoint?.let { walked ->
                         point = walked
                         markerRef?.let { marker ->
@@ -254,6 +300,7 @@ fun MapScreen(
                     marksWalkStops = emptyList()
                     marksWalkName = null
                     marksWalkIndex = 0
+                    marksWalkReversed = false
                     prefs.saveLastPoint(point)
                     mocking = MockService.isRunning
                 } else if (MockService.isRouteWalking) {
@@ -262,6 +309,7 @@ fun MapScreen(
                     routeTotal = MockService.routeTotalLength
                     routeWalkName = MockService.routeName
                     routeWalkStops = MockService.routeStopsSnapshot
+                    routeWalkReversed = MockService.routeReversed
                     MockService.currentRoutePoint?.let { walked ->
                         point = walked
                         markerRef?.let { marker ->
@@ -279,6 +327,7 @@ fun MapScreen(
                     routeTotal = 0.0
                     routeWalkName = null
                     routeWalkStops = emptyList()
+                    routeWalkReversed = false
                     prefs.saveLastPoint(point)
                     mocking = MockService.isRunning
                 } else if (shouldClearStaleMocking(MockService.isRunning, start, now)) {
@@ -360,11 +409,40 @@ fun MapScreen(
             prefs.batteryGuideShown = true
             showBatteryGuide = true
         }
+        hapticHeavy(context)
     }
 
-    // Declared after beginMocking: the callback calls it,
-    // and a local fun cannot be seen from a val declared
-    // before it.
+    // The single place that starts a marks walk from the map:
+    // the marks-mode Start button and the banner button share
+    // it, so the two paths can never drift apart. This is the
+    // fix for "marked points, tapped Start, nothing walked":
+    // the home Start button used to feed only the single pin,
+    // and the marks walk had no entry here at all.
+    fun beginMarksWalk(request: PendingMarksWalk) {
+        val now = System.currentTimeMillis()
+        prefs.autoStopAtMillis = sanitizeAutoStopMillis(prefs.autoStopAtMillis, now)
+        MockService.startMarks(
+            context, "draft", request.name,
+            request.points, request.disguise
+        )
+        mocking = true
+        mockingSince = now
+        if (prefs.autoStopAtMillis == 0L && prefs.defaultAutoStopMinutes > 0) {
+            prefs.autoStopAtMillis = now + prefs.defaultAutoStopMinutes * 60_000L
+        }
+        recordUse(request.points.first(), request.name)
+        onMarksEditModeChange(false)
+        if (!prefs.batteryGuideShown) {
+            prefs.batteryGuideShown = true
+            showBatteryGuide = true
+        }
+        hapticHeavy(context)
+        toast(R.string.marks_started)
+    }
+
+    // Declared after beginMocking / beginMarksWalk: the
+    // callback calls them, and a local fun cannot be seen
+    // from a val declared before it.
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -373,10 +451,12 @@ fun MapScreen(
                 result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         val pending = pendingStart
         pendingStart = null
-        if (locationGranted && pending != null) {
-            beginMocking(pending.point, pending.name)
-        } else if (pending != null) {
-            toast(R.string.location_permission_needed)
+        val pendingMarks = pendingMarksWalk
+        pendingMarksWalk = null
+        when {
+            locationGranted && pendingMarks != null -> beginMarksWalk(pendingMarks)
+            locationGranted && pending != null -> beginMocking(pending.point, pending.name)
+            pendingMarks != null || pending != null -> toast(R.string.location_permission_needed)
         }
     }
 
@@ -393,10 +473,72 @@ fun MapScreen(
         beginMocking(mockPoint, name)
     }
 
+    /** Start a marks walk from the map, through both gates. */
+    fun startMarksWalk(points: List<LocationPoint>, disguise: DisguiseSettings, name: String) {
+        if (points.isEmpty()) {
+            toast(R.string.marks_need_one)
+            return
+        }
+        if (!mockSelected) {
+            toast(R.string.route_need_mock_app)
+            return
+        }
+        if (!hasLocationPermission(context)) {
+            pendingMarksWalk = PendingMarksWalk(points, disguise, name)
+            permissionLauncher.launch(locationPermissions())
+            return
+        }
+        beginMarksWalk(PendingMarksWalk(points, disguise, name))
+    }
+
     fun stopMocking() {
         MockService.stop(context)
         mocking = false
         prefs.autoStopAtMillis = 0L
+        hapticHeavy(context)
+    }
+
+    /** Add the pin point to the frequent list, or take it off. */
+    fun toggleFrequentCurrent() {
+        val now = System.currentTimeMillis()
+        val existing = frequentPlaces.firstOrNull { samePlace(it.point, point) }
+        if (existing != null) {
+            val updated = removeFrequentPlace(frequentPlaces, existing.id)
+            frequentPlaces = updated
+            prefs.saveFrequentPlaces(updated)
+            toast(R.string.frequent_removed)
+            return
+        }
+        val added = addFrequentPlace(
+            frequentPlaces,
+            newSavedPlace(formatPoint(point), point, now)
+        )
+        if (added == null) {
+            toast(R.string.frequent_full)
+        } else {
+            frequentPlaces = added
+            prefs.saveFrequentPlaces(added)
+            toast(R.string.frequent_added)
+        }
+    }
+
+    /** Add a search result to the frequent list. */
+    fun addFrequentResult(result: SearchResult) {
+        if (isFrequentPlace(frequentPlaces, result.point)) {
+            toast(R.string.frequent_already)
+            return
+        }
+        val added = addFrequentPlace(
+            frequentPlaces,
+            newSavedPlace(result.name, result.point, System.currentTimeMillis())
+        )
+        if (added == null) {
+            toast(R.string.frequent_full)
+        } else {
+            frequentPlaces = added
+            prefs.saveFrequentPlaces(added)
+            toast(R.string.frequent_added)
+        }
     }
 
 
@@ -413,20 +555,50 @@ fun MapScreen(
 
     // The favorite (if any) for the point the pin is on now.
     val currentFavorite = favorites.firstOrNull { samePlace(it.point, point) }
+    val isFrequentNow = isFrequentPlace(frequentPlaces, point)
 
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                actions = {
-                    IconButton(onClick = { searchActive = !searchActive }) {
-                        Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
-                    }
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        // Edge swipe would fight map panning: the drawer
+        // only opens from the Frequent button.
+        gesturesEnabled = false,
+        drawerContent = {
+            FrequentDrawerContent(
+                places = frequentPlaces,
+                onUse = { place ->
+                    scope.launch { drawerState.close() }
+                    moveMarkerTo(place.point, true)
+                },
+                onRemove = { id ->
+                    val updated = removeFrequentPlace(frequentPlaces, id)
+                    frequentPlaces = updated
+                    prefs.saveFrequentPlaces(updated)
+                    toast(R.string.frequent_removed)
                 }
             )
+        }
+    ) {
+    Scaffold(
+        topBar = {
+            Column {
+                CenterAlignedTopAppBar(
+                    title = { Text(stringResource(R.string.app_name)) },
+                    // An explicit solid surface: the default
+                    // bar reads as see-through over the map.
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    ),
+                    actions = {
+                        PressIconButton(onClick = { searchActive = !searchActive }) {
+                            Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
+                        }
+                        PressIconButton(onClick = onOpenSettings) {
+                            Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
+                        }
+                    }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
         }
     ) { padding ->
         Box(
@@ -520,30 +692,70 @@ fun MapScreen(
                     // changed, so typing in search does not
                     // redraw them for nothing. A marks walk or
                     // a marks draft takes the stage instead of
-                    // the route draft; in jump mode the "walked"
-                    // distance is the leg sum up to the current
-                    // mark, so the next mark gets the white ring.
+                    // the route draft; draft marks stay drawn
+                    // even outside marks mode, so the numbered
+                    // bubbles never flash away. In jump mode the
+                    // "walked" distance is the leg sum up to the
+                    // current mark, so the next mark gets the
+                    // white ring. On the way back (ping-pong)
+                    // the walked part is the return leg, from
+                    // the current position to the end.
                     val shownStops = if (marksWalking) {
                         marksWalkStops
                     } else if (routeWalking) {
                         routeWalkStops
-                    } else if (marksEditMode) {
+                    } else if (routeEditMode) {
+                        draftStops
+                    } else if (marksEditMode || draftMarks.isNotEmpty()) {
                         draftMarks
                     } else {
                         draftStops
                     }
-                    val walkedMeters = if (marksWalking) {
+                    val marksReversedNow = marksWalking && MockService.marksReversed
+                    val routeReversedNow = routeWalking && MockService.routeReversed
+                    val covered = if (marksWalking) {
                         if (MockService.marksMoveMode == MOVE_JUMP) {
-                            cumulativeDistanceToIndex(marksWalkStops, marksWalkIndex).toInt()
+                            cumulativeDistanceToIndex(marksWalkStops, marksWalkIndex).toDouble()
                         } else {
-                            marksWalked.toInt()
+                            marksWalked
                         }
                     } else if (routeWalking) {
-                        routeWalked.toInt()
+                        routeWalked
+                    } else {
+                        -1.0
+                    }
+                    val walkTotal = if (marksWalking) {
+                        MockService.marksTotal
+                    } else if (routeWalking) {
+                        routeTotal
+                    } else {
+                        0.0
+                    }
+                    // The walked segment: forward it runs from
+                    // the start, on the way back from the
+                    // current position to the end.
+                    val walkedFrom = if (covered < 0) 0.0
+                        else if (marksReversedNow || routeReversedNow) covered else 0.0
+                    val walkedTo = if (covered < 0) -1.0
+                        else if (marksReversedNow || routeReversedNow) walkTotal else covered
+                    val walking = marksWalking || routeWalking
+                    // Corner arcs: the drawn line follows the
+                    // rounded path while a marks walk is on.
+                    val linePoints = if (marksWalking && MockService.marksCornerArc) {
+                        smoothedMarksPath(marksWalkStops)
+                    } else {
+                        null
+                    }
+                    // The mark being fed right now turns green,
+                    // and in smooth mode the leg being walked
+                    // turns green with it. Jump mode has no leg,
+                    // only the mark.
+                    val greenIndex = if (marksWalking) marksWalkIndex else -1
+                    val greenLegEnd = if (marksWalking && MockService.marksMoveMode == MOVE_SMOOTH) {
+                        if (marksReversedNow) marksWalkIndex + 1 else marksWalkIndex
                     } else {
                         -1
                     }
-                    val walking = marksWalking || routeWalking
                     val key = buildString {
                         append(shownStops.joinToString(";") {
                             String.format(
@@ -551,16 +763,26 @@ fun MapScreen(
                                 it.latitude, it.longitude
                             )
                         })
-                        append("#").append(walkedMeters)
+                        append("#").append(walkedTo.toInt())
+                        append("#").append(walkedFrom.toInt())
                         append("#").append(walking)
+                        append("#").append(greenIndex)
+                        append("#").append(greenLegEnd)
+                        append("#").append(linePoints != null)
                     }
                     if (key != routeOverlayState.key) {
                         routeOverlayState.key = key
                         mapView.overlays.removeAll(routeOverlayState.overlays)
                         routeOverlayState.overlays = buildRouteOverlays(
-                            mapView, context, shownStops, walkedMeters,
+                            mapView, context, shownStops, walkedTo.toInt(),
                             walking, routeLineColor, routeWalkedColor,
-                            routeWalkedColor, routeBubbleTextColor
+                            routeWalkedColor, routeBubbleTextColor,
+                            linePoints = linePoints,
+                            walkedFromMeters = walkedFrom,
+                            greenIndex = greenIndex,
+                            greenLegEnd = greenLegEnd,
+                            greenColor = greenColor,
+                            reversed = marksReversedNow || routeReversedNow
                         )
                         mapView.overlays.addAll(routeOverlayState.overlays)
                         mapView.invalidate()
@@ -583,6 +805,11 @@ fun MapScreen(
                             searchJob?.cancel()
                             if (value.isBlank()) {
                                 searchResults = emptyList()
+                                // The cancelled job never reaches
+                                // its `searching = false`: without
+                                // this the "searching…" line stays
+                                // up forever after clearing the box.
+                                searching = false
                             } else {
                                 searching = true
                                 searchJob = scope.launch {
@@ -595,6 +822,13 @@ fun MapScreen(
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text(stringResource(R.string.search_hint)) },
                         singleLine = true,
+                        // A solid fill: the field floats over the
+                        // map, and the tiles used to show through it.
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                            disabledContainerColor = MaterialTheme.colorScheme.surface
+                        ),
                         trailingIcon = {
                             IconButton(onClick = {
                                 searchActive = false
@@ -620,24 +854,37 @@ fun MapScreen(
                         ) {
                             LazyColumn {
                                 items(searchResults) { result ->
-                                    TextButton(
-                                        onClick = {
-                                            moveMarkerTo(result.point, true)
-                                            searchActive = false
-                                            searchQuery = ""
-                                            searchResults = emptyList()
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalAlignment = Alignment.Start
+                                        TextButton(
+                                            onClick = {
+                                                moveMarkerTo(result.point, true)
+                                                searchActive = false
+                                                searchQuery = ""
+                                                searchResults = emptyList()
+                                            },
+                                            modifier = Modifier.weight(1f)
                                         ) {
-                                            Text(result.name)
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalAlignment = Alignment.Start
+                                            ) {
+                                                Text(result.name)
                                             Text(
                                                 result.detail,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                        PressIconButton(
+                                            onClick = { addFrequentResult(result) }
+                                        ) {
+                                            Icon(
+                                                if (isFrequentPlace(frequentPlaces, result.point)) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                                contentDescription = stringResource(R.string.frequent_add)
                                             )
                                         }
                                     }
@@ -702,13 +949,25 @@ fun MapScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp)
                             )
-                            Row(modifier = Modifier.padding(top = 12.dp)) {
-                                OutlinedButton(onClick = { onMarksEditModeChange(false) }) {
+                            Row(
+                                modifier = Modifier.padding(top = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PressOutlinedButton(onClick = { onMarksEditModeChange(false) }) {
                                     Text(stringResource(R.string.route_done_editing))
                                 }
-                                Spacer(Modifier.width(8.dp))
-                                Button(onClick = onOpenMarks) {
-                                    Text(stringResource(R.string.go_to_marks))
+                                PressButton(
+                                    onClick = {
+                                        startMarksWalk(
+                                            draftMarks,
+                                            prefs.disguiseSettings(),
+                                            formatPoint(draftMarks.first())
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    enabled = draftMarks.isNotEmpty()
+                                ) {
+                                    Text(stringResource(R.string.marks_start))
                                 }
                             }
                         }
@@ -764,11 +1023,9 @@ fun MapScreen(
             }
 
             // Bottom stack, one column pinned to the bottom:
-            // zoom buttons, then the city chips, then the
-            // bottom card. Nothing is positioned with a fixed
-            // offset any more, so a taller card can never
-            // cover the buttons above it.
-            val cities = visibleCities(hiddenCities)
+            // zoom buttons, then the bottom sheet. Nothing is
+            // positioned with a fixed offset any more, so a
+            // taller sheet can never cover the buttons above it.
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -781,231 +1038,315 @@ fun MapScreen(
                     horizontalArrangement = Arrangement.End
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledIconButton(onClick = { mapViewRef?.controller?.zoomIn() }) {
+                        // Marks mode, straight from the map: no
+                        // trip to the marks page first. On, a
+                        // long-press adds a mark; off, it moves
+                        // the pin again.
+                        FilledIconButton(
+                            onClick = {
+                                onMarksEditModeChange(!marksEditMode)
+                                hapticClick(context)
+                            },
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = if (marksEditMode) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                }
+                            )
+                        ) {
+                            Icon(Icons.Filled.PushPin, contentDescription = stringResource(R.string.marks_mode))
+                        }
+                        FilledIconButton(onClick = {
+                            mapViewRef?.controller?.zoomIn()
+                            hapticClick(context)
+                        }) {
                             Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.zoom_in))
                         }
-                        FilledIconButton(onClick = { mapViewRef?.controller?.zoomOut() }) {
+                        FilledIconButton(onClick = {
+                            mapViewRef?.controller?.zoomOut()
+                            hapticClick(context)
+                        }) {
                             Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.zoom_out))
                         }
                     }
                 }
-                // Common-city chips. Hidden entirely when the
-                // user switched every city off.
-                if (cities.isNotEmpty()) {
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(cities, key = { it.key }) { city ->
-                            AssistChip(
-                                onClick = {
-                                    moveMarkerTo(city.point, true)
-                                },
-                                label = { Text(stringResource(city.nameRes)) }
-                            )
-                        }
-                    }
-                }
 
-                // Bottom card: coordinates + Start/Stop + status.
+                // Bottom sheet: collapsed it is one peek row —
+                // status + Start/Stop + a chevron. Tap the row
+                // to expand the full card: coordinates, status
+                // and the shortcut grid. The height animates
+                // with a bouncy spring, and the expanded part
+                // fades in from the bottom. The shortcut
+                // buttons are icon-over-label now, two lines,
+                // no ellipsis — the old one-line row cut every
+                // label to "…".
+                val statusText = if (marksWalking) {
+                    stringResource(R.string.marks_walking, marksWalkName ?: "") +
+                        " · " + stringResource(
+                            R.string.marks_status_short,
+                            marksWalkIndex + 1,
+                            marksWalkStops.size
+                        )
+                } else if (routeWalking) {
+                    val remaining = remainingMeters(routeWalkStops, routeWalked)
+                    val station = if (routeWalkReversed) {
+                        stationIndexWhenReversing(routeWalkStops, routeWalked)
+                    } else {
+                        stationIndexAtDistance(routeWalkStops, routeWalked)
+                    }
+                    stringResource(R.string.route_walking, routeWalkName ?: "") +
+                        " · " + stringResource(
+                            R.string.route_status_short,
+                            station,
+                            routeWalkStops.size,
+                            formatDistance(remaining),
+                            routeMinutes(remaining, MockService.routeSpeedMps)
+                        )
+                } else if (mocking) {
+                    val base = stringResource(R.string.status_mocking, mockingMinutes)
+                    val remaining = autoStopRemaining
+                    if (remaining != null) {
+                        "$base · ${stringResource(R.string.status_auto_stop, remaining)}"
+                    } else {
+                        base
+                    }
+                } else {
+                    stringResource(R.string.status_not_started)
+                }
+                val startLabel = if (marksEditMode && draftMarks.isNotEmpty()) {
+                    stringResource(R.string.marks_start_with_count, draftMarks.size)
+                } else {
+                    stringResource(R.string.start_mock)
+                }
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                        .animateContentSize(animationSpec = bouncySpring())
                 ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(
+                            start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp
+                        )
                     ) {
-                        Column {
-                            Text(
-                                text = stringResource(R.string.latitude),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        // Peek row: handle, status, Start/Stop, chevron.
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(32.dp)
+                                    .height(4.dp)
+                                    .background(
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                        RoundedCornerShape(2.dp)
+                                    )
                             )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pressable { bottomExpanded = !bottomExpanded },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = String.format(java.util.Locale.US, "%.6f", point.latitude),
-                                style = MaterialTheme.typography.titleLarge
-                            )
-                            Text(
-                                text = stringResource(R.string.longitude),
-                                style = MaterialTheme.typography.labelSmall,
+                                text = statusText,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 8.dp)
-                            )
-                            Text(
-                                text = String.format(java.util.Locale.US, "%.6f", point.longitude),
-                                style = MaterialTheme.typography.titleLarge
-                            )
-                        }
-                        if (mocking) {
-                            Button(onClick = ::stopMocking) {
-                                Text(stringResource(R.string.stop))
-                            }
-                        } else {
-                            Button(
-                                onClick = { startMocking() },
-                                enabled = mockSelected
-                            ) {
-                                Text(stringResource(R.string.start_mock))
-                            }
-                        }
-                    }
-                    Text(
-                        text = if (marksWalking) {
-                            stringResource(R.string.marks_walking, marksWalkName ?: "") +
-                                " · " + stringResource(
-                                    R.string.marks_status_short,
-                                    marksWalkIndex + 1,
-                                    marksWalkStops.size
-                                )
-                        } else if (routeWalking) {
-                            val remaining = remainingMeters(routeWalkStops, routeWalked)
-                            stringResource(R.string.route_walking, routeWalkName ?: "") +
-                                " · " + stringResource(
-                                    R.string.route_status_short,
-                                    stationIndexAtDistance(routeWalkStops, routeWalked),
-                                    routeWalkStops.size,
-                                    formatDistance(remaining),
-                                    routeMinutes(remaining, MockService.routeSpeedMps)
-                                )
-                        } else if (mocking) {
-                            val base = stringResource(R.string.status_mocking, mockingMinutes)
-                            val remaining = autoStopRemaining
-                            if (remaining != null) {
-                                "$base · ${stringResource(R.string.status_auto_stop, remaining)}"
-                            } else {
-                                base
-                            }
-                        } else {
-                            stringResource(R.string.status_not_started)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                    Row(modifier = Modifier.padding(top = 8.dp)) {
-                        OutlinedButton(onClick = { showCoordinateDialog = true }) {
-                            Icon(Icons.Filled.LocationOn, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.input_coordinates))
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                            if (currentFavorite != null) {
-                                favorites = removeFavorite(favorites, currentFavorite.id)
-                                prefs.saveFavorites(favorites)
-                                toast(R.string.favorite_removed)
-                            } else {
-                                showNameDialog = true
-                            }
-                        },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                if (currentFavorite != null) Icons.Filled.Star else Icons.Filled.StarBorder,
-                                contentDescription = null
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.favorite),
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onOpenFavorites,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Filled.CollectionsBookmark, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.favorites),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onOpenHistory,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Filled.History, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.history),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onOpenTimers,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Filled.Schedule, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.timer),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onOpenRoutes,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Filled.Route, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.route),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onOpenMarks,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Filled.PinDrop, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.marks),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (mocking) {
-                            OutlinedButton(
-                                onClick = { showAutoStopDialog = true },
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Filled.Timer, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    stringResource(R.string.auto_stop),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            )
+                            if (mocking) {
+                                PressButton(onClick = ::stopMocking) {
+                                    Text(stringResource(R.string.stop))
+                                }
+                            } else {
+                                PressButton(
+                                    onClick = {
+                                        if (marksEditMode && draftMarks.isNotEmpty()) {
+                                            startMarksWalk(
+                                                draftMarks,
+                                                prefs.disguiseSettings(),
+                                                formatPoint(draftMarks.first())
+                                            )
+                                        } else {
+                                            startMocking()
+                                        }
+                                    },
+                                    enabled = mockSelected
+                                ) {
+                                    Text(startLabel)
+                                }
+                            }
+                            PressIconButton(onClick = { bottomExpanded = !bottomExpanded }) {
+                                Icon(
+                                    if (bottomExpanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                                    contentDescription = stringResource(
+                                        if (bottomExpanded) R.string.collapse else R.string.expand
+                                    )
                                 )
+                            }
+                        }
+                        AnimatedVisibility(
+                            visible = bottomExpanded,
+                            enter = expandVertically(
+                                animationSpec = bouncySpring(),
+                                expandFrom = Alignment.Bottom
+                            ) + fadeIn(),
+                            exit = shrinkVertically(
+                                animationSpec = bouncySpring(),
+                                shrinkTowards = Alignment.Bottom
+                            ) + fadeOut()
+                        ) {
+                            Column {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = stringResource(R.string.latitude),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = String.format(java.util.Locale.US, "%.6f", point.latitude),
+                                            style = MaterialTheme.typography.titleLarge
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.longitude),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = 8.dp)
+                                        )
+                                        Text(
+                                            text = String.format(java.util.Locale.US, "%.6f", point.longitude),
+                                            style = MaterialTheme.typography.titleLarge
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.padding(top = 12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    PressOutlinedButton(
+                                        onClick = { showCoordinateDialog = true },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Filled.LocationOn, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            stringResource(R.string.input_coordinates),
+                                            maxLines = 2
+                                        )
+                                    }
+                                    PressOutlinedButton(
+                                        onClick = { toggleFrequentCurrent() },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            if (isFrequentNow) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                            contentDescription = null
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            stringResource(
+                                                if (isFrequentNow) R.string.frequent_added_label else R.string.frequent_add
+                                            ),
+                                            maxLines = 2
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ShortcutButton(
+                                        icon = if (currentFavorite != null) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                        label = stringResource(R.string.favorite),
+                                        onClick = {
+                                            if (currentFavorite != null) {
+                                                favorites = removeFavorite(favorites, currentFavorite.id)
+                                                prefs.saveFavorites(favorites)
+                                                toast(R.string.favorite_removed)
+                                            } else {
+                                                showNameDialog = true
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    ShortcutButton(
+                                        icon = Icons.Filled.CollectionsBookmark,
+                                        label = stringResource(R.string.favorites),
+                                        onClick = onOpenFavorites,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    ShortcutButton(
+                                        icon = Icons.Filled.History,
+                                        label = stringResource(R.string.history),
+                                        onClick = onOpenHistory,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ShortcutButton(
+                                        icon = Icons.Filled.Schedule,
+                                        label = stringResource(R.string.timer),
+                                        onClick = onOpenTimers,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    ShortcutButton(
+                                        icon = Icons.Filled.Route,
+                                        label = stringResource(R.string.route),
+                                        onClick = onOpenRoutes,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    ShortcutButton(
+                                        icon = Icons.Filled.PinDrop,
+                                        label = stringResource(R.string.marks),
+                                        onClick = onOpenMarks,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    PressOutlinedButton(
+                                        onClick = { scope.launch { drawerState.open() } },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Filled.Star, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.frequent_title), maxLines = 2)
+                                    }
+                                    if (mocking) {
+                                        PressOutlinedButton(
+                                            onClick = { showAutoStopDialog = true },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Filled.Timer, contentDescription = null)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(stringResource(R.string.auto_stop), maxLines = 2)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-            }
         }
+    }
     }
 
     if (showCoordinateDialog) {
@@ -1088,6 +1429,119 @@ fun MapScreen(
                 }
             }
         )
+    }
+}
+
+/**
+ * One cell of the bottom-sheet shortcut grid: icon over a
+ * two-line label, so the text is never cut to "…".
+ */
+@Composable
+private fun ShortcutButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    PressOutlinedButton(
+        onClick = onClick,
+        modifier = modifier
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(vertical = 4.dp)
+        ) {
+            Icon(icon, contentDescription = null)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+    }
+}
+
+/** The frequent-places drawer: tap a place to jump to it. */
+@Composable
+private fun FrequentDrawerContent(
+    places: List<SavedPlace>,
+    onUse: (SavedPlace) -> Unit,
+    onRemove: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.frequent_title),
+            style = MaterialTheme.typography.titleLarge
+        )
+        Text(
+            text = stringResource(
+                R.string.frequent_count, places.size, MAX_FREQUENT_PLACES
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+        if (places.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    Icons.Filled.StarBorder,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = stringResource(R.string.frequent_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+            }
+        } else {
+            LazyColumn(modifier = Modifier.padding(top = 8.dp)) {
+                items(places, key = { it.id }) { place ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pressable { onUse(place) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = place.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = formatPoint(place.point),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        PressIconButton(onClick = { onRemove(place.id) }) {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = stringResource(R.string.delete)
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+        }
     }
 }
 
@@ -1276,21 +1730,32 @@ private fun buildRouteOverlays(
     lineColor: Int,
     walkedColor: Int,
     bubbleColor: Int,
-    bubbleTextColor: Int
+    bubbleTextColor: Int,
+    linePoints: List<LocationPoint>? = null,
+    walkedFromMeters: Double = 0.0,
+    greenIndex: Int = -1,
+    greenLegEnd: Int = -1,
+    greenColor: Int = 0,
+    reversed: Boolean = false
 ): List<Overlay> {
     if (stops.isEmpty()) return emptyList()
     val out = ArrayList<Overlay>()
-    if (stops.size >= 2) {
+    // The drawn line follows the rounded path when corner arcs
+    // are on; the bubbles stay pinned to the real marks.
+    val lineStops = linePoints ?: stops
+    if (lineStops.size >= 2) {
         val full = Polyline().apply {
-            setPoints(stops.map { GeoPoint(it.latitude, it.longitude) })
+            setPoints(lineStops.map { GeoPoint(it.latitude, it.longitude) })
             outlinePaint.color = lineColor
             outlinePaint.strokeWidth = 8f
             outlinePaint.style = Paint.Style.STROKE
             outlinePaint.isAntiAlias = true
         }
         out.add(full)
-        if (walking && walkedMeters > 0) {
-            val walkedPoints = subRoutePoints(stops, walkedMeters.toDouble())
+        if (walking && walkedMeters >= 0) {
+            val walkedPoints = subRoutePointsBetween(
+                lineStops, walkedFromMeters, walkedMeters.toDouble()
+            )
             if (walkedPoints.size >= 2) {
                 val walked = Polyline().apply {
                     setPoints(walkedPoints.map { GeoPoint(it.latitude, it.longitude) })
@@ -1302,15 +1767,38 @@ private fun buildRouteOverlays(
                 out.add(walked)
             }
         }
+        // The leg being walked right now, in green: the leg
+        // ending at the mark being fed (or, on the way back,
+        // the leg starting at it).
+        if (walking && greenLegEnd in 1 until stops.size && greenColor != 0) {
+            val from = cumulativeDistanceToIndex(stops, greenLegEnd - 1)
+            val to = cumulativeDistanceToIndex(stops, greenLegEnd)
+            val legPoints = subRoutePointsBetween(lineStops, from, to)
+            if (legPoints.size >= 2) {
+                val green = Polyline().apply {
+                    setPoints(legPoints.map { GeoPoint(it.latitude, it.longitude) })
+                    outlinePaint.color = greenColor
+                    outlinePaint.strokeWidth = 8f
+                    outlinePaint.style = Paint.Style.STROKE
+                    outlinePaint.isAntiAlias = true
+                }
+                out.add(green)
+            }
+        }
     }
-    val targetStation =
-        if (walking) stationIndexAtDistance(stops, walkedMeters.toDouble()) else -1
+    val targetStation = if (walking) {
+        if (reversed) stationIndexWhenReversing(stops, walkedMeters.toDouble())
+        else stationIndexAtDistance(stops, walkedMeters.toDouble())
+    } else {
+        -1
+    }
     stops.forEachIndexed { index, stop ->
         val marker = Marker(mapView).apply {
             position = GeoPoint(stop.latitude, stop.longitude)
             icon = numberedStopIcon(
                 context, index + 1, index + 1 == targetStation,
-                bubbleColor, bubbleTextColor
+                if (index == greenIndex && greenColor != 0) greenColor else bubbleColor,
+                bubbleTextColor
             )
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
             // Swallow taps: the bubble is a label, not a button.

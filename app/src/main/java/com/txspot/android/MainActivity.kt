@@ -4,6 +4,13 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,61 +45,79 @@ class MainActivity : ComponentActivity() {
                 // handed to the home screen to move the pin (and
                 // maybe start mocking) when we navigate back.
                 var pending by remember { mutableStateOf<PendingPoint?>(null) }
-                when (screen) {
+                fun go(next: String) {
+                    screen = next
+                }
+                AnimatedContent(
+                    targetState = screen,
+                    transitionSpec = {
+                        // Leaving home slides the new page in
+                        // from the right; coming back home slides
+                        // it in from the left.
+                        val inFrom = if (targetState != "home") 1 else -1
+                        (slideInHorizontally(tween(250)) { it * inFrom } + fadeIn(tween(250)))
+                            .togetherWith(
+                                slideOutHorizontally(tween(250)) { -it * inFrom } +
+                                    fadeOut(tween(250))
+                            )
+                    },
+                    label = "screenSwitch"
+                ) { current ->
+                    when (current) {
                     "settings" -> SettingsScreen(
                         onBack = {
                             settingsDisguise = false
-                            screen = "home"
+                            go("home")
                         },
                         onLanguageChanged = { recreate() },
-                        onOpenTimers = { screen = "timers" },
+                        onOpenTimers = { go("timers") },
                         openDisguise = settingsDisguise
                     )
                     "favorites" -> FavoritesScreen(
-                        onBack = { screen = "home" },
+                        onBack = { go("home") },
                         onUsePoint = {
                             pending = it
-                            screen = "home"
+                            go("home")
                         }
                     )
                     "history" -> HistoryScreen(
-                        onBack = { screen = "home" },
+                        onBack = { go("home") },
                         onUsePoint = {
                             pending = it
-                            screen = "home"
+                            go("home")
                         }
                     )
                     "timers" -> TimerScreen(
-                        onBack = { screen = "home" }
+                        onBack = { go("home") }
                     )
                     "routes" -> RouteScreen(
-                        onBack = { screen = "home" },
+                        onBack = { go("home") },
                         onEditOnMap = {
                             routeEditMode = true
-                            screen = "home"
+                            go("home")
                         }
                     )
                     "marks" -> MarksScreen(
-                        onBack = { screen = "home" },
+                        onBack = { go("home") },
                         onEditOnMap = {
                             marksEditMode = true
-                            screen = "home"
+                            go("home")
                         },
                         onOpenDisguise = {
                             settingsDisguise = true
-                            screen = "settings"
+                            go("settings")
                         }
                     )
                     else -> MapScreen(
                         onOpenSettings = {
                             settingsDisguise = false
-                            screen = "settings"
+                            go("settings")
                         },
-                        onOpenFavorites = { screen = "favorites" },
-                        onOpenHistory = { screen = "history" },
-                        onOpenTimers = { screen = "timers" },
-                        onOpenRoutes = { screen = "routes" },
-                        onOpenMarks = { screen = "marks" },
+                        onOpenFavorites = { go("favorites") },
+                        onOpenHistory = { go("history") },
+                        onOpenTimers = { go("timers") },
+                        onOpenRoutes = { go("routes") },
+                        onOpenMarks = { go("marks") },
                         routeEditMode = routeEditMode,
                         onRouteEditModeChange = { routeEditMode = it },
                         marksEditMode = marksEditMode,
@@ -100,6 +125,7 @@ class MainActivity : ComponentActivity() {
                         pendingPoint = pending,
                         onPendingConsumed = { pending = null }
                     )
+                    }
                 }
             }
         }

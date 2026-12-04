@@ -10,6 +10,8 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,13 +27,15 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Cached
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
@@ -55,8 +60,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.io.File
 
@@ -77,7 +84,6 @@ fun osmdroidCacheDir(context: Context): File = File(context.filesDir, "osmdroid"
 private const val SUB_MAIN = "main"
 private const val SUB_LANGUAGE = "language"
 private const val SUB_LAYER = "layer"
-private const val SUB_CITIES = "cities"
 private const val SUB_INTERVAL = "interval"
 private const val SUB_TIMER = "timer"
 private const val SUB_BACKGROUND = "background"
@@ -109,7 +115,8 @@ fun SettingsScreen(
     var language by remember { mutableStateOf(prefs.language) }
     var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
     var interval by remember { mutableStateOf(prefs.intervalSeconds) }
-    var hiddenCities by remember { mutableStateOf(prefs.hiddenCities) }
+    var hapticsEnabled by remember { mutableStateOf(prefs.hapticsEnabled) }
+    var disguiseHelpTopic by remember { mutableStateOf<String?>(null) }
     var defaultAutoStop by remember { mutableStateOf(prefs.defaultAutoStopMinutes) }
     var timerCount by remember { mutableStateOf(prefs.timers().size) }
     var autoResume by remember { mutableStateOf(prefs.autoResumeOnBoot) }
@@ -119,16 +126,16 @@ fun SettingsScreen(
     var disguise by remember { mutableStateOf(prefs.disguiseSettings()) }
     var disguiseSpeedIndex by remember {
         mutableIntStateOf(
-            when (disguise.speedKmh) {
-                SPEED_WALK_KMH -> 0
-                SPEED_BIKE_KMH -> 1
-                SPEED_CAR_KMH -> 2
+            when (disguise.speedMps) {
+                SPEED_WALK_MPS -> 0
+                SPEED_BIKE_MPS -> 1
+                SPEED_CAR_MPS -> 2
                 else -> 3
             }
         )
     }
     var disguiseCustomSpeedText by remember {
-        mutableStateOf(if (disguiseSpeedIndex == 3) disguise.speedKmh.toString() else "")
+        mutableStateOf(if (disguiseSpeedIndex == 3) disguise.speedMps.toString() else "")
     }
     var disguiseCustomSpeedError by remember { mutableStateOf(false) }
     var disguiseDwellIndex by remember {
@@ -219,36 +226,6 @@ fun SettingsScreen(
                     }
                 )
                 SubNote(stringResource(R.string.layer_note))
-            }
-            SUB_CITIES -> SubPage(
-                title = stringResource(R.string.common_cities),
-                onBack = { sub = SUB_MAIN }
-            ) {
-                SubNote(stringResource(R.string.cities_note))
-                defaultCities().forEach { city ->
-                    val shown = city.key !in hiddenCities
-                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                        Text(
-                            text = stringResource(city.nameRes),
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                        CapsuleRow(
-                            options = listOf(
-                                stringResource(R.string.show) to shown,
-                                stringResource(R.string.hide) to !shown
-                            ),
-                            onSelect = { index ->
-                                hiddenCities = if (index == 0) {
-                                    hiddenCities - city.key
-                                } else {
-                                    hiddenCities + city.key
-                                }
-                                prefs.hiddenCities = hiddenCities
-                            }
-                        )
-                    }
-                }
             }
             SUB_INTERVAL -> SubPage(
                 title = stringResource(R.string.mock_interval),
@@ -404,10 +381,9 @@ fun SettingsScreen(
                 onBack = { sub = SUB_MAIN }
             ) {
                 SubNote(stringResource(R.string.disguise_note))
-                Text(
-                    text = stringResource(R.string.disguise_move_mode),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                DisguiseOptionRow(
+                    labelRes = R.string.disguise_move_mode,
+                    onHelp = { disguiseHelpTopic = "move" }
                 )
                 CapsuleRow(
                     options = listOf(
@@ -423,10 +399,9 @@ fun SettingsScreen(
                     }
                 )
                 SubNote(stringResource(R.string.disguise_move_mode_note))
-                Text(
-                    text = stringResource(R.string.disguise_jitter),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                DisguiseOptionRow(
+                    labelRes = R.string.disguise_jitter,
+                    onHelp = { disguiseHelpTopic = "jitter" }
                 )
                 CapsuleRow(
                     options = listOf(
@@ -438,10 +413,9 @@ fun SettingsScreen(
                     }
                 )
                 SubNote(stringResource(R.string.disguise_jitter_note))
-                Text(
-                    text = stringResource(R.string.disguise_jitter_level),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                DisguiseOptionRow(
+                    labelRes = R.string.disguise_jitter_level,
+                    onHelp = { disguiseHelpTopic = "jitter_level" }
                 )
                 CapsuleRow(
                     options = listOf(
@@ -458,10 +432,9 @@ fun SettingsScreen(
                         applyDisguise(disguise.copy(jitterLevel = level))
                     }
                 )
-                Text(
-                    text = stringResource(R.string.disguise_dwell),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                DisguiseOptionRow(
+                    labelRes = R.string.disguise_dwell,
+                    onHelp = { disguiseHelpTopic = "dwell" }
                 )
                 CapsuleRow(
                     options = listOf(
@@ -530,10 +503,9 @@ fun SettingsScreen(
                         Text(stringResource(R.string.confirm))
                     }
                 }
-                Text(
-                    text = stringResource(R.string.route_speed),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                DisguiseOptionRow(
+                    labelRes = R.string.route_speed,
+                    onHelp = { disguiseHelpTopic = "speed" }
                 )
                 CapsuleRow(
                     options = listOf(
@@ -542,8 +514,8 @@ fun SettingsScreen(
                     ),
                     onSelect = { index ->
                         disguiseSpeedIndex = index
-                        val kmh = if (index == 0) SPEED_WALK_KMH else SPEED_BIKE_KMH
-                        applyDisguise(disguise.copy(speedKmh = kmh))
+                        val mps = if (index == 0) SPEED_WALK_MPS else SPEED_BIKE_MPS
+                        applyDisguise(disguise.copy(speedMps = mps))
                     }
                 )
                 Spacer(Modifier.height(8.dp))
@@ -555,7 +527,7 @@ fun SettingsScreen(
                     onSelect = { index ->
                         disguiseSpeedIndex = if (index == 0) 2 else 3
                         if (index == 0) {
-                            applyDisguise(disguise.copy(speedKmh = SPEED_CAR_KMH))
+                            applyDisguise(disguise.copy(speedMps = SPEED_CAR_MPS))
                         }
                     }
                 )
@@ -584,12 +556,12 @@ fun SettingsScreen(
                     Spacer(Modifier.height(8.dp))
                     Button(
                         onClick = {
-                            val kmh = disguiseCustomSpeedText.toDoubleOrNull()
-                                ?.takeIf { isValidSpeedKmh(it) }
-                            if (kmh == null) {
+                            val mps = disguiseCustomSpeedText.toDoubleOrNull()
+                                ?.takeIf { isValidSpeedMps(it) }
+                            if (mps == null) {
                                 disguiseCustomSpeedError = true
                             } else {
-                                applyDisguise(disguise.copy(speedKmh = kmh))
+                                applyDisguise(disguise.copy(speedMps = mps))
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -597,10 +569,9 @@ fun SettingsScreen(
                         Text(stringResource(R.string.confirm))
                     }
                 }
-                Text(
-                    text = stringResource(R.string.disguise_speed_jitter),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                DisguiseOptionRow(
+                    labelRes = R.string.disguise_speed_jitter,
+                    onHelp = { disguiseHelpTopic = "speed_jitter" }
                 )
                 CapsuleRow(
                     options = listOf(
@@ -612,20 +583,39 @@ fun SettingsScreen(
                     }
                 )
                 SubNote(stringResource(R.string.disguise_speed_jitter_note))
-                Text(
-                    text = stringResource(R.string.route_end),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                DisguiseOptionRow(
+                    labelRes = R.string.route_end,
+                    onHelp = { disguiseHelpTopic = "end" }
                 )
                 CapsuleRow(
                     options = listOf(
-                        stringResource(R.string.route_end_stop) to (!disguise.loop),
-                        stringResource(R.string.route_end_loop) to disguise.loop
+                        stringResource(R.string.route_end_stop) to (disguise.endMode == END_STOP),
+                        stringResource(R.string.route_end_loop) to (disguise.endMode == END_LOOP),
+                        stringResource(R.string.route_end_pingpong) to (disguise.endMode == END_PINGPONG)
                     ),
                     onSelect = { index ->
-                        applyDisguise(disguise.copy(loop = index == 1))
+                        val mode = when (index) {
+                            1 -> END_LOOP
+                            2 -> END_PINGPONG
+                            else -> END_STOP
+                        }
+                        applyDisguise(disguise.copy(endMode = mode))
                     }
                 )
+                DisguiseOptionRow(
+                    labelRes = R.string.disguise_corner_arc,
+                    onHelp = { disguiseHelpTopic = "corner_arc" }
+                )
+                CapsuleRow(
+                    options = listOf(
+                        stringResource(R.string.background_on) to disguise.cornerArc,
+                        stringResource(R.string.background_off) to !disguise.cornerArc
+                    ),
+                    onSelect = { index ->
+                        applyDisguise(disguise.copy(cornerArc = index == 0))
+                    }
+                )
+                SubNote(stringResource(R.string.disguise_corner_arc_note))
             }
             SUB_CACHE -> SubPage(
                 title = stringResource(R.string.tile_cache),
@@ -681,7 +671,11 @@ fun SettingsScreen(
                 language = language,
                 tileLayer = tileLayer,
                 interval = interval,
-                hiddenCities = hiddenCities,
+                hapticsEnabled = hapticsEnabled,
+                onHapticsChanged = {
+                    hapticsEnabled = it
+                    prefs.hapticsEnabled = it
+                },
                 timerCount = timerCount,
                 autoResume = autoResume,
                 disguise = disguise,
@@ -691,6 +685,10 @@ fun SettingsScreen(
             )
         }
     }
+
+    disguiseHelpTopic?.let { topic ->
+        DisguiseHelpDialog(topic = topic, onDismiss = { disguiseHelpTopic = null })
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -699,7 +697,8 @@ fun SettingsMainPage(
     language: String,
     tileLayer: String,
     interval: Int,
-    hiddenCities: Set<String>,
+    hapticsEnabled: Boolean,
+    onHapticsChanged: (Boolean) -> Unit,
     timerCount: Int,
     autoResume: Boolean,
     disguise: DisguiseSettings,
@@ -717,8 +716,6 @@ fun SettingsMainPage(
     } else {
         stringResource(R.string.layer_satellite)
     }
-    val shownCities = visibleCities(hiddenCities).size
-
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -752,12 +749,6 @@ fun SettingsMainPage(
                     title = stringResource(R.string.map_layer),
                     summary = layerSummary,
                     onClick = { onOpen(SUB_LAYER) }
-                )
-                SettingsRow(
-                    icon = Icons.Filled.LocationCity,
-                    title = stringResource(R.string.common_cities),
-                    summary = stringResource(R.string.cities_summary, shownCities),
-                    onClick = { onOpen(SUB_CITIES) }
                 )
                 SettingsRow(
                     icon = Icons.Filled.Timer,
@@ -795,6 +786,13 @@ fun SettingsMainPage(
                     title = stringResource(R.string.disguise),
                     summary = disguiseSummaryText(disguise),
                     onClick = { onOpen(SUB_DISGUISE) }
+                )
+                SettingsSwitchRow(
+                    icon = Icons.Filled.Vibration,
+                    title = stringResource(R.string.haptics_title),
+                    summary = stringResource(R.string.haptics_summary),
+                    checked = hapticsEnabled,
+                    onCheckedChange = onHapticsChanged
                 )
                 SettingsRow(
                     icon = Icons.Filled.Cached,
@@ -946,4 +944,135 @@ fun InfoRow(label: String, value: String, onClick: (() -> Unit)? = null) {
         )
         Text(text = value, style = MaterialTheme.typography.bodyMedium)
     }
+}
+
+/**
+ * One disguise option label with its "?" help button. The
+ * button opens a dialog that says how to pick it, what
+ * amounts to use, and the trade-offs — the key line in the
+ * theme accent colour.
+ */
+@Composable
+private fun DisguiseOptionRow(
+    labelRes: Int,
+    onHelp: () -> Unit,
+    topPadding: Dp = 24.dp
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = topPadding, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.weight(1f)
+        )
+        PressIconButton(onClick = onHelp) {
+            Icon(
+                Icons.Filled.HelpOutline,
+                contentDescription = stringResource(R.string.disguise_help)
+            )
+        }
+    }
+}
+
+/** A settings row with a switch instead of a chevron. */
+@Composable
+private fun SettingsSwitchRow(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 16.dp)
+        ) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/**
+ * The "?" dialog for one disguise option: one key line in
+ * the accent colour, then how to pick it, what amounts to
+ * use, and the trade-offs. Scrollable — the text is long.
+ */
+@Composable
+private fun DisguiseHelpDialog(topic: String, onDismiss: () -> Unit) {
+    val titleRes = when (topic) {
+        "move" -> R.string.disguise_help_move_title
+        "jitter" -> R.string.disguise_help_jitter_title
+        "jitter_level" -> R.string.disguise_help_jitter_level_title
+        "dwell" -> R.string.disguise_help_dwell_title
+        "speed" -> R.string.disguise_help_speed_title
+        "speed_jitter" -> R.string.disguise_help_speed_jitter_title
+        "end" -> R.string.disguise_help_end_title
+        else -> R.string.disguise_help_corner_arc_title
+    }
+    val keyRes = when (topic) {
+        "move" -> R.string.disguise_help_move_key
+        "jitter" -> R.string.disguise_help_jitter_key
+        "jitter_level" -> R.string.disguise_help_jitter_level_key
+        "dwell" -> R.string.disguise_help_dwell_key
+        "speed" -> R.string.disguise_help_speed_key
+        "speed_jitter" -> R.string.disguise_help_speed_jitter_key
+        "end" -> R.string.disguise_help_end_key
+        else -> R.string.disguise_help_corner_arc_key
+    }
+    val bodyRes = when (topic) {
+        "move" -> R.string.disguise_help_move_body
+        "jitter" -> R.string.disguise_help_jitter_body
+        "jitter_level" -> R.string.disguise_help_jitter_level_body
+        "dwell" -> R.string.disguise_help_dwell_body
+        "speed" -> R.string.disguise_help_speed_body
+        "speed_jitter" -> R.string.disguise_help_speed_jitter_body
+        "end" -> R.string.disguise_help_end_body
+        else -> R.string.disguise_help_corner_arc_body
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(titleRes)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = stringResource(keyRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = stringResource(bodyRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+            }
+        },
+        confirmButton = {
+            PressTextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.confirm))
+            }
+        }
+    )
 }

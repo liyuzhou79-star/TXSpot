@@ -108,16 +108,16 @@ fun MarksScreen(
     var favorites by remember { mutableStateOf(prefs.favorites()) }
     var speedIndex by remember {
         mutableIntStateOf(
-            when (disguise.speedKmh) {
-                SPEED_WALK_KMH -> 0
-                SPEED_BIKE_KMH -> 1
-                SPEED_CAR_KMH -> 2
+            when (disguise.speedMps) {
+                SPEED_WALK_MPS -> 0
+                SPEED_BIKE_MPS -> 1
+                SPEED_CAR_MPS -> 2
                 else -> 3
             }
         )
     }
     var customSpeedText by remember {
-        mutableStateOf(if (speedIndex == 3) disguise.speedKmh.toString() else "")
+        mutableStateOf(if (speedIndex == 3) disguise.speedMps.toString() else "")
     }
     var customSpeedError by remember { mutableStateOf(false) }
     var templateName by remember {
@@ -155,12 +155,6 @@ fun MarksScreen(
     fun applyDisguise(next: DisguiseSettings) {
         disguise = next
         prefs.saveDisguiseSettings(next)
-    }
-
-    fun currentSpeedMps(): Double {
-        if (speedIndex != 3) return speedToMps(disguise.speedKmh)
-        val custom = customSpeedText.toDoubleOrNull()
-        return if (custom != null && isValidSpeedKmh(custom)) speedToMps(custom) else -1.0
     }
 
     // Declared before the launcher below: the callback calls
@@ -208,17 +202,12 @@ fun MarksScreen(
             toast(R.string.marks_need_one)
             return
         }
-        val speed = currentSpeedMps()
-        if (speed <= 0) {
-            customSpeedError = true
-            return
-        }
         // A typed custom speed counts as the current speed:
         // save it so a template saved right after matches.
-        val effective = if (speedIndex == 3) {
-            disguise.copy(speedKmh = customSpeedText.toDouble())
-        } else {
-            disguise
+        val effective = effectiveDisguise(disguise, speedIndex, customSpeedText)
+        if (effective == null) {
+            customSpeedError = true
+            return
         }
         if (speedIndex == 3) applyDisguise(effective)
         startMarksWalk(
@@ -242,9 +231,18 @@ fun MarksScreen(
             toast(R.string.name_length_error)
             return
         }
+        // Same rule as starting a walk: a typed custom speed
+        // is what gets stored, not the old preset — and an
+        // invalid one is an error, not a silent old speed.
+        val effective = effectiveDisguise(disguise, speedIndex, customSpeedText)
+        if (effective == null) {
+            customSpeedError = true
+            return
+        }
+        if (speedIndex == 3) applyDisguise(effective)
         val updated = addMarksTemplate(
             templates,
-            newMarksTemplate(name, draftMarks, disguise, System.currentTimeMillis())
+            newMarksTemplate(name, draftMarks, effective, System.currentTimeMillis())
         )
         if (updated == null) {
             toast(R.string.marks_templates_full)
@@ -261,14 +259,14 @@ fun MarksScreen(
     fun loadTemplate(template: MarksTemplate) {
         persistDraft(template.points)
         applyDisguise(template.disguise)
-        speedIndex = when (template.disguise.speedKmh) {
-            SPEED_WALK_KMH -> 0
-            SPEED_BIKE_KMH -> 1
-            SPEED_CAR_KMH -> 2
+        speedIndex = when (template.disguise.speedMps) {
+            SPEED_WALK_MPS -> 0
+            SPEED_BIKE_MPS -> 1
+            SPEED_CAR_MPS -> 2
             else -> 3
         }
         customSpeedText =
-            if (speedIndex == 3) template.disguise.speedKmh.toString() else ""
+            if (speedIndex == 3) template.disguise.speedMps.toString() else ""
         toast(R.string.marks_template_loaded)
     }
 
@@ -502,8 +500,8 @@ fun MarksScreen(
                     ),
                     onSelect = { index ->
                         speedIndex = index
-                        val kmh = if (index == 0) SPEED_WALK_KMH else SPEED_BIKE_KMH
-                        applyDisguise(disguise.copy(speedKmh = kmh))
+                        val mps = if (index == 0) SPEED_WALK_MPS else SPEED_BIKE_MPS
+                        applyDisguise(disguise.copy(speedMps = mps))
                     }
                 )
                 Spacer(Modifier.height(8.dp))
@@ -515,7 +513,7 @@ fun MarksScreen(
                     onSelect = { index ->
                         speedIndex = if (index == 0) 2 else 3
                         if (index == 0) {
-                            applyDisguise(disguise.copy(speedKmh = SPEED_CAR_KMH))
+                            applyDisguise(disguise.copy(speedMps = SPEED_CAR_MPS))
                         }
                     }
                 )
@@ -545,11 +543,17 @@ fun MarksScreen(
                 Spacer(Modifier.height(8.dp))
                 CapsuleRow(
                     options = listOf(
-                        stringResource(R.string.route_end_stop) to (!disguise.loop),
-                        stringResource(R.string.route_end_loop) to disguise.loop
+                        stringResource(R.string.route_end_stop) to (disguise.endMode == END_STOP),
+                        stringResource(R.string.route_end_loop) to (disguise.endMode == END_LOOP),
+                        stringResource(R.string.route_end_pingpong) to (disguise.endMode == END_PINGPONG)
                     ),
                     onSelect = { index ->
-                        applyDisguise(disguise.copy(loop = index == 1))
+                        val mode = when (index) {
+                            1 -> END_LOOP
+                            2 -> END_PINGPONG
+                            else -> END_STOP
+                        }
+                        applyDisguise(disguise.copy(endMode = mode))
                     }
                 )
                 Spacer(Modifier.height(12.dp))

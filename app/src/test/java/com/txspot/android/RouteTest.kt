@@ -147,17 +147,75 @@ class RouteTest {
     }
 
     @Test
-    fun speedConversion_walk_isAbout1_39() {
-        assertEquals(1.39, speedToMps(SPEED_WALK_KMH), 0.01)
-        assertEquals(16.67, speedToMps(SPEED_CAR_KMH), 0.01)
+    fun speedConversion_kmhToMps_migrationHelper() {
+        // speedToMps survives only to migrate old km/h data.
+        assertEquals(1.39, speedToMps(5.0), 0.01)
+        assertEquals(16.67, speedToMps(60.0), 0.01)
     }
 
     @Test
-    fun customSpeed_bounds() {
-        assertFalse(isValidSpeedKmh(0.0))
-        assertFalse(isValidSpeedKmh(201.0))
-        assertTrue(isValidSpeedKmh(1.0))
-        assertTrue(isValidSpeedKmh(200.0))
+    fun customSpeed_bounds_mps() {
+        assertFalse(isValidSpeedMps(0.0))
+        assertFalse(isValidSpeedMps(0.49))
+        assertFalse(isValidSpeedMps(51.0))
+        assertTrue(isValidSpeedMps(0.5))
+        assertTrue(isValidSpeedMps(50.0))
+        assertTrue(isValidSpeedMps(SPEED_WALK_MPS))
+        assertTrue(isValidSpeedMps(SPEED_CAR_MPS))
+    }
+
+    @Test
+    fun nextPingPongDistance_forward_turnsAtEnd() {
+        val (distance, reversed) = nextPingPongDistance(990.0, false, 5.0, 10.0, 1000.0)
+        assertEquals(960.0, distance, 0.001)
+        assertTrue(reversed)
+    }
+
+    @Test
+    fun nextPingPongDistance_backwards_turnsAtStart() {
+        val (distance, reversed) = nextPingPongDistance(10.0, true, 5.0, 10.0, 1000.0)
+        assertEquals(40.0, distance, 0.001)
+        assertFalse(reversed)
+    }
+
+    @Test
+    fun nextPingPongDistance_midRoute_keepsDirection_zeroTotalStays() {
+        val (mid, revMid) = nextPingPongDistance(100.0, false, 5.0, 10.0, 1000.0)
+        assertEquals(150.0, mid, 0.001)
+        assertFalse(revMid)
+        assertEquals(0.0 to false, nextPingPongDistance(0.0, false, 5.0, 10.0, 0.0))
+    }
+
+    @Test
+    fun stationIndexWhenReversing_headingForNextStop() {
+        val leg = haversineMeters(threeStops[0], threeStops[1])
+        assertEquals(1, stationIndexWhenReversing(threeStops, 0.0))
+        assertEquals(2, stationIndexWhenReversing(threeStops, leg * 1.5))
+        assertEquals(3, stationIndexWhenReversing(threeStops, 999_999.0))
+    }
+
+    @Test
+    fun subRoutePointsBetween_emptyWhenReversedRange() {
+        assertTrue(subRoutePointsBetween(threeStops, 500.0, 100.0).isEmpty())
+        val leg = haversineMeters(threeStops[0], threeStops[1])
+        val legPoints = subRoutePointsBetween(threeStops, 0.0, leg)
+        assertEquals(2, legPoints.size)
+        assertEquals(threeStops[0], legPoints.first())
+        assertEquals(threeStops[1], legPoints.last())
+    }
+
+    @Test
+    fun routeWalkState_oldLoopMigrates_newEndModeRoundTrips() {
+        val oldJson = "{\"routeId\":\"r1\",\"name\":\"t\",\"stops\":" +
+            "[{\"lat\":0.0,\"lon\":0.0},{\"lat\":0.0,\"lon\":0.01}]," +
+            "\"distance\":0.0,\"speedMps\":1.4,\"loop\":true,\"startedAt\":1000}"
+        val migrated = decodeRouteWalkState(oldJson)!!
+        assertEquals(END_LOOP, migrated.endMode)
+        assertFalse(migrated.reversed)
+        val state = RouteWalkState("r1", "t", threeStops, 100.0, 1.4, END_PINGPONG, true, 1000L)
+        val back = decodeRouteWalkState(encodeRouteWalkState(state))!!
+        assertEquals(END_PINGPONG, back.endMode)
+        assertTrue(back.reversed)
     }
 
     @Test
@@ -183,7 +241,7 @@ class RouteTest {
 
     @Test
     fun walkState_encodeDecode_roundTrip() {
-        val state = RouteWalkState("id", "Walk", threeStops, 123.5, 1.39, true, 1000L)
+        val state = RouteWalkState("id", "Walk", threeStops, 123.5, 1.39, END_STOP, false, 1000L)
         val decoded = decodeRouteWalkState(encodeRouteWalkState(state))
         assertEquals(state, decoded)
     }

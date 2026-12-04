@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -86,10 +87,26 @@ fun FavoritesScreen(
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var favorites by remember { mutableStateOf(prefs.favorites()) }
+    var frequentPlaces by remember { mutableStateOf(prefs.frequentPlaces()) }
     var renaming by remember { mutableStateOf<SavedPlace?>(null) }
 
     fun toast(res: Int) {
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
+    }
+
+    fun addFrequent(place: SavedPlace) {
+        if (isFrequentPlace(frequentPlaces, place.point)) {
+            toast(R.string.frequent_already)
+            return
+        }
+        val added = addFrequentPlace(frequentPlaces, place)
+        if (added == null) {
+            toast(R.string.frequent_full)
+        } else {
+            frequentPlaces = added
+            prefs.saveFrequentPlaces(added)
+            toast(R.string.frequent_added)
+        }
     }
 
     BackHandler(onBack = onBack)
@@ -161,7 +178,9 @@ fun FavoritesScreen(
                             prefs.saveFavorites(favorites)
                             toast(R.string.place_deleted)
                         },
-                        onRename = { renaming = place }
+                        onRename = { renaming = place },
+                        isFrequent = isFrequentPlace(frequentPlaces, place.point),
+                        onFrequent = { addFrequent(place) }
                     )
                 }
                 item { Spacer(Modifier.height(16.dp)) }
@@ -194,10 +213,26 @@ fun HistoryScreen(
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var history by remember { mutableStateOf(prefs.history()) }
+    var frequentPlaces by remember { mutableStateOf(prefs.frequentPlaces()) }
     var showClearConfirm by remember { mutableStateOf(false) }
 
     fun toast(res: Int) {
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
+    }
+
+    fun addFrequent(place: SavedPlace) {
+        if (isFrequentPlace(frequentPlaces, place.point)) {
+            toast(R.string.frequent_already)
+            return
+        }
+        val added = addFrequentPlace(frequentPlaces, place)
+        if (added == null) {
+            toast(R.string.frequent_full)
+        } else {
+            frequentPlaces = added
+            prefs.saveFrequentPlaces(added)
+            toast(R.string.frequent_added)
+        }
     }
 
     BackHandler(onBack = onBack)
@@ -277,7 +312,9 @@ fun HistoryScreen(
                             prefs.saveHistory(history)
                             toast(R.string.place_deleted)
                         },
-                        onRename = null
+                        onRename = null,
+                        isFrequent = isFrequentPlace(frequentPlaces, place.point),
+                        onFrequent = { addFrequent(place) }
                     )
                 }
                 item { Spacer(Modifier.height(16.dp)) }
@@ -317,7 +354,9 @@ fun PlaceRow(
     onTap: () -> Unit,
     onUse: () -> Unit,
     onDelete: () -> Unit,
-    onRename: (() -> Unit)?
+    onRename: (() -> Unit)?,
+    isFrequent: Boolean = false,
+    onFrequent: (() -> Unit)? = null
 ) {
     Card(
         modifier = Modifier
@@ -344,6 +383,14 @@ fun PlaceRow(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onFrequent != null) {
+                    PressIconButton(onClick = onFrequent) {
+                        Icon(
+                            if (isFrequent) Icons.Filled.Star else Icons.Filled.StarBorder,
+                            contentDescription = stringResource(R.string.frequent_add)
+                        )
+                    }
+                }
                 if (onRename != null) {
                     IconButton(onClick = onRename) {
                         Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.rename_place_title))

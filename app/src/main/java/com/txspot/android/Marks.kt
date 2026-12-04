@@ -4,6 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 import kotlin.math.PI
+import kotlin.math.acos
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -40,21 +42,23 @@ fun jitterMetersFor(level: String): Double = when (level) {
 /** All disguise knobs in one place, so a template can snapshot them. */
 data class DisguiseSettings(
     val moveMode: String = MOVE_SMOOTH,
-    val jitterEnabled: Boolean = false,
-    val jitterLevel: String = JITTER_SMALL,
-    val dwellSeconds: Int = 5,
-    val speedKmh: Double = SPEED_WALK_KMH,
-    val speedJitterEnabled: Boolean = false,
-    val loop: Boolean = false
+    val jitterEnabled: Boolean = true,
+    val jitterLevel: String = JITTER_MEDIUM,
+    val dwellSeconds: Int = 10,
+    val speedMps: Double = SPEED_WALK_MPS,
+    val speedJitterEnabled: Boolean = true,
+    val endMode: String = END_STOP,
+    val cornerArc: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("moveMode", moveMode)
         put("jitterEnabled", jitterEnabled)
         put("jitterLevel", jitterLevel)
         put("dwellSeconds", dwellSeconds)
-        put("speedKmh", speedKmh)
+        put("speedMps", speedMps)
         put("speedJitterEnabled", speedJitterEnabled)
-        put("loop", loop)
+        put("endMode", endMode)
+        put("cornerArc", cornerArc)
     }
 
     companion object {
@@ -64,21 +68,30 @@ data class DisguiseSettings(
             return try {
                 val mode = obj.optString("moveMode", MOVE_SMOOTH)
                     .takeIf { it == MOVE_SMOOTH || it == MOVE_JUMP } ?: MOVE_SMOOTH
-                val level = obj.optString("jitterLevel", JITTER_SMALL)
+                val level = obj.optString("jitterLevel", JITTER_MEDIUM)
                     .takeIf {
                         it == JITTER_SMALL || it == JITTER_MEDIUM || it == JITTER_LARGE
-                    } ?: JITTER_SMALL
-                val dwell = obj.optInt("dwellSeconds", 5).coerceIn(0, 300)
-                val speed = obj.optDouble("speedKmh", SPEED_WALK_KMH)
-                    .takeIf { isValidSpeedKmh(it) } ?: SPEED_WALK_KMH
+                    } ?: JITTER_MEDIUM
+                val dwell = obj.optInt("dwellSeconds", 10).coerceIn(0, 300)
+                val speed = when {
+                    obj.has("speedMps") -> obj.optDouble("speedMps", SPEED_WALK_MPS)
+                        .takeIf { isValidSpeedMps(it) } ?: SPEED_WALK_MPS
+                    obj.has("speedKmh") -> speedToMps(obj.optDouble("speedKmh", 5.0))
+                        .coerceIn(0.5, 50.0)
+                    else -> SPEED_WALK_MPS
+                }
+                val endMode = if (obj.has("endMode")) {
+                    obj.optString("endMode").takeIf { isValidEndMode(it) } ?: END_STOP
+                } else if (obj.optBoolean("loop", false)) END_LOOP else END_STOP
                 DisguiseSettings(
                     moveMode = mode,
-                    jitterEnabled = obj.optBoolean("jitterEnabled", false),
+                    jitterEnabled = obj.optBoolean("jitterEnabled", true),
                     jitterLevel = level,
                     dwellSeconds = dwell,
-                    speedKmh = speed,
-                    speedJitterEnabled = obj.optBoolean("speedJitterEnabled", false),
-                    loop = obj.optBoolean("loop", false)
+                    speedMps = speed,
+                    speedJitterEnabled = obj.optBoolean("speedJitterEnabled", true),
+                    endMode = endMode,
+                    cornerArc = obj.optBoolean("cornerArc", false)
                 )
             } catch (_: Exception) {
                 DisguiseSettings()
@@ -132,6 +145,26 @@ fun effectiveSpeedMps(
 ): Double {
     if (!speedJitterEnabled) return baseMps
     return baseMps * (0.85 + random.nextDouble() * 0.30)
+}
+
+/**
+ * The disguise a save or a walk should store. A typed-but-
+ * unconfirmed custom speed counts as the current speed (the
+ * text field has no Confirm button of its own on the marks
+ * page); a typed-but-invalid one is null, so the caller can
+ * show the error instead of silently saving the old speed.
+ * speedIndex 3 means the custom slot, anything else means a
+ * preset — the stored disguise is already the right one.
+ */
+fun effectiveDisguise(
+    disguise: DisguiseSettings,
+    speedIndex: Int,
+    customSpeedText: String
+): DisguiseSettings? {
+    if (speedIndex != 3) return disguise
+    val custom = customSpeedText.toDoubleOrNull()
+        ?.takeIf { isValidSpeedMps(it) } ?: return null
+    return disguise.copy(speedMps = custom)
 }
 
 /** One saved template: points in order plus the disguise snapshot. */
@@ -240,6 +273,7 @@ data class MarksWalkState(
     val index: Int,
     val dwellUntilMillis: Long,
     val legSpeedMps: Double,
+    val reversed: Boolean = false,
     val startedAt: Long
 )
 
@@ -253,6 +287,7 @@ fun marksWalkStateToJson(state: MarksWalkState): JSONObject =
         put("index", state.index)
         put("dwellUntil", state.dwellUntilMillis)
         put("legSpeedMps", state.legSpeedMps)
+        put("reversed", state.reversed)
         put("startedAt", state.startedAt)
     }
 
@@ -272,6 +307,7 @@ fun marksWalkStateFromJson(obj: JSONObject): MarksWalkState? {
             index = obj.optInt("index", 0).coerceIn(0, points.size - 1),
             dwellUntilMillis = obj.optLong("dwellUntil", 0L),
             legSpeedMps = speed,
+            reversed = obj.optBoolean("reversed", false),
             startedAt = obj.optLong("startedAt", 0L)
         )
     } catch (_: Exception) {
@@ -357,13 +393,155 @@ fun crossedStopIndex(
 }
 
 /**
- * The next mark in jump mode. Returns null when a
- * non-looping walk has fed the last mark; a looping walk
- * wraps back to the first mark.
+ * Which stop (0-based) the walk crossed while moving
+ * backwards from [oldDistance] to [newDistance], or -1
+ * when none was crossed. Landing exactly on a stop
+ * counts as crossing it. The first stop met while moving
+ * backwards is the one returned, so a long step that
+ * jumps two stops still reports the nearer one first.
  */
-fun nextJumpIndex(index: Int, count: Int, loop: Boolean): Int? {
-    val next = index + 1
-    if (next < count) return next
-    if (loop && count > 0) return 0
-    return null
+fun crossedStopIndexReversed(
+    oldDistance: Double,
+    newDistance: Double,
+    points: List<LocationPoint>
+): Int {
+    if (points.size < 2 || newDistance >= oldDistance) return -1
+    var found = -1
+    for (i in 1 until points.size) {
+        val at = cumulativeDistanceToIndex(points, i)
+        if (at < oldDistance && at >= newDistance) found = i
+    }
+    return found
+}
+
+/**
+ * The next mark in jump mode, plus which way the walk is
+ * facing after the jump. Stop returns null after the last
+ * mark; loop wraps to the first mark; ping-pong turns
+ * around at both ends and walks back. One mark alone
+ * always returns null — there is nowhere to jump to.
+ */
+fun nextJumpIndex(
+    index: Int,
+    count: Int,
+    reversed: Boolean,
+    endMode: String
+): Pair<Int, Boolean>? {
+    if (count <= 0) return null
+    return when (endMode) {
+        END_LOOP -> (if (index + 1 < count) index + 1 else 0) to false
+        END_PINGPONG -> {
+            if (!reversed) {
+                if (index + 1 < count) (index + 1) to false
+                else if (count > 1) (count - 2) to true
+                else null
+            } else {
+                if (index - 1 >= 0) (index - 1) to true
+                else if (count > 1) 1 to false
+                else null
+            }
+        }
+        else -> if (index + 1 < count) (index + 1) to false else null
+    }
+}
+
+/**
+ * Radius of a corner arc, in meters: 30, or a quarter of
+ * the shorter leg, whichever is smaller — so a short leg
+ * never gets its arc cut past the next corner.
+ */
+fun cornerArcRadius(legBefore: Double, legAfter: Double): Double =
+    minOf(30.0, 0.25 * minOf(legBefore, legAfter))
+
+/**
+ * The arc that cuts one corner: from the tangent point on
+ * the incoming leg, around the circle, to the tangent
+ * point on the outgoing leg, in 8 segments. The vertex
+ * itself is not on the arc — the walk swings around it.
+ * A straight corner returns just the two tangent points;
+ * a zero-length leg returns the vertex.
+ */
+fun arcCornerPoints(
+    prev: LocationPoint,
+    vertex: LocationPoint,
+    next: LocationPoint
+): List<LocationPoint> {
+    val legBefore = haversineMeters(prev, vertex)
+    val legAfter = haversineMeters(vertex, next)
+    if (legBefore <= 0 || legAfter <= 0) return listOf(vertex)
+    val r = cornerArcRadius(legBefore, legAfter)
+    // Work on a flat local plane, in meters from the vertex.
+    val cosLat = cos(vertex.latitude * PI / 180.0).coerceAtLeast(0.01)
+    fun toMeters(p: LocationPoint): Pair<Double, Double> =
+        (p.longitude - vertex.longitude) * 111_320.0 * cosLat to
+            (p.latitude - vertex.latitude) * 111_320.0
+    fun toPoint(x: Double, y: Double): LocationPoint =
+        LocationPoint(
+            vertex.latitude + y / 111_320.0,
+            vertex.longitude + x / (111_320.0 * cosLat)
+        )
+    val (ax, ay) = toMeters(prev)
+    val (cx, cy) = toMeters(next)
+    val lenA = sqrt(ax * ax + ay * ay)
+    val lenC = sqrt(cx * cx + cy * cy)
+    if (lenA <= 0 || lenC <= 0) return listOf(vertex)
+    val u1x = ax / lenA
+    val u1y = ay / lenA
+    val u2x = cx / lenC
+    val u2y = cy / lenC
+    val t1x = u1x * r
+    val t1y = u1y * r
+    val t2x = u2x * r
+    val t2y = u2y * r
+    val dot = (u1x * u2x + u1y * u2y).coerceIn(-1.0, 1.0)
+    val theta = acos(dot)
+    // Straight through: the two legs are one line in the
+    // same direction, so there is no turn to round — walk
+    // the two tangent points as a straight segment. (The
+    // old code fell into the hairpin branch here and drew a
+    // half-circle that jumped ~12 m off each leg.)
+    if (theta > PI - 1e-6) return listOf(toPoint(t1x, t1y), toPoint(t2x, t2y))
+    val sinHalf = sin(theta / 2)
+    if (sinHalf < 1e-6) return listOf(toPoint(t1x, t1y), toPoint(t2x, t2y))
+    val bx = u1x + u2x
+    val by = u1y + u2y
+    val blen = sqrt(bx * bx + by * by)
+    val (ox, oy) = if (blen < 1e-9) {
+        // Legs fold back on each other: the centre sits r
+        // metres off the vertex, perpendicular to them.
+        -u1y * r to u1x * r
+    } else {
+        val d = r / sinHalf
+        bx / blen * d to by / blen * d
+    }
+    val a1 = atan2(t1y - oy, t1x - ox)
+    val a2 = atan2(t2y - oy, t2x - ox)
+    var delta = a2 - a1
+    while (delta > PI) delta -= 2 * PI
+    while (delta < -PI) delta += 2 * PI
+    val segments = 8
+    val out = ArrayList<LocationPoint>()
+    for (i in 0..segments) {
+        val a = a1 + delta * i / segments
+        out.add(toPoint(ox + r * cos(a), oy + r * sin(a)))
+    }
+    return out
+}
+
+/**
+ * The marks path with every interior corner cut by a
+ * circular arc (see [arcCornerPoints]). The first and
+ * last marks stay exactly where they are; the path is a
+ * little shorter than the straight legs. One or two marks
+ * come back unchanged.
+ */
+fun smoothedMarksPath(points: List<LocationPoint>): List<LocationPoint> {
+    if (points.size < 3) return points
+    val out = ArrayList<LocationPoint>()
+    out.add(points.first())
+    for (i in 1 until points.size - 1) {
+        out.addAll(arcCornerPoints(points[i - 1], points[i], points[i + 1]))
+    }
+    out.add(points.last())
+    return out
 }

@@ -109,29 +109,22 @@ fun recordHistory(history: List<SavedPlace>, place: SavedPlace, now: Long): List
     return (listOf(updated) + rest).take(MAX_HISTORY)
 }
 
-/** Built-in quick cities, shown as chips above the bottom card. */
-data class DefaultCity(
-    val key: String,
-    val nameRes: Int,
-    val latitude: Double,
-    val longitude: Double
-) {
-    val point: LocationPoint get() = LocationPoint(latitude, longitude)
+/** Frequent places the user pinned: at most 12, kept in order. */
+const val MAX_FREQUENT_PLACES = 12
+
+/** True when the point is already a frequent place. */
+fun isFrequentPlace(places: List<SavedPlace>, point: LocationPoint): Boolean =
+    places.any { samePlace(it.point, point) }
+
+/**
+ * Add a place. Returns null when the list is already full,
+ * so the caller can say so instead of silently dropping it.
+ * Call [isFrequentPlace] first for the "already there" case.
+ */
+fun addFrequentPlace(places: List<SavedPlace>, place: SavedPlace): List<SavedPlace>? {
+    if (places.size >= MAX_FREQUENT_PLACES) return null
+    return places + place
 }
 
-fun defaultCities(): List<DefaultCity> = listOf(
-    DefaultCity("beijing", R.string.city_beijing, 39.9042, 116.4074),
-    DefaultCity("shanghai", R.string.city_shanghai, 31.2304, 121.4737),
-    DefaultCity("guangzhou", R.string.city_guangzhou, 23.1291, 113.2644),
-    DefaultCity("shenzhen", R.string.city_shenzhen, 22.5431, 114.0579),
-    DefaultCity("chengdu", R.string.city_chengdu, 30.5728, 104.0668),
-    DefaultCity("hangzhou", R.string.city_hangzhou, 30.2741, 120.1551),
-    DefaultCity("wuhan", R.string.city_wuhan, 30.5928, 114.3055),
-    DefaultCity("xian", R.string.city_xian, 34.3416, 108.9398),
-    DefaultCity("singapore", R.string.city_singapore, 1.3521, 103.8198),
-    DefaultCity("tokyo", R.string.city_tokyo, 35.6762, 139.6503)
-)
-
-/** Cities the user has not switched off in Settings. */
-fun visibleCities(hiddenKeys: Set<String>): List<DefaultCity> =
-    defaultCities().filterNot { it.key in hiddenKeys }
+fun removeFrequentPlace(places: List<SavedPlace>, id: String): List<SavedPlace> =
+    places.filterNot { it.id == id }

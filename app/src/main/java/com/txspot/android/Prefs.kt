@@ -65,11 +65,6 @@ class Prefs(context: Context) {
         get() = prefs.getString("history_json", "[]") ?: "[]"
         set(value) = prefs.edit().putString("history_json", value).apply()
 
-    /** Keys of the built-in cities the user switched off. */
-    var hiddenCities: Set<String>
-        get() = prefs.getStringSet("hidden_cities", emptySet())?.toSet() ?: emptySet()
-        set(value) = prefs.edit().putStringSet("hidden_cities", value).apply()
-
     fun favorites(): List<SavedPlace> = decodeSavedPlaces(favoritesJson)
     fun saveFavorites(list: List<SavedPlace>) {
         favoritesJson = encodeSavedPlaces(list)
@@ -78,6 +73,16 @@ class Prefs(context: Context) {
     fun history(): List<SavedPlace> = decodeSavedPlaces(historyJson)
     fun saveHistory(list: List<SavedPlace>) {
         historyJson = encodeSavedPlaces(list)
+    }
+
+    /** Places the user pinned as frequent: at most 12, kept in order. */
+    var frequentJson: String
+        get() = prefs.getString("frequent_places_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("frequent_places_json", value).apply()
+
+    fun frequentPlaces(): List<SavedPlace> = decodeSavedPlaces(frequentJson)
+    fun saveFrequentPlaces(list: List<SavedPlace>) {
+        frequentJson = encodeSavedPlaces(list)
     }
 
     var timersJson: String
@@ -99,15 +104,33 @@ class Prefs(context: Context) {
         draftRouteJson = encodeStops(stops)
     }
 
-    /** Draft speed in km/h, and what happens at the last stop. */
-    var draftSpeedKmh: Double
-        get() = prefs.getString("draft_speed_kmh", null)?.toDoubleOrNull()
-            ?.takeIf { isValidSpeedKmh(it) } ?: SPEED_WALK_KMH
-        set(value) = prefs.edit().putString("draft_speed_kmh", value.toString()).apply()
+    /** Draft speed in m/s, and what happens at the last stop. */
+    var draftSpeedMps: Double
+        get() {
+            prefs.getString("draft_speed_mps", null)?.toDoubleOrNull()
+                ?.takeIf { isValidSpeedMps(it) }?.let { return it }
+            // A km/h value stored before v1.0.1: convert once.
+            val old = prefs.getString("draft_speed_kmh", null)?.toDoubleOrNull()
+            if (old != null) {
+                val migrated = speedToMps(old).coerceIn(0.5, 50.0)
+                draftSpeedMps = migrated
+                prefs.edit().remove("draft_speed_kmh").apply()
+                return migrated
+            }
+            return SPEED_WALK_MPS
+        }
+        set(value) = prefs.edit().putString("draft_speed_mps", value.toString()).apply()
 
-    var draftLoop: Boolean
-        get() = prefs.getBoolean("draft_loop", false)
-        set(value) = prefs.edit().putBoolean("draft_loop", value).apply()
+    var draftEndMode: String
+        get() {
+            prefs.getString("draft_end_mode", null)
+                ?.takeIf { isValidEndMode(it) }?.let { return it }
+            val migrated = if (prefs.getBoolean("draft_loop", false)) END_LOOP else END_STOP
+            draftEndMode = migrated
+            prefs.edit().remove("draft_loop").apply()
+            return migrated
+        }
+        set(value) = prefs.edit().putString("draft_end_mode", value).apply()
 
     var savedRoutesJson: String
         get() = prefs.getString("saved_routes_json", "[]") ?: "[]"
@@ -193,43 +216,72 @@ class Prefs(context: Context) {
         set(value) = prefs.edit().putString("disguise_move_mode", value).apply()
 
     var disguiseJitterEnabled: Boolean
-        get() = prefs.getBoolean("disguise_jitter", false)
+        get() = prefs.getBoolean("disguise_jitter", true)
         set(value) = prefs.edit().putBoolean("disguise_jitter", value).apply()
 
     /** "small" 10 m / "medium" 30 m / "large" 80 m. */
     var disguiseJitterLevel: String
-        get() = prefs.getString("disguise_jitter_level", JITTER_SMALL)
+        get() = prefs.getString("disguise_jitter_level", JITTER_MEDIUM)
             ?.takeIf {
                 it == JITTER_SMALL || it == JITTER_MEDIUM || it == JITTER_LARGE
-            } ?: JITTER_SMALL
+            } ?: JITTER_MEDIUM
         set(value) = prefs.edit().putString("disguise_jitter_level", value).apply()
 
     /** Seconds to sit on each mark, 0–300. */
     var disguiseDwellSeconds: Int
-        get() = prefs.getInt("disguise_dwell_seconds", 5).coerceIn(0, 300)
+        get() = prefs.getInt("disguise_dwell_seconds", 10).coerceIn(0, 300)
         set(value) = prefs.edit().putInt("disguise_dwell_seconds", value).apply()
 
-    var disguiseSpeedKmh: Double
-        get() = prefs.getString("disguise_speed_kmh", null)?.toDoubleOrNull()
-            ?.takeIf { isValidSpeedKmh(it) } ?: SPEED_WALK_KMH
-        set(value) = prefs.edit().putString("disguise_speed_kmh", value.toString()).apply()
+    var disguiseSpeedMps: Double
+        get() {
+            prefs.getString("disguise_speed_mps", null)?.toDoubleOrNull()
+                ?.takeIf { isValidSpeedMps(it) }?.let { return it }
+            // A km/h value stored before v1.0.1: convert once.
+            val old = prefs.getString("disguise_speed_kmh", null)?.toDoubleOrNull()
+            if (old != null) {
+                val migrated = speedToMps(old).coerceIn(0.5, 50.0)
+                disguiseSpeedMps = migrated
+                prefs.edit().remove("disguise_speed_kmh").apply()
+                return migrated
+            }
+            return SPEED_WALK_MPS
+        }
+        set(value) = prefs.edit().putString("disguise_speed_mps", value.toString()).apply()
 
     var disguiseSpeedJitterEnabled: Boolean
-        get() = prefs.getBoolean("disguise_speed_jitter", false)
+        get() = prefs.getBoolean("disguise_speed_jitter", true)
         set(value) = prefs.edit().putBoolean("disguise_speed_jitter", value).apply()
 
-    var disguiseLoop: Boolean
-        get() = prefs.getBoolean("disguise_loop", false)
-        set(value) = prefs.edit().putBoolean("disguise_loop", value).apply()
+    var disguiseEndMode: String
+        get() {
+            prefs.getString("disguise_end_mode", null)
+                ?.takeIf { isValidEndMode(it) }?.let { return it }
+            val migrated = if (prefs.getBoolean("disguise_loop", false)) END_LOOP else END_STOP
+            disguiseEndMode = migrated
+            prefs.edit().remove("disguise_loop").apply()
+            return migrated
+        }
+        set(value) = prefs.edit().putString("disguise_end_mode", value).apply()
+
+    /** Round the corners between marks with a circular arc. */
+    var disguiseCornerArc: Boolean
+        get() = prefs.getBoolean("disguise_corner_arc", false)
+        set(value) = prefs.edit().putBoolean("disguise_corner_arc", value).apply()
+
+    /** Tap and key-action haptics. Off means no vibration at all. */
+    var hapticsEnabled: Boolean
+        get() = prefs.getBoolean("haptics_enabled", true)
+        set(value) = prefs.edit().putBoolean("haptics_enabled", value).apply()
 
     fun disguiseSettings(): DisguiseSettings = DisguiseSettings(
         moveMode = disguiseMoveMode,
         jitterEnabled = disguiseJitterEnabled,
         jitterLevel = disguiseJitterLevel,
         dwellSeconds = disguiseDwellSeconds,
-        speedKmh = disguiseSpeedKmh,
+        speedMps = disguiseSpeedMps,
         speedJitterEnabled = disguiseSpeedJitterEnabled,
-        loop = disguiseLoop
+        endMode = disguiseEndMode,
+        cornerArc = disguiseCornerArc
     )
 
     fun saveDisguiseSettings(settings: DisguiseSettings) {
@@ -237,9 +289,10 @@ class Prefs(context: Context) {
         disguiseJitterEnabled = settings.jitterEnabled
         disguiseJitterLevel = settings.jitterLevel
         disguiseDwellSeconds = settings.dwellSeconds
-        disguiseSpeedKmh = settings.speedKmh
+        disguiseSpeedMps = settings.speedMps
         disguiseSpeedJitterEnabled = settings.speedJitterEnabled
-        disguiseLoop = settings.loop
+        disguiseEndMode = settings.endMode
+        disguiseCornerArc = settings.cornerArc
     }
 
     /** The marks being edited: just points, up to 100. */
