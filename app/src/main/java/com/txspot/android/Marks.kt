@@ -545,3 +545,118 @@ fun smoothedMarksPath(points: List<LocationPoint>): List<LocationPoint> {
     out.add(points.last())
     return out
 }
+
+/**
+ * Where each mark sits on the smoothed (corner-arc) path:
+ * the distance along the rounded path at which the walker
+ * is closest to that mark. The first mark is 0, the last
+ * is the smoothed total; an interior mark takes the
+ * midpoint of its corner arc (the closest approach to the
+ * mark — the walker never passes through the vertex
+ * itself). The midpoint is the middle of the arc by path
+ * length, so a straight corner (two tangent points, no
+ * arc) lands exactly on the mark instead of 30 m past it,
+ * and a degenerate arc (a single point, from a
+ * zero-length leg) lands on the vertex. Fewer than three
+ * marks have no corners, so this is just the plain leg
+ * distances. The step code must use these distances —
+ * not the straight-leg cumulatives — whenever it measures
+ * a walk on the smoothed path, or every corner makes the
+ * walker jump ahead by the length the arc cut off (about
+ * 13 m for a 90-degree corner at radius 30 m).
+ */
+fun smoothedMarkDistances(points: List<LocationPoint>): List<Double> {
+    if (points.size < 3) {
+        return points.indices.map { cumulativeDistanceToIndex(points, it) }
+    }
+    val path = ArrayList<LocationPoint>()
+    val arcRange = ArrayList<IntRange>()
+    path.add(points.first())
+    for (i in 1 until points.size - 1) {
+        val arc = arcCornerPoints(points[i - 1], points[i], points[i + 1])
+        val start = path.size
+        path.addAll(arc)
+        arcRange.add(start until path.size)
+    }
+    path.add(points.last())
+    val cum = ArrayList<Double>()
+    var total = 0.0
+    cum.add(0.0)
+    for (i in 1 until path.size) {
+        total += haversineMeters(path[i - 1], path[i])
+        cum.add(total)
+    }
+    val out = ArrayList<Double>()
+    out.add(0.0)
+    for (range in arcRange) {
+        out.add((cum[range.first] + cum[range.last]) / 2.0)
+    }
+    out.add(total)
+    return out
+}
+
+/**
+ * First mark crossed while walking forward from
+ * [oldDistance] to [newDistance], or -1 when none was
+ * crossed. Landing exactly on a mark counts as crossing
+ * it, so the dwell pause fires there. [distances] is the
+ * per-mark distance table — straight-leg cumulatives, or
+ * [smoothedMarkDistances] on a rounded path.
+ */
+fun crossedMarkIndex(
+    oldDistance: Double,
+    newDistance: Double,
+    distances: List<Double>
+): Int {
+    if (distances.size < 2 || newDistance <= oldDistance) return -1
+    for (i in 1 until distances.size) {
+        if (distances[i] > oldDistance && distances[i] <= newDistance) return i
+    }
+    return -1
+}
+
+/**
+ * First mark met while walking backwards from
+ * [oldDistance] to [newDistance], or -1 when none was
+ * met. The first stop met while moving backwards is the
+ * one returned, so a long step that jumps two marks still
+ * reports the nearer one first.
+ */
+fun crossedMarkIndexReversed(
+    oldDistance: Double,
+    newDistance: Double,
+    distances: List<Double>
+): Int {
+    if (distances.size < 2 || newDistance >= oldDistance) return -1
+    var found = -1
+    for (i in 1 until distances.size) {
+        if (distances[i] < oldDistance && distances[i] >= newDistance) found = i
+    }
+    return found
+}
+
+/**
+ * Which mark (0-based) the walker is heading for at
+ * [distance]: the next mark ahead while walking forward,
+ * the next mark behind while walking backwards, the last
+ * mark once past the end.
+ */
+fun headingMarkIndex(
+    distances: List<Double>,
+    distance: Double,
+    reversed: Boolean
+): Int {
+    if (distances.isEmpty()) return 0
+    return if (reversed) {
+        var heading = 0
+        for (i in distances.indices) {
+            if (distances[i] < distance) heading = i
+        }
+        heading
+    } else {
+        for (i in distances.indices) {
+            if (distances[i] > distance) return i
+        }
+        distances.size - 1
+    }
+}

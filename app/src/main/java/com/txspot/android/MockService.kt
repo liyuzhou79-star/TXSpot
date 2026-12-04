@@ -284,6 +284,12 @@ class MockService : Service() {
     // resume only has to hand it back.
     private var marksWalk: MarksWalkState? = null
     private var marksNameStr = ""
+    // Per-mark distances along the smoothed (corner-arc)
+    // path, computed once when a walk starts (see
+    // smoothedMarkDistances). The step code measures a
+    // rounded walk against this table, not the straight
+    // legs, so a corner cannot make the walker jump.
+    private var marksTriggerDistances: List<Double>? = null
     private val marksRandom = java.util.Random()
 
     private val feedTask = object : Runnable {
@@ -462,6 +468,11 @@ class MockService : Service() {
         // on the mark itself.
         val pathPoints = if (disguise.cornerArc) smoothedMarksPath(points) else points
         val total = routeLengthMeters(pathPoints)
+        // On a rounded path the step code measures against
+        // the per-mark trigger distances, not the straight
+        // legs — see smoothedMarkDistances. Off, this stays
+        // null and every helper below uses the legs.
+        val markDistances = if (disguise.cornerArc) marksTriggerDistances else null
         val jitterMeters =
             if (disguise.jitterEnabled) jitterMetersFor(disguise.jitterLevel) else 0.0
         fun fed(raw: LocationPoint): LocationPoint =
@@ -469,6 +480,10 @@ class MockService : Service() {
 
         if (disguise.moveMode == MOVE_JUMP) {
             if (now < state.dwellUntilMillis) {
+                // Sitting on a mark: keep the step clock fresh,
+                // or the first step after the dwell jumps up to
+                // 10 seconds of travel (the dt clamp).
+                lastTickElapsed = nowElapsed
                 point = fed(points[state.index])
                 MockManager.setLocation(this@MockService, point)
                 setMarksStatics(true, state.name, points, point, state.index, state.distanceMeters, total, state.legSpeedMps, MOVE_JUMP, state.reversed, disguise.cornerArc)
@@ -500,6 +515,9 @@ class MockService : Service() {
 
         // Smooth mode: sitting on a mark until the dwell is up.
         if (now < state.dwellUntilMillis) {
+            // Same clock rule as the jump branch: a stale
+            // lastTickElapsed makes the restart jump.
+            lastTickElapsed = nowElapsed
             point = fed(points[state.index])
             MockManager.setLocation(this@MockService, point)
             setMarksStatics(true, state.name, points, point, state.index, state.distanceMeters, total, state.legSpeedMps, MOVE_SMOOTH, state.reversed, disguise.cornerArc)
@@ -539,7 +557,13 @@ class MockService : Service() {
         // the dwell; the fed position is still right.)
         val turnedAtEnd = disguise.endMode == END_PINGPONG && !state.reversed && nextReversed
         val turnedAtStart = disguise.endMode == END_PINGPONG && state.reversed && !nextReversed
-        val crossed = if (state.reversed) {
+        val crossed = if (markDistances != null) {
+            if (state.reversed) {
+                crossedMarkIndexReversed(state.distanceMeters, next, markDistances)
+            } else {
+                crossedMarkIndex(state.distanceMeters, next, markDistances)
+            }
+        } else if (state.reversed) {
             crossedStopIndexReversed(state.distanceMeters, next, points)
         } else {
             crossedStopIndex(state.distanceMeters, next, points)
@@ -554,6 +578,8 @@ class MockService : Service() {
             val stopIndex = if (endpoint >= 0) endpoint else crossed
             val atStop = if (endpoint >= 0) {
                 if (turnedAtEnd) total else 0.0
+            } else if (markDistances != null) {
+                markDistances[crossed]
             } else {
                 cumulativeDistanceToIndex(points, crossed)
             }
@@ -585,7 +611,9 @@ class MockService : Service() {
                 disguise.speedJitterEnabled, marksRandom
             )
         }
-        val headingFor = if (nextReversed) {
+        val headingFor = if (markDistances != null) {
+            headingMarkIndex(markDistances, next, nextReversed)
+        } else if (nextReversed) {
             (stationIndexWhenReversing(points, next) - 1).coerceIn(0, points.size - 1)
         } else {
             (stationIndexAtDistance(points, next) - 1).coerceIn(0, points.size - 1)
@@ -616,6 +644,7 @@ class MockService : Service() {
 
     private fun clearMarksState() {
         marksWalk = null
+        marksTriggerDistances = null
         marksNameStr = ""
         setMarksStatics(false, null, emptyList(), null, 0, 0.0, 0.0, 0.0, MOVE_SMOOTH)
         Prefs(this).saveActiveMarksWalk(null)
@@ -757,6 +786,12 @@ class MockService : Service() {
         )
         val pathPoints = if (disguise.cornerArc) smoothedMarksPath(points) else points
         val total = routeLengthMeters(pathPoints)
+        // The per-mark trigger distances for a rounded walk;
+        // the step code reads this table, never recomputing
+        // it mid-walk. A resume comes through here too, so a
+        // killed service picks the table back up.
+        marksTriggerDistances =
+            if (disguise.cornerArc) smoothedMarkDistances(points) else null
         val legSpeed = effectiveSpeedMps(
             disguise.speedMps,
             disguise.speedJitterEnabled, marksRandom

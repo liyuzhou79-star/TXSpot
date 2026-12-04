@@ -219,6 +219,7 @@
     <string name="marks_started">开始按顺序喂点了</string>
     <string name="marks_stopped">多标点已停止</string>
     <string name="marks_walking">正在走多标点 %1$s</string>
+    <string name="walk_pin_locked">正在走多标点／路线，图钉跟着走，先停止再移</string>
     <string name="marks_status_short">第 %1$d 个点（共 %2$d 个）</string>
     <string name="marks_save_template">存成模板</string>
     <string name="marks_template_name_hint">给这个模板起个名字</string>

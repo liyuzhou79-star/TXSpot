@@ -351,6 +351,18 @@ fun MapScreen(
     }
 
     fun moveMarkerTo(newPoint: LocationPoint, animate: Boolean) {
+        // While a walk is running the pin belongs to the
+        // walk: moving it by hand used to silently kill the
+        // walk and switch to a single-point feed. Hold the
+        // pin and say why; Stop first, then move.
+        if (MockService.isMarksWalking || MockService.isRouteWalking) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.walk_pin_locked),
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         point = newPoint
         prefs.saveLastPoint(newPoint)
         markerRef?.let { marker ->
@@ -756,6 +768,15 @@ fun MapScreen(
                     } else {
                         -1
                     }
+                    // The green leg on a rounded walk is measured
+                    // on the smoothed path, so it hugs the arc
+                    // instead of running ahead of it.
+                    val greenLegDistances =
+                        if (marksWalking && MockService.marksCornerArc) {
+                            smoothedMarkDistances(marksWalkStops)
+                        } else {
+                            null
+                        }
                     val key = buildString {
                         append(shownStops.joinToString(";") {
                             String.format(
@@ -782,6 +803,7 @@ fun MapScreen(
                             greenIndex = greenIndex,
                             greenLegEnd = greenLegEnd,
                             greenColor = greenColor,
+                            greenLegDistances = greenLegDistances,
                             reversed = marksReversedNow || routeReversedNow
                         )
                         mapView.overlays.addAll(routeOverlayState.overlays)
@@ -1736,6 +1758,7 @@ private fun buildRouteOverlays(
     greenIndex: Int = -1,
     greenLegEnd: Int = -1,
     greenColor: Int = 0,
+    greenLegDistances: List<Double>? = null,
     reversed: Boolean = false
 ): List<Overlay> {
     if (stops.isEmpty()) return emptyList()
@@ -1771,8 +1794,13 @@ private fun buildRouteOverlays(
         // ending at the mark being fed (or, on the way back,
         // the leg starting at it).
         if (walking && greenLegEnd in 1 until stops.size && greenColor != 0) {
-            val from = cumulativeDistanceToIndex(stops, greenLegEnd - 1)
-            val to = cumulativeDistanceToIndex(stops, greenLegEnd)
+            // On a rounded walk the leg ends are measured on
+            // the smoothed path (see smoothedMarkDistances);
+            // on a straight walk they are the leg sums.
+            val from = greenLegDistances?.getOrNull(greenLegEnd - 1)
+                ?: cumulativeDistanceToIndex(stops, greenLegEnd - 1)
+            val to = greenLegDistances?.getOrNull(greenLegEnd)
+                ?: cumulativeDistanceToIndex(stops, greenLegEnd)
             val legPoints = subRoutePointsBetween(lineStops, from, to)
             if (legPoints.size >= 2) {
                 val green = Polyline().apply {
@@ -1786,8 +1814,12 @@ private fun buildRouteOverlays(
             }
         }
     }
+    // The ring follows the walker: while reversing, the
+    // position is walkedFromMeters (walkedMeters is the end
+    // of the drawn segment, i.e. the total — the old code
+    // pinned the ring on the last stop for the whole return).
     val targetStation = if (walking) {
-        if (reversed) stationIndexWhenReversing(stops, walkedMeters.toDouble())
+        if (reversed) stationIndexWhenReversing(stops, walkedFromMeters)
         else stationIndexAtDistance(stops, walkedMeters.toDouble())
     } else {
         -1

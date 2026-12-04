@@ -317,4 +317,85 @@ class MarksTest {
         assertNull(decodeMarksWalkState("not json"))
         assertNull(decodeMarksWalkState("{\"points\":[]}"))
     }
+
+    @Test
+    fun smoothedMarkDistances_straightThree_returnsLegDistances() {
+        val leg = haversineMeters(threeMarks[0], threeMarks[1])
+        val distances = smoothedMarkDistances(threeMarks)
+        assertEquals(3, distances.size)
+        assertEquals(0.0, distances[0], 0.01)
+        // Straight through: the arc is just the two tangent
+        // points, and their midpoint is exactly the mark —
+        // not 30 m past it.
+        assertEquals(leg, distances[1], 0.01)
+        assertEquals(2 * leg, distances[2], 0.01)
+    }
+
+    @Test
+    fun smoothedMarkDistances_rightAngle_triggerIsArcMidpoint() {
+        val points = listOf(
+            LocationPoint(0.0, 0.0),
+            LocationPoint(0.0, 0.01),
+            LocationPoint(0.01, 0.01)
+        )
+        val leg = haversineMeters(points[0], points[1])
+        val distances = smoothedMarkDistances(points)
+        assertEquals(3, distances.size)
+        assertEquals(0.0, distances[0], 0.01)
+        // 90-degree corner, radius 30 m: the arc midpoint sits
+        // (leg - 30) + half the arc (~23.5 m) along the path —
+        // about 6.4 m before the straight-leg cumulative, which
+        // is the distance the old code jumped on every corner.
+        assertEquals(leg - 30.0 + 23.5, distances[1], 2.0)
+        assertTrue(distances[1] < cumulativeDistanceToIndex(points, 1))
+        assertEquals(
+            routeLengthMeters(smoothedMarksPath(points)),
+            distances[2],
+            0.01
+        )
+    }
+
+    @Test
+    fun smoothedMarkDistances_twoPoints_fallsBackToLegs() {
+        val distances = smoothedMarkDistances(threeMarks.take(2))
+        assertEquals(2, distances.size)
+        assertEquals(0.0, distances[0], 0.01)
+        assertEquals(
+            haversineMeters(threeMarks[0], threeMarks[1]),
+            distances[1],
+            0.01
+        )
+    }
+
+    @Test
+    fun crossedMarkIndex_forwardAndReversed() {
+        val points = listOf(
+            LocationPoint(0.0, 0.0),
+            LocationPoint(0.0, 0.01),
+            LocationPoint(0.01, 0.01)
+        )
+        val distances = smoothedMarkDistances(points)
+        assertEquals(-1, crossedMarkIndex(0.0, 50.0, distances))
+        assertEquals(1, crossedMarkIndex(0.0, 1120.0, distances))
+        assertEquals(2, crossedMarkIndex(1106.0, 2300.0, distances))
+        assertEquals(-1, crossedMarkIndexReversed(1120.0, 1120.0, distances))
+        assertEquals(1, crossedMarkIndexReversed(1120.0, 50.0, distances))
+        assertEquals(2, crossedMarkIndexReversed(2300.0, 1106.0, distances))
+    }
+
+    @Test
+    fun headingMarkIndex_forwardAndReversed() {
+        val points = listOf(
+            LocationPoint(0.0, 0.0),
+            LocationPoint(0.0, 0.01),
+            LocationPoint(0.01, 0.01)
+        )
+        val distances = smoothedMarkDistances(points)
+        assertEquals(1, headingMarkIndex(distances, 50.0, false))
+        assertEquals(2, headingMarkIndex(distances, 1150.0, false))
+        assertEquals(2, headingMarkIndex(distances, 99999.0, false))
+        assertEquals(1, headingMarkIndex(distances, 1150.0, true))
+        assertEquals(0, headingMarkIndex(distances, 50.0, true))
+        assertEquals(0, headingMarkIndex(distances, 0.0, true))
+    }
 }
