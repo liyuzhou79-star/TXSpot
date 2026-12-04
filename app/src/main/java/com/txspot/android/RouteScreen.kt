@@ -306,7 +306,10 @@ fun RouteScreen(
                             Text(
                                 text = stringResource(
                                     R.string.route_status_short,
-                                    stationIndexAtDistance(walkStops, walkCovered),
+                                    routeStationNumber(
+                                        walkStops, walkCovered,
+                                        MockService.routeReversed
+                                    ),
                                     walkStops.size,
                                     formatDistance(remainingMeters(walkStops, walkCovered)),
                                     routeMinutes(remainingMeters(walkStops, walkCovered), MockService.routeSpeedMps)

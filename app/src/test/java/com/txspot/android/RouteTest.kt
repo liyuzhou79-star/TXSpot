@@ -206,6 +206,34 @@ class RouteTest {
     }
 
     @Test
+    fun routeStationNumber_forward_midRoute_isNextStopAhead() {
+        // 1.5 legs in, walking forward: the next stop
+        // ahead is the third one.
+        val leg = haversineMeters(threeStops[0], threeStops[1])
+        assertEquals(3, routeStationNumber(threeStops, leg * 1.5, false))
+    }
+
+    @Test
+    fun routeStationNumber_reversed_midRoute_isNextStopBehind() {
+        // Same folded distance, walking backwards: the
+        // next stop behind is the second one — the forward
+        // branch would have said the third, a stop already
+        // passed (v1.0.17 F1).
+        val leg = haversineMeters(threeStops[0], threeStops[1])
+        assertEquals(2, routeStationNumber(threeStops, leg * 1.5, true))
+    }
+
+    @Test
+    fun routeStationNumber_reversed_atStart_isOne() {
+        assertEquals(1, routeStationNumber(threeStops, 0.0, true))
+    }
+
+    @Test
+    fun routeStationNumber_forward_atEnd_isStopCount() {
+        assertEquals(3, routeStationNumber(threeStops, 999_999.0, false))
+    }
+
+    @Test
     fun subRoutePointsBetween_emptyWhenReversedRange() {
         assertTrue(subRoutePointsBetween(threeStops, 500.0, 100.0).isEmpty())
         val leg = haversineMeters(threeStops[0], threeStops[1])

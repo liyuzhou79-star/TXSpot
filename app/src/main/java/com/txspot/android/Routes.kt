@@ -202,6 +202,26 @@ fun stationIndexWhenReversing(stops: List<LocationPoint>, distanceMeters: Double
 }
 
 /**
+ * Which stop (1-based) the walking progress shows, in
+ * either direction (v1.0.17 F1): walking forward it is
+ * the next stop ahead; walking backwards (ping-pong
+ * return leg) it is the next stop behind. The map status
+ * line, the notification and the ball already branch on
+ * the direction — the route page used to always take the
+ * forward branch, so on the way back it showed a stop
+ * already passed.
+ */
+fun routeStationNumber(
+    stops: List<LocationPoint>,
+    distanceMeters: Double,
+    reversed: Boolean
+): Int = if (reversed) {
+    stationIndexWhenReversing(stops, distanceMeters)
+} else {
+    stationIndexAtDistance(stops, distanceMeters)
+}
+
+/**
  * The polyline between two distances along the route, for
  * drawing one leg (for example the leg being walked right
  * now, in green). Empty when the range is empty.

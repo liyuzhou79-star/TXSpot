@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.17",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了一个路线页的小毛病：走路线选了「到终点来回走」，走到回来的那一段时，路线页上写的「第几站」是错的——它报的是已经走过的站，和地图上显示的站号对不上；现在回程时站号和地图上一致了。",
+        ),
+        en = listOf(
+            "Fixed a small route-page glitch: on a ping-pong walk, once the walker turned around and headed back, the route page's “stop N of M” was wrong — it named a stop already passed, disagreeing with the station the map itself showed. The return leg now reports the same station as the map.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.16",
         date = "2026-12-05",
         zh = listOf(
