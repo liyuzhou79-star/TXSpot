@@ -12,6 +12,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -78,6 +79,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +97,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -215,6 +219,16 @@ fun MapScreen(
     var showAutoStopDialog by remember { mutableStateOf(false) }
     // First-start battery-whitelist guide, shown once.
     var showBatteryGuide by remember { mutableStateOf(false) }
+    // "Start in order" from the marks banner, waiting on
+    // the GPS-may-pause confirm (v1.0.6 F3).
+    var showMarksInterruptConfirm by remember { mutableStateOf(false) }
+    // The resume-failed guide card (v1.0.6): which gates
+    // were closed when a "restart last setup" failed,
+    // null = no card.
+    var resumeGateFailure by remember { mutableStateOf<ClosedResumeGates?>(null) }
+    // A permission request launched from that card: a grant
+    // retries the resume on its own.
+    var pendingResumeRetry by remember { mutableStateOf(false) }
     // Whole minutes left until the auto-stop fires, null = none.
     var autoStopRemaining by remember { mutableStateOf<Int?>(null) }
     // The draft route, and the walk in progress (if any).
@@ -306,28 +320,42 @@ fun MapScreen(
         // supposed to be running. A feed the user stopped
         // leaves no record behind, so this never revives one.
         if (!MockService.isRunning) {
-            val resumed = resumeFeedIfNeeded(context)
-            if (resumed != null) {
-                mocking = true
-                mockingSince = resumed
-                if (resumeLast) {
-                    onResumeLastConsumed()
-                    toast(R.string.feed_resumed)
+            when (val outcome = resumeFeedDetailed(context)) {
+                is ResumeOutcome.Resumed -> {
+                    mocking = true
+                    mockingSince = outcome.startedAtMillis
+                    if (resumeLast) {
+                        onResumeLastConsumed()
+                        toast(R.string.feed_resumed)
+                    }
                 }
-            } else {
-                if (resumeLast) {
-                    onResumeLastConsumed()
-                    toast(R.string.feed_resume_failed)
+                is ResumeOutcome.GatesClosed -> {
+                    // A gate closed after the feed died: the
+                    // record is kept, so show the guide card
+                    // instead of a bare toast — but only when
+                    // the user actually asked to restart. A
+                    // quiet auto-resume stays quiet.
+                    if (resumeLast) {
+                        onResumeLastConsumed()
+                        resumeGateFailure = outcome.gates
+                    }
                 }
-                // Nothing came back: if a record survived, the
-                // feed died in the background (or its gates
-                // closed). Say so after a short grace, unless
-                // the feed comes back on its own meanwhile.
-                if (prefs.activeMock() != null ||
-                    prefs.activeRouteWalk() != null ||
-                    prefs.activeMarksWalk() != null
-                ) {
-                    scheduleFeedDiedCheck()
+                ResumeOutcome.NothingToResume,
+                ResumeOutcome.Failed -> {
+                    if (resumeLast) {
+                        onResumeLastConsumed()
+                        toast(R.string.feed_resume_failed)
+                    }
+                    // Nothing came back: if a record survived, the
+                    // feed died in the background (or its gates
+                    // closed). Say so after a short grace, unless
+                    // the feed comes back on its own meanwhile.
+                    if (prefs.activeMock() != null ||
+                        prefs.activeRouteWalk() != null ||
+                        prefs.activeMarksWalk() != null
+                    ) {
+                        scheduleFeedDiedCheck()
+                    }
                 }
             }
         } else if (resumeLast) {
@@ -336,6 +364,26 @@ fun MapScreen(
             onResumeLastConsumed()
             mocking = true
         }
+    }
+
+    // Returning from system settings (developer options,
+    // app settings) does not rerun LaunchedEffect, so the
+    // mock-app flag would stay stale: the guide card stays
+    // up and Start stays disabled after the user just fixed
+    // it (v1.0.6 F2). Refresh both flags on every resume.
+    // The lifecycle comes from the host activity, so this
+    // only needs lifecycle-common — no new dependency.
+    val activity = context as? ComponentActivity
+    DisposableEffect(activity) {
+        val lifecycle = activity?.lifecycle ?: return@DisposableEffect onDispose {}
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                mockSelected = MockManager.isMockAppSelected(context)
+                mocking = MockService.isRunning
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
 
     // Minutes counter while mocking, plus the auto-stop
@@ -567,6 +615,32 @@ fun MapScreen(
         toast(R.string.route_started)
     }
 
+    // Retry the last feed after the user fixed a gate from
+    // the resume-failed guide card (v1.0.6). Re-reads the
+    // mock-app flag live: coming back from developer
+    // settings does not rerun LaunchedEffect, so the card
+    // cannot trust the stale state. Declared before
+    // permissionLauncher — its callback calls this.
+    fun retryResume() {
+        mockSelected = MockManager.isMockAppSelected(context)
+        when (val outcome = resumeFeedDetailed(context)) {
+            is ResumeOutcome.Resumed -> {
+                resumeGateFailure = null
+                mocking = true
+                mockingSince = outcome.startedAtMillis
+                toast(R.string.feed_resumed)
+            }
+            is ResumeOutcome.GatesClosed -> {
+                resumeGateFailure = outcome.gates
+            }
+            ResumeOutcome.NothingToResume,
+            ResumeOutcome.Failed -> {
+                resumeGateFailure = null
+                toast(R.string.feed_resume_failed)
+            }
+        }
+    }
+
     // Declared after beginMocking / beginMarksWalk: the
     // callback calls them, and a local fun cannot be seen
     // from a val declared before it.
@@ -582,7 +656,10 @@ fun MapScreen(
         pendingMarksWalk = null
         val pendingRoute = pendingRouteWalk
         pendingRouteWalk = null
+        val retryResumePending = pendingResumeRetry
+        pendingResumeRetry = false
         when {
+            locationGranted && retryResumePending -> retryResume()
             locationGranted && pendingMarks != null -> beginMarksWalk(pendingMarks)
             locationGranted && pendingRoute != null -> beginRouteWalk(pendingRoute)
             locationGranted && pending != null -> beginMocking(pending.point, pending.name)
@@ -1145,11 +1222,21 @@ fun MapScreen(
                                 }
                                 PressButton(
                                     onClick = {
-                                        startMarksWalk(
-                                            draftMarks,
-                                            prefs.disguiseSettings(),
-                                            formatPoint(draftMarks.first())
-                                        )
+                                        // Starting a marks walk
+                                        // while any feed runs kills
+                                        // it silently; the favorites
+                                        // route tab asks first, so
+                                        // this button asks too
+                                        // (v1.0.6 F3).
+                                        if (MockService.isRunning) {
+                                            showMarksInterruptConfirm = true
+                                        } else {
+                                            startMarksWalk(
+                                                draftMarks,
+                                                prefs.disguiseSettings(),
+                                                formatPoint(draftMarks.first())
+                                            )
+                                        }
                                     },
                                     modifier = Modifier.weight(1f),
                                     enabled = draftMarks.isNotEmpty()
@@ -1181,6 +1268,69 @@ fun MapScreen(
                                 modifier = Modifier.padding(top = 12.dp)
                             ) {
                                 Text(stringResource(R.string.go_to_settings))
+                            }
+                        }
+                    }
+                }
+                // Resume-failed guide card (v1.0.6): the user
+                // tapped "restart last setup" and a gate was
+                // closed. Say which gate, and give the fix —
+                // not just a toast that leaves them to find
+                // the way themselves.
+                if (resumeGateFailure != null && !searchActive) {
+                    val gates = resumeGateFailure!!
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = stringResource(R.string.feed_resume_gate_title),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = stringResource(
+                                    when {
+                                        gates.mockMissing && gates.locationMissing ->
+                                            R.string.feed_resume_gate_both_body
+                                        gates.mockMissing ->
+                                            R.string.feed_resume_gate_mock_body
+                                        else ->
+                                            R.string.feed_resume_gate_location_body
+                                    }
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                            Row(
+                                modifier = Modifier.padding(top = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (gates.mockMissing) {
+                                    Button(onClick = {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                                        )
+                                    }) {
+                                        Text(stringResource(R.string.feed_resume_gate_mock_button))
+                                    }
+                                }
+                                if (gates.locationMissing) {
+                                    Button(onClick = {
+                                        pendingResumeRetry = true
+                                        permissionLauncher.launch(locationPermissions())
+                                    }) {
+                                        Text(stringResource(R.string.feed_resume_gate_location_button))
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.padding(top = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(onClick = { retryResume() }) {
+                                    Text(stringResource(R.string.feed_resume_gate_retry))
+                                }
+                                TextButton(onClick = { resumeGateFailure = null }) {
+                                    Text(stringResource(R.string.feed_resume_gate_dismiss))
+                                }
                             }
                         }
                     }
@@ -1639,6 +1789,33 @@ fun MapScreen(
             dismissButton = {
                 TextButton(onClick = { showBatteryGuide = false }) {
                     Text(stringResource(R.string.background_guide_later))
+                }
+            }
+        )
+    }
+
+    // GPS-may-pause confirm for the marks banner Start
+    // (v1.0.6 F3): same wording as the favorites route tab.
+    if (showMarksInterruptConfirm) {
+        AlertDialog(
+            onDismissRequest = { showMarksInterruptConfirm = false },
+            title = { Text(stringResource(R.string.fav_interrupt_title)) },
+            text = { Text(stringResource(R.string.fav_interrupt_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showMarksInterruptConfirm = false
+                    startMarksWalk(
+                        draftMarks,
+                        prefs.disguiseSettings(),
+                        formatPoint(draftMarks.first())
+                    )
+                }) {
+                    Text(stringResource(R.string.confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMarksInterruptConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )

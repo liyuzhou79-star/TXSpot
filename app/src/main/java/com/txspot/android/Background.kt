@@ -141,16 +141,32 @@ fun batteryWhitelistIntent(context: Context): Intent {
     }
 }
 
+/** What a resume attempt came back with (v1.0.6). */
+sealed interface ResumeOutcome {
+    /** A feed is running again; the value is its start time. */
+    data class Resumed(val startedAtMillis: Long) : ResumeOutcome
+
+    /** No record, or the auto-stop already passed: nothing to resume. */
+    data object NothingToResume : ResumeOutcome
+
+    /** A gate closed after the feed died: the record is kept, */
+    data class GatesClosed(val gates: ClosedResumeGates) : ResumeOutcome
+
+    /** Starting the service threw. */
+    data object Failed : ResumeOutcome
+}
+
 /**
  * Bring a persisted feed back, if the service is not already
- * running. Returns the feed's start time in millis, or null
- * when there was nothing to resume. Never throws, never
- * starts a feed the user stopped (a stopped feed leaves no
- * record behind), and never starts one when the mock-app or
- * location-permission gate is closed.
+ * running. Never throws, never starts a feed the user stopped
+ * (a stopped feed leaves no record behind). When a gate is
+ * closed the record is left alone — fix the gate and the same
+ * feed can still resume — and the caller learns which gate
+ * (v1.0.6: the old version only said "failed", so the home
+ * screen could only show a toast).
  */
-fun resumeFeedIfNeeded(context: Context): Long? {
-    if (MockService.isRunning) return null
+fun resumeFeedDetailed(context: Context): ResumeOutcome {
+    if (MockService.isRunning) return ResumeOutcome.NothingToResume
     val prefs = Prefs(context)
     val decision = resumeDecision(
         prefs.activeMock(),
@@ -159,14 +175,17 @@ fun resumeFeedIfNeeded(context: Context): Long? {
         prefs.autoStopAtMillis,
         prefs.activeMarksWalk()
     )
-    if (!MockManager.isMockAppSelected(context) || !hasLocationPermission(context)) {
-        return null
-    }
+    val gates = closedResumeGates(
+        MockManager.isMockAppSelected(context), hasLocationPermission(context)
+    )
+    if (gates != null) return ResumeOutcome.GatesClosed(gates)
     return try {
         when (decision) {
             is ResumeDecision.ResumePoint -> {
                 MockService.start(context, decision.point)
-                prefs.activeMock()?.startedAtMillis
+                val started = prefs.activeMock()?.startedAtMillis
+                if (started != null) ResumeOutcome.Resumed(started)
+                else ResumeOutcome.Failed
             }
             is ResumeDecision.ResumeRoute -> {
                 val walk = decision.walk
@@ -175,7 +194,7 @@ fun resumeFeedIfNeeded(context: Context): Long? {
                     walk.speedMps, walk.endMode, walk.distanceMeters,
                     walk.reversed
                 )
-                walk.startedAt
+                ResumeOutcome.Resumed(walk.startedAt)
             }
             is ResumeDecision.ResumeMarks -> {
                 val walk = decision.walk
@@ -184,7 +203,7 @@ fun resumeFeedIfNeeded(context: Context): Long? {
                     walk.disguise, walk.distanceMeters, walk.index,
                     walk.dwellUntilMillis, walk.startedAt, walk.reversed
                 )
-                walk.startedAt
+                ResumeOutcome.Resumed(walk.startedAt)
             }
             ResumeDecision.None -> {
                 // Nothing to resume: drop the stale records
@@ -194,10 +213,10 @@ fun resumeFeedIfNeeded(context: Context): Long? {
                 prefs.saveActiveRouteWalk(null)
                 prefs.saveActiveMarksWalk(null)
                 prefs.autoStopAtMillis = 0L
-                null
+                ResumeOutcome.NothingToResume
             }
         }
     } catch (_: Exception) {
-        null
+        ResumeOutcome.Failed
     }
 }

@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.6",
+        date = "2026-12-04",
+        zh = listOf(
+            "后台掉了之后点「重启上一个配置」连不上时，不再只弹一句「重新连接失败」：现在会直接弹出引导卡，说清是哪道门关了——模拟应用被取消选择，还是定位权限被收回——点一下就能跳去修好，修好点「重新连接」就能连回来。",
+        ),
+        en = listOf(
+            "When tapping \"Restart last setup\" after the feed died fails, it no longer just says it failed: a guide card now says which gate closed — the mock location app was unselected, or the location permission was taken back — with a button to fix it, and \"Reconnect\" brings the feed back.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.5",
         date = "2026-12-04",
         zh = listOf(

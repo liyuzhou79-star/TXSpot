@@ -124,6 +124,9 @@ fun RouteScreen(
         mutableStateOf(context.getString(R.string.route_default_name, walkConfigs.size + 1))
     }
     var showClearConfirm by remember { mutableStateOf(false) }
+    // Starting while any feed runs, waiting on the
+    // GPS-may-pause confirm (v1.0.6 F3).
+    var showInterruptConfirm by remember { mutableStateOf(false) }
     var mockSelected by remember { mutableStateOf(MockManager.isMockAppSelected(context)) }
     var pendingWalk by remember { mutableStateOf<RouteWalkRequest?>(null) }
     // Ticks once a second so the walking progress below stays fresh.
@@ -547,10 +550,15 @@ fun RouteScreen(
                 )
             }
 
-            // Start walking.
+            // Start walking. Starting while any feed runs
+            // kills it silently; the favorites route tab asks
+            // first, so this button asks too (v1.0.6 F3).
             item {
                 Button(
-                    onClick = ::startDraftWalk,
+                    onClick = {
+                        if (MockService.isRunning) showInterruptConfirm = true
+                        else startDraftWalk()
+                    },
                     enabled = draftStops.size >= MIN_ROUTE_STOPS && !walking,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -605,6 +613,29 @@ fun RouteScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showClearConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    // GPS-may-pause confirm for the Start button (v1.0.6
+    // F3): same wording as the favorites route tab.
+    if (showInterruptConfirm) {
+        AlertDialog(
+            onDismissRequest = { showInterruptConfirm = false },
+            title = { Text(stringResource(R.string.fav_interrupt_title)) },
+            text = { Text(stringResource(R.string.fav_interrupt_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showInterruptConfirm = false
+                    startDraftWalk()
+                }) {
+                    Text(stringResource(R.string.confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showInterruptConfirm = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             }

@@ -145,6 +145,18 @@ class TimerReceiver : BroadcastReceiver() {
                 )
             }
 
+            // An exact alarm fires once: a daily timer has to
+            // be re-armed for tomorrow. Re-arm FIRST, before
+            // the gate checks below — the old code only
+            // re-armed at the bottom, past the early returns,
+            // so a day the gates were closed killed the timer
+            // for good (v1.0.6 F4). A one-off timer is spent
+            // (switched off above, and repeatDaily is false
+            // for it), so this never touches it.
+            if (needsRearmAfterFire(timer)) {
+                TimerScheduler.scheduleOne(context, timer)
+            }
+
             if (timer.isStart) {
                 if (!MockManager.isMockAppSelected(context)) {
                     postTimerNotification(
@@ -203,15 +215,6 @@ class TimerReceiver : BroadcastReceiver() {
                     context.getString(R.string.timer_fired_stop_title),
                     context.getString(R.string.timer_fired_stop)
                 )
-            }
-
-            // An exact alarm fires once: a daily timer has to
-            // be re-armed for tomorrow, or it would only ever
-            // fire once. A one-off timer is spent (switched
-            // off above, and repeatDaily is false for it), so
-            // this branch never touches it.
-            if (needsRearmAfterFire(timer)) {
-                TimerScheduler.scheduleOne(context, timer)
             }
         } catch (_: Exception) {
             // A timer firing must never crash the app.

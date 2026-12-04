@@ -282,6 +282,14 @@
     <string name="feed_died_dismiss">无关紧要</string>
     <string name="feed_resumed">已按上次的配置重新连接</string>
     <string name="feed_resume_failed">重新连接失败，请手动开始</string>
+    <string name="feed_resume_gate_title">重新连接失败</string>
+    <string name="feed_resume_gate_mock_body">模拟应用被取消选择了：开发者选项里现在不是 TXSpot，喂点发不出去。去开发者选项里重新选上 TXSpot 就能连回来。</string>
+    <string name="feed_resume_gate_location_body">定位权限被收回了：没有定位权限，模拟服务起不来。去把定位权限重新打开就能连回来。</string>
+    <string name="feed_resume_gate_both_body">模拟应用被取消选择了，定位权限也被收回了：开发者选项里现在不是 TXSpot，而且没有定位权限，喂点发不出去。两处都修好就能连回来。</string>
+    <string name="feed_resume_gate_mock_button">去选择模拟应用</string>
+    <string name="feed_resume_gate_location_button">去开启定位权限</string>
+    <string name="feed_resume_gate_retry">重新连接</string>
+    <string name="feed_resume_gate_dismiss">知道了</string>
     <string name="fav_walk_already">这条线路已经收藏过了</string>
     <string name="fav_walk_saved">已收藏这条线路</string>
     <string name="fav_walk_nothing">没有可以收藏的点</string>

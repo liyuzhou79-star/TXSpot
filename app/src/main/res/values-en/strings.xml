@@ -282,6 +282,14 @@
     <string name="feed_died_dismiss">Not important</string>
     <string name="feed_resumed">Reconnected with your last setup</string>
     <string name="feed_resume_failed">Could not reconnect. Please start it manually.</string>
+    <string name="feed_resume_gate_title">Could not reconnect</string>
+    <string name="feed_resume_gate_mock_body">The mock location app was unselected: TXSpot is no longer the mock location app in Developer options, so no location can be fed. Pick TXSpot there again and it will reconnect.</string>
+    <string name="feed_resume_gate_location_body">The location permission was taken back: without it the mock service cannot start. Turn the location permission back on and it will reconnect.</string>
+    <string name="feed_resume_gate_both_body">The mock location app was unselected and the location permission was taken back: TXSpot is no longer the mock location app in Developer options, and there is no location permission, so no location can be fed. Fix both and it will reconnect.</string>
+    <string name="feed_resume_gate_mock_button">Choose mock app</string>
+    <string name="feed_resume_gate_location_button">Enable location permission</string>
+    <string name="feed_resume_gate_retry">Reconnect</string>
+    <string name="feed_resume_gate_dismiss">Got it</string>
     <string name="fav_walk_already">This walk is already saved</string>
     <string name="fav_walk_saved">Walk saved to favorites</string>
     <string name="fav_walk_nothing">Nothing to save here</string>
