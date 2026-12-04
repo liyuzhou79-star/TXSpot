@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.30",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了一个转屏后悬浮球跑出屏幕的小毛病：模拟跑着的时候转一下手机，停在屏幕边上的球可能整个跑到屏外、点不到也拖不回来。现在转屏后球自己回到屏内，不用重开模拟。",
+            "逐页扫查了一轮，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed a small rotation bug: while a feed was running, turning the phone could push the floating ball off the edge of the screen, where it could not be tapped or dragged back. The ball now moves itself back on screen — no need to restart the feed.",
+            "Swept every page once more; nothing else new turned up."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.29",
         date = "2026-12-05",
         zh = listOf(

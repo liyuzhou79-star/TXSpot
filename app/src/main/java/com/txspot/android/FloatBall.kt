@@ -281,8 +281,13 @@ class FloatBallManager(
     private val windowManager =
         service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val density = service.resources.displayMetrics.density
-    private val screenW = service.resources.displayMetrics.widthPixels
-    private val screenH = service.resources.displayMetrics.heightPixels
+    // The screen size the ball clamps against (v1.0.30
+    // F1): a `val` here goes stale the moment the phone
+    // turns — the service (and this manager) survive a
+    // rotation, and nothing re-reads the metrics. The
+    // refresh in update() keeps these current.
+    private var screenW = service.resources.displayMetrics.widthPixels
+    private var screenH = service.resources.displayMetrics.heightPixels
 
     /** The collapsed window: ball plus room for the ring. */
     private val containerPx = ((BALL_DP + 24f) * density).roundToInt()
@@ -336,6 +341,22 @@ class FloatBallManager(
     /** Push new content; shows the ball the first time it is called. */
     fun update(ui: FloatBallUi) {
         uiState = ui
+        // The screen size can change under a live ball
+        // (v1.0.30 F1): the manager is built once per
+        // feed and the service survives a rotation, so the
+        // constructor's width/height go stale the moment
+        // the phone turns. A ball parked at the right edge
+        // in landscape (x past 2000) sits off-screen in
+        // portrait (1080 wide), and nothing ever re-clamps
+        // it — applyPosition only runs on drag/expand/
+        // collapse, and the view still has size so the
+        // not-shown backstop never fires. Re-read the
+        // metrics on every feed tick and re-clamp when
+        // they moved: a walk re-clamps within a second, a
+        // single point within one feed interval (5–10 s).
+        // Runs before the show path too, so the first
+        // anchor uses the current size.
+        val sizeChanged = refreshScreenSize()
         if (composeView == null) {
             // After a failed open, back off: retry at most
             // every 10 seconds, so a refusal (a vendor ROM
@@ -350,6 +371,11 @@ class FloatBallManager(
             }
             return
         }
+        // Rotation re-clamp (v1.0.30 F1): the size moved
+        // since the manager was built — pull the ball
+        // (and the open card, through applyPosition)
+        // back inside the new screen.
+        if (sizeChanged) applyPosition()
         // Backstop for the 1.5 s show check (v1.0.10 F3):
         // the feed can start while the screen is off (a
         // timer firing at night) — the one-shot check
@@ -619,6 +645,25 @@ class FloatBallManager(
         } catch (_: Exception) {
         }
         expanded = false
+    }
+
+    /**
+     * Re-read the display size (v1.0.30 F1). The
+     * application Resources track the current
+     * configuration, so after a rotation this returns
+     * the new width/height. True when either moved —
+     * the caller then re-clamps the window. Density
+     * does not change on a rotation of the same display,
+     * so containerPx / cardPx / marginPx stay valid.
+     */
+    private fun refreshScreenSize(): Boolean {
+        val metrics = service.resources.displayMetrics
+        val w = metrics.widthPixels
+        val h = metrics.heightPixels
+        if (w == screenW && h == screenH) return false
+        screenW = w
+        screenH = h
+        return true
     }
 
     private fun initialAnchor(): Pair<Int, Int> {
