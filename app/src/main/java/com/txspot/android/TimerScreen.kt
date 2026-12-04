@@ -59,21 +59,19 @@ import androidx.compose.ui.unit.dp
  * editor stays open across a rotation, on the same
  * timer, instead of dropping back to the list.
  */
-private val mockTimerStateSaver = Saver<MutableState<MockTimer?>, String>(
-    save = { it.value?.let { timer -> mockTimerToJson(timer).toString() } },
+private val mockTimerStateSaver = Saver<MockTimer?, String>(
+    save = { it?.let { timer -> mockTimerToJson(timer).toString() } },
     restore = { json ->
-        mutableStateOf(
-            json?.let {
-                runCatching { mockTimerFromJson(JSONObject(it)) }.getOrNull()
-            }
-        )
+        json?.let {
+            runCatching { mockTimerFromJson(JSONObject(it)) }.getOrNull()
+        }
     }
 )
 
 /** Saver for a picked point inside the editor (v1.0.21 F1). */
-private val locationPointStateSaver = Saver<MutableState<LocationPoint>, String>(
-    save = { encodeLocationPoint(it.value) },
-    restore = { mutableStateOf(decodeLocationPoint(it) ?: LocationPoint(0.0, 0.0)) }
+private val locationPointStateSaver = Saver<LocationPoint, String>(
+    save = { encodeLocationPoint(it) },
+    restore = { decodeLocationPoint(it) ?: LocationPoint(0.0, 0.0) }
 )
 
 /**

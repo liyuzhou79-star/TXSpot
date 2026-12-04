@@ -200,10 +200,15 @@ fun openDevSettings(context: Context) {
 
 /** Saver for the hand-drawn offline region (v1.0.21 F1):
  * the points survive a rotation, so a half-drawn region
- * is not lost when the pick mode itself is restored. */
-private val offlinePointsSaver = Saver<MutableState<List<LocationPoint>>, String>(
-    save = { encodeLocationPoints(it.value) },
-    restore = { mutableStateOf(decodeLocationPoints(it)) }
+ * is not lost when the pick mode itself is restored.
+ * A VALUE saver (Saver<List<...>>, not
+ * Saver<MutableState<...>>): with the state-holder form
+ * the compiler picks the wrong rememberSaveable overload
+ * and demands init return MutableState<MutableState<...>>
+ * (CI caught this on the first 1.0.21 build). */
+private val offlinePointsSaver = Saver<List<LocationPoint>, String>(
+    save = { encodeLocationPoints(it) },
+    restore = { decodeLocationPoints(it) }
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
