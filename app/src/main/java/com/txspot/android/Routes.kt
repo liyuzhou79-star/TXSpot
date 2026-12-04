@@ -135,6 +135,18 @@ fun remainingMeters(stops: List<LocationPoint>, distanceMeters: Double): Double 
     (routeLengthMeters(stops) - distanceMeters).coerceAtLeast(0.0)
 
 /**
+ * Walk progress as a 0..1 fraction for the progress bar
+ * (v1.0.13 F3): a route of identical stops has total 0,
+ * and covered / 0 is NaN — coerceIn cannot catch NaN (it
+ * compares false against both ends and returns it as-is),
+ * so a zero total is 0 here, never NaN.
+ */
+fun routeProgressFraction(coveredMeters: Double, totalMeters: Double): Float {
+    if (totalMeters <= 0.0) return 0f
+    return (coveredMeters / totalMeters).toFloat().coerceIn(0f, 1f)
+}
+
+/**
  * Where the walker is after one more step. Returns null
  * when a non-looping walk has reached the end; a looping
  * walk wraps back to the start of the route.

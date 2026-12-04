@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.13",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了三处点一下就闪退的毛病：设置里定时页的「去开启精确闹钟」按钮，和主界面上两个「去开发者设置」按钮，以前都是直接跳系统页、没有任何兜底，个别手机上接不住就闪退，现在都加了保护，接不住会说一声、不会闪退；路线里全是同一个点时，行走进度条不会再算出一个无效值；「本应用保护」页里「应用锁」「App 内禁止截屏」「屏幕录制提醒」三组标题不再重复写两遍。",
+            "另外再核了一遍：上版修好的「本应用保护」里媒体权限按钮闪退，这版在代码和安装包里都确认修好了，点一下会正常跳到系统设置里去开。",
+        ),
+        en = listOf(
+            "Fixed three taps that could crash the app: the “Allow exact alarms” button in Settings, and the two “Open developer settings” buttons on the map, used to jump straight to a system page with no safety net — on phones that cannot handle the jump, that was a crash. They are guarded now and say so instead of crashing. A route made of the same point twice no longer produces a broken progress bar, and the three sections on the app-protection page no longer print their titles twice.",
+            "Also re-verified: the media-permission button crash fixed last version was confirmed fixed in both the code and the shipped package — it now opens the system settings page as it should.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.12",
         date = "2026-12-04",
         zh = listOf(

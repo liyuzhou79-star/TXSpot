@@ -269,4 +269,24 @@ class RouteTest {
         assertEquals(threeStops, decoded)
         assertTrue(decodeStops("garbage").isEmpty())
     }
+
+    @Test
+    fun progressFraction_half() {
+        assertEquals(0.5f, routeProgressFraction(500.0, 1000.0))
+    }
+
+    @Test
+    fun progressFraction_zeroTotal_isZero_notNaN() {
+        // A route of identical stops has total 0: covered / 0
+        // is NaN, and coerceIn cannot catch NaN — the helper
+        // must return 0 instead (v1.0.13 F3).
+        val fraction = routeProgressFraction(0.0, 0.0)
+        assertEquals(0f, fraction)
+        assertFalse(fraction.isNaN())
+    }
+
+    @Test
+    fun progressFraction_overTotal_clampedToOne() {
+        assertEquals(1f, routeProgressFraction(1500.0, 1000.0))
+    }
 }

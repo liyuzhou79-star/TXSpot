@@ -22,6 +22,7 @@
     <string name="mock_guide_title">Pick this app as the mock location app first</string>
     <string name="mock_guide_body">Go to Settings → System → Developer options → Select mock location app, and pick TXSpot. Without this, the system will not accept the mock location.</string>
     <string name="go_to_settings">Open settings</string>
+    <string name="open_settings_failed">Could not open system settings</string>
     <string name="map_layer">Map layer</string>
     <string name="layer_standard">Standard map</string>
     <string name="layer_satellite">Satellite</string>

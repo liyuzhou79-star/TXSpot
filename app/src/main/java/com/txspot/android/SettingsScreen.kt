@@ -731,9 +731,20 @@ fun SettingsScreen(
                             prefs.recordPermissionRequest(
                                 AUDIT_PERMISSION_EXACT_ALARM, null
                             )
-                            context.startActivity(
-                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                            )
+                            // Guarded like the other "go to
+                            // settings" buttons (v1.0.13 F1): a
+                            // bare startActivity crashes with
+                            // ActivityNotFoundException on a ROM
+                            // that has no page for this action.
+                            try {
+                                val intent = Intent(
+                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM
+                                )
+                                if (intent.resolveActivity(context.packageManager) != null) {
+                                    context.startActivity(intent)
+                                }
+                            } catch (_: Exception) {
+                            }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {

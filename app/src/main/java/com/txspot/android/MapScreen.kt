@@ -164,6 +164,34 @@ fun locationPermissions(): Array<String> {
     return list.toTypedArray()
 }
 
+/**
+ * Open the system developer options (v1.0.13 F2): the two
+ * "go to settings" buttons on the map used to call
+ * startActivity bare — a ROM with no page for this action
+ * throws ActivityNotFoundException and the app crashes,
+ * the same death as the media button in v1.0.10. Guarded
+ * like the other settings jumps; a missing page says so
+ * instead of going quiet.
+ */
+fun openDevSettings(context: Context) {
+    var opened = false
+    try {
+        val intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+        if (intent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(intent)
+            opened = true
+        }
+    } catch (_: Exception) {
+    }
+    if (!opened) {
+        Toast.makeText(
+            context,
+            context.getString(R.string.open_settings_failed),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(
@@ -1502,11 +1530,7 @@ fun MapScreen(
                                 modifier = Modifier.padding(top = 8.dp)
                             )
                             Button(
-                                onClick = {
-                                    context.startActivity(
-                                        Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-                                    )
-                                },
+                                onClick = { openDevSettings(context) },
                                 modifier = Modifier.padding(top = 12.dp)
                             ) {
                                 Text(stringResource(R.string.go_to_settings))
@@ -1546,11 +1570,7 @@ fun MapScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 if (gates.mockMissing) {
-                                    Button(onClick = {
-                                        context.startActivity(
-                                            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-                                        )
-                                    }) {
+                                    Button(onClick = { openDevSettings(context) }) {
                                         Text(stringResource(R.string.feed_resume_gate_mock_button))
                                     }
                                 }

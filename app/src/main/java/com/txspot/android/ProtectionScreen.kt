@@ -94,11 +94,9 @@ fun ProtectionContent() {
     ) == BiometricManager.BIOMETRIC_SUCCESS
 
     // ---- App lock ----
-    Text(
-        text = stringResource(R.string.protection_lock_title),
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
-    )
+    // (v1.0.13 F4): the section title used to repeat the
+    // switch row's own title right above it — "应用锁"
+    // twice in a row. The row title is the title now.
     ProtectionSwitchRow(
         title = stringResource(R.string.protection_lock_title),
         summary = stringResource(R.string.protection_lock_note),
@@ -170,11 +168,8 @@ fun ProtectionContent() {
     )
 
     // ---- Block screenshots inside the app ----
-    Text(
-        text = stringResource(R.string.protection_block_title),
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
-    )
+    // (v1.0.13 F4): same duplicate title as the lock
+    // section above — the row title is the title now.
     ProtectionSwitchRow(
         title = stringResource(R.string.protection_block_title),
         summary = stringResource(R.string.protection_block_note),
@@ -193,11 +188,8 @@ fun ProtectionContent() {
     )
 
     // ---- Screen recording reminder ----
-    Text(
-        text = stringResource(R.string.protection_watch_title),
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
-    )
+    // (v1.0.13 F4): same duplicate title as the sections
+    // above — the row title is the title now.
     ProtectionSwitchRow(
         title = stringResource(R.string.protection_watch_title),
         summary = stringResource(R.string.protection_watch_note),

@@ -316,7 +316,7 @@ fun RouteScreen(
                                 modifier = Modifier.padding(top = 4.dp)
                             )
                             LinearProgressIndicator(
-                                progress = { (walkCovered / walkTotal).toFloat().coerceIn(0f, 1f) },
+                                progress = { routeProgressFraction(walkCovered, walkTotal) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 12.dp)

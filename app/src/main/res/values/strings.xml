@@ -22,6 +22,7 @@
     <string name="mock_guide_title">先选本 App 当模拟位置应用</string>
     <string name="mock_guide_body">去设置 → 系统 → 开发者选项 → 选择模拟位置应用，选 TXSpot。没这一步，系统不认假定位。</string>
     <string name="go_to_settings">去设置</string>
+    <string name="open_settings_failed">打不开系统设置页</string>
     <string name="map_layer">地图图层</string>
     <string name="layer_standard">标准地图</string>
     <string name="layer_satellite">卫星图</string>
