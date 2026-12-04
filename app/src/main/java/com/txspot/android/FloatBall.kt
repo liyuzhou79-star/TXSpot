@@ -46,7 +46,7 @@ import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Play
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,8 +69,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewTreeLifecycleOwner
-import androidx.compose.ui.platform.ViewTreeRecomposer
+import androidx.compose.ui.platform.compositionContext
+import androidx.lifecycle.ViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.ViewTreeSavedStateRegistryOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -127,9 +131,12 @@ private val BACKWARD_AMBER = Color(0xFFFFB74D)
  * to RESUMED while the ball is on screen and to
  * DESTROYED when it is taken down.
  */
-private class BallLifecycleOwner : LifecycleOwner {
+private class BallLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner {
     private val registry = LifecycleRegistry(this)
+    private val savedStateRegistryController = SavedStateRegistryController.create(this)
     override val lifecycle: Lifecycle get() = registry
+    override val savedStateRegistry: SavedStateRegistry
+        get() = savedStateRegistryController.savedStateRegistry
     fun handle(event: Lifecycle.Event) = registry.handleLifecycleEvent(event)
 }
 
@@ -212,7 +219,8 @@ class FloatBallManager(
         val rec = Recomposer(AndroidUiDispatcher.Main)
         recomposer = rec
         ViewTreeLifecycleOwner.set(view, ballOwner)
-        ViewTreeRecomposer.set(view, rec)
+        ViewTreeSavedStateRegistryOwner.set(view, ballOwner)
+        view.compositionContext = rec
         view.setContent {
             TXSpotTheme {
                 FloatBallContent(
@@ -589,7 +597,7 @@ private fun FloatBallSingle(
                 maxLines = 1
             )
             Icon(
-                if (ui.isPaused) Icons.Filled.Play else Icons.Filled.Pause,
+                if (ui.isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier.size(28.dp)
