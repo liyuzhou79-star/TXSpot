@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -118,13 +116,14 @@ fun RouteScreen(
     }
     var customSpeedError by remember { mutableStateOf(false) }
     var endMode by remember { mutableStateOf(prefs.draftEndMode) }
-    var savedRoutes by remember { mutableStateOf(prefs.savedRoutes()) }
+    // Saved walks live in the favorites route tab now; this
+    // page only writes new ones there.
+    var walkConfigs by remember { mutableStateOf(prefs.walkConfigs()) }
     var favorites by remember { mutableStateOf(prefs.favorites()) }
     var routeName by remember {
-        mutableStateOf(context.getString(R.string.route_default_name, savedRoutes.size + 1))
+        mutableStateOf(context.getString(R.string.route_default_name, walkConfigs.size + 1))
     }
     var showClearConfirm by remember { mutableStateOf(false) }
-    var deleteSaved by remember { mutableStateOf<SavedRoute?>(null) }
     var mockSelected by remember { mutableStateOf(MockManager.isMockAppSelected(context)) }
     var pendingWalk by remember { mutableStateOf<RouteWalkRequest?>(null) }
     // Ticks once a second so the walking progress below stays fresh.
@@ -225,49 +224,34 @@ fun RouteScreen(
         toast(R.string.route_stopped)
     }
 
-    fun startSavedRoute(route: SavedRoute) {
-        // Same rule as the draft start: a typed-but-invalid
-        // custom speed is an error, not a silent fall back
-        // to the old preset speed.
-        val speed = currentSpeedMps()
-        if (speed <= 0) {
-            customSpeedError = true
-            return
-        }
-        startRouteWalk(
-            RouteWalkRequest(
-                routeId = route.id,
-                name = route.name,
-                stops = route.stops,
-                speedMps = speed,
-                endMode = endMode
-            )
-        )
-        // Remember this route was used.
-        val used = replaceSavedRoute(
-            savedRoutes,
-            route.copy(lastUsedAt = System.currentTimeMillis())
-        )
-        savedRoutes = used
-        prefs.saveSavedRoutes(used)
-    }
-
     fun saveRoute() {
         val name = routeName.trim().take(20)
         if (name.isEmpty()) {
             toast(R.string.name_length_error)
             return
         }
-        val updated = addSavedRoute(
-            savedRoutes,
-            newSavedRoute(name, draftStops, System.currentTimeMillis())
-        )
-        if (updated == null) {
-            toast(R.string.routes_full)
+        // Same rule as starting: a typed-but-invalid custom
+        // speed is an error, not a silent fall back to the
+        // old preset speed.
+        val speed = currentSpeedMps()
+        if (speed <= 0) {
+            customSpeedError = true
             return
         }
-        savedRoutes = updated
-        prefs.saveSavedRoutes(updated)
+        val updated = addWalkConfig(
+            walkConfigs,
+            newWalkConfig(
+                name, KIND_ROUTE, draftStops,
+                routeDisguise(speed, endMode),
+                System.currentTimeMillis()
+            )
+        )
+        if (updated == null) {
+            toast(R.string.walk_config_full)
+            return
+        }
+        walkConfigs = updated
+        prefs.saveWalkConfigs(updated)
         routeName = context.getString(R.string.route_default_name, updated.size + 1)
         toast(R.string.route_saved)
     }
@@ -468,6 +452,10 @@ fun RouteScreen(
                         )
                     }
                     IconButton(onClick = {
+                        if (MockService.isRouteWalking || MockService.isMarksWalking) {
+                            toast(R.string.walk_add_locked)
+                            return@IconButton
+                        }
                         val updated = addRouteStop(draftStops, place.point)
                         if (updated == null) {
                             toast(R.string.route_full)
@@ -596,65 +584,6 @@ fun RouteScreen(
                 }
             }
 
-            // Saved routes.
-            item {
-                Text(
-                    text = stringResource(R.string.route_saved_title),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                if (savedRoutes.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.route_no_saved),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-            }
-            items(savedRoutes, key = { it.id }) { route ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            persistDraft(route.stops)
-                            toast(R.string.route_loaded)
-                        }
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = route.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.route_summary,
-                                route.stops.size,
-                                formatDistance(routeLengthMeters(route.stops)),
-                                routeMinutes(routeLengthMeters(route.stops), speedMps)
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = { deleteSaved = route }) {
-                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
-                            }
-                            FilledTonalButton(onClick = { startSavedRoute(route) }) {
-                                Text(stringResource(R.string.route_start))
-                            }
-                        }
-                    }
-                }
-            }
             item { Spacer(Modifier.height(16.dp)) }
         }
     }
@@ -682,28 +611,6 @@ fun RouteScreen(
         )
     }
 
-    deleteSaved?.let { route ->
-        AlertDialog(
-            onDismissRequest = { deleteSaved = null },
-            title = { Text(stringResource(R.string.delete_route_title)) },
-            text = { Text(route.name) },
-            confirmButton = {
-                TextButton(onClick = {
-                    savedRoutes = removeSavedRoute(savedRoutes, route.id)
-                    prefs.saveSavedRoutes(savedRoutes)
-                    deleteSaved = null
-                    toast(R.string.place_deleted)
-                }) {
-                    Text(stringResource(R.string.confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteSaved = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-        )
-    }
 }
 
 /** One stop in the draft: number badge, name/coords, reorder, delete. */

@@ -5,7 +5,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,7 +29,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -104,7 +102,9 @@ fun MarksScreen(
 
     var draftMarks by remember { mutableStateOf(prefs.draftMarks()) }
     var disguise by remember { mutableStateOf(prefs.disguiseSettings()) }
-    var templates by remember { mutableStateOf(prefs.templates()) }
+    // Saved walks live in the favorites route tab now; this
+    // page only writes new ones there.
+    var walkConfigs by remember { mutableStateOf(prefs.walkConfigs()) }
     var favorites by remember { mutableStateOf(prefs.favorites()) }
     var speedIndex by remember {
         mutableIntStateOf(
@@ -121,11 +121,9 @@ fun MarksScreen(
     }
     var customSpeedError by remember { mutableStateOf(false) }
     var templateName by remember {
-        mutableStateOf(context.getString(R.string.marks_template_default_name, templates.size + 1))
+        mutableStateOf(context.getString(R.string.marks_template_default_name, walkConfigs.size + 1))
     }
     var showClearConfirm by remember { mutableStateOf(false) }
-    var deleteTemplate by remember { mutableStateOf<MarksTemplate?>(null) }
-    var renameTemplate by remember { mutableStateOf<MarksTemplate?>(null) }
     var mockSelected by remember { mutableStateOf(MockManager.isMockAppSelected(context)) }
     var pendingWalk by remember { mutableStateOf<MarksWalkRequest?>(null) }
     // Ticks once a second so the walking progress below stays fresh.
@@ -225,7 +223,7 @@ fun MarksScreen(
         toast(R.string.marks_stopped)
     }
 
-    fun saveTemplate() {
+    fun saveWalkConfig() {
         val name = templateName.trim().take(20)
         if (name.isEmpty()) {
             toast(R.string.name_length_error)
@@ -240,34 +238,20 @@ fun MarksScreen(
             return
         }
         if (speedIndex == 3) applyDisguise(effective)
-        val updated = addMarksTemplate(
-            templates,
-            newMarksTemplate(name, draftMarks, effective, System.currentTimeMillis())
+        val updated = addWalkConfig(
+            walkConfigs,
+            newWalkConfig(name, KIND_MARKS, draftMarks, effective, System.currentTimeMillis())
         )
         if (updated == null) {
-            toast(R.string.marks_templates_full)
+            toast(R.string.walk_config_full)
             return
         }
-        templates = updated
-        prefs.saveTemplates(updated)
+        walkConfigs = updated
+        prefs.saveWalkConfigs(updated)
         templateName = context.getString(
             R.string.marks_template_default_name, updated.size + 1
         )
-        toast(R.string.marks_template_saved)
-    }
-
-    fun loadTemplate(template: MarksTemplate) {
-        persistDraft(template.points)
-        applyDisguise(template.disguise)
-        speedIndex = when (template.disguise.speedMps) {
-            SPEED_WALK_MPS -> 0
-            SPEED_BIKE_MPS -> 1
-            SPEED_CAR_MPS -> 2
-            else -> 3
-        }
-        customSpeedText =
-            if (speedIndex == 3) template.disguise.speedMps.toString() else ""
-        toast(R.string.marks_template_loaded)
+        toast(R.string.fav_walk_saved)
     }
 
     // The walk in progress, read live from the service.
@@ -468,6 +452,10 @@ fun MarksScreen(
                         )
                     }
                     IconButton(onClick = {
+                        if (MockService.isRouteWalking || MockService.isMarksWalking) {
+                            toast(R.string.walk_add_locked)
+                            return@IconButton
+                        }
                         val updated = addMark(draftMarks, place.point)
                         if (updated == null) {
                             toast(R.string.marks_full)
@@ -576,10 +564,11 @@ fun MarksScreen(
                 }
             }
 
-            // Save the draft as a named template.
+            // Save the draft as a named walk config (it lands
+            // in the favorites route tab).
             item {
                 Text(
-                    text = stringResource(R.string.marks_save_template),
+                    text = stringResource(R.string.marks_save_to_favorites),
                     style = MaterialTheme.typography.titleMedium
                 )
                 OutlinedTextField(
@@ -592,90 +581,16 @@ fun MarksScreen(
                         .padding(top = 8.dp)
                 )
                 OutlinedButton(
-                    onClick = ::saveTemplate,
+                    onClick = ::saveWalkConfig,
                     enabled = draftMarks.isNotEmpty(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp)
                 ) {
-                    Text(stringResource(R.string.marks_save_template))
+                    Text(stringResource(R.string.marks_save_to_favorites))
                 }
             }
 
-            // Saved templates: tap a row to load the whole set,
-            // "Start" feeds it at once.
-            item {
-                Text(
-                    text = stringResource(R.string.marks_templates_title),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                if (templates.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.marks_no_templates),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-            }
-            itemsIndexed(templates, key = { _, template -> template.id }) { _, template ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { loadTemplate(template) }
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = template.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.marks_template_summary,
-                                template.points.size,
-                                disguiseSummaryText(template.disguise)
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(onClick = { renameTemplate = template }) {
-                                Text(stringResource(R.string.rename_place_title))
-                            }
-                            IconButton(onClick = { deleteTemplate = template }) {
-                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
-                            }
-                            FilledTonalButton(onClick = {
-                                startMarksWalk(
-                                    MarksWalkRequest(
-                                        templateId = template.id,
-                                        name = template.name,
-                                        points = template.points,
-                                        disguise = template.disguise
-                                    )
-                                )
-                                val used = replaceMarksTemplate(
-                                    templates,
-                                    template.copy(lastUsedAt = System.currentTimeMillis())
-                                )
-                                templates = used
-                                prefs.saveTemplates(used)
-                            }) {
-                                Text(stringResource(R.string.marks_start))
-                            }
-                        }
-                    }
-                }
-            }
             item { Spacer(Modifier.height(16.dp)) }
         }
     }
@@ -703,40 +618,4 @@ fun MarksScreen(
         )
     }
 
-    deleteTemplate?.let { template ->
-        AlertDialog(
-            onDismissRequest = { deleteTemplate = null },
-            title = { Text(stringResource(R.string.delete_template_title)) },
-            text = { Text(template.name) },
-            confirmButton = {
-                TextButton(onClick = {
-                    templates = removeMarksTemplate(templates, template.id)
-                    prefs.saveTemplates(templates)
-                    deleteTemplate = null
-                    toast(R.string.place_deleted)
-                }) {
-                    Text(stringResource(R.string.confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTemplate = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-        )
-    }
-
-    renameTemplate?.let { template ->
-        NamePlaceDialog(
-            titleRes = R.string.rename_place_title,
-            initialName = template.name,
-            onDismiss = { renameTemplate = null },
-            onConfirm = { name ->
-                templates = renameMarksTemplate(templates, template.id, name)
-                prefs.saveTemplates(templates)
-                renameTemplate = null
-                toast(R.string.name_saved)
-            }
-        )
-    }
 }

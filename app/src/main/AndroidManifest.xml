@@ -32,6 +32,11 @@
     <!-- The persistent notification while mocking is running. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Haptics: without this normal permission every vibrate
+         call is refused and the exception is swallowed, so the
+         phone never buzzes at all (v1.0.4 F5). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- Timers: exact alarms to fire on time, and re-arming
          them after a reboot. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -68,6 +73,10 @@
 
         <receiver
             android:name=".TimerReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".FeedDiedDismissReceiver"
             android:exported="false" />
 
         <receiver

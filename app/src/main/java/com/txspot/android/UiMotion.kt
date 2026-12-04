@@ -7,22 +7,38 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
  * Shared motion + haptics (v1.0.1). The bouncy spring is the
@@ -34,32 +50,101 @@ fun <T> bouncySpring() = spring<T>(dampingRatio = 0.5f, stiffness = 400f)
 /** Light tap feedback, or nothing when the user switched haptics off in Settings. */
 fun hapticClick(context: Context) {
     if (!Prefs(context).hapticsEnabled) return
-    vibrate(context, VibrationEffect.EFFECT_CLICK)
+    vibrateClick(context)
 }
 
 /** Heavier feedback for key actions: starting / stopping a feed. */
 fun hapticHeavy(context: Context) {
     if (!Prefs(context).hapticsEnabled) return
-    vibrate(context, VibrationEffect.EFFECT_HEAVY_CLICK)
+    vibrateHeavy(context)
 }
 
-private fun vibrate(context: Context, effectId: Int) {
+/**
+ * The Settings "test vibration" button: two clear pulses, so
+ * the user can tell at once whether vibration works at all.
+ * Ignores the haptics switch on purpose — it tests the
+ * hardware path, not the setting.
+ */
+fun hapticTest(context: Context) {
     try {
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val vibrator = vibratorOf(context) ?: return
+        if (!vibrator.hasVibrator()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            vibrator.vibrate(
+                VibrationEffect.createWaveform(
+                    longArrayOf(0, 60, 60, 60),
+                    intArrayOf(0, VibrationEffect.DEFAULT_AMPLITUDE, 0, VibrationEffect.DEFAULT_AMPLITUDE),
+                    -1
+                )
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(longArrayOf(0, 60, 60, 60), -1)
+        }
+    } catch (_: Exception) {
+    }
+}
+
+private fun vibratorOf(context: Context): Vibrator? {
+    return try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager)
                 .defaultVibrator
         } else {
             @Suppress("DEPRECATION")
             context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
         }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/**
+ * A light tap: a 30 ms pulse at full amplitude. The old code
+ * used createPredefined(EFFECT_CLICK) only — a ~10 ms tick
+ * that is easy to miss, and without the VIBRATE permission
+ * the call was refused and the exception swallowed silently,
+ * so the phone never buzzed at all (v1.0.4 F5).
+ */
+private fun vibrateClick(context: Context) {
+    try {
+        val vibrator = vibratorOf(context) ?: return
         if (!vibrator.hasVibrator()) return
-        val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            VibrationEffect.createPredefined(effectId)
-        } else {
-            @Suppress("DEPRECATION")
-            VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                vibrator.vibrate(
+                    VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+                )
+                return
+            } catch (_: Exception) {
+                // Fall through to the explicit pulse below.
+            }
         }
-        vibrator.vibrate(effect)
+        vibrator.vibrate(
+            VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE)
+        )
+    } catch (_: Exception) {
+    }
+}
+
+/** A heavy tap: a 70 ms pulse, clearly stronger than a click. */
+private fun vibrateHeavy(context: Context) {
+    try {
+        val vibrator = vibratorOf(context) ?: return
+        if (!vibrator.hasVibrator()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                vibrator.vibrate(
+                    VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
+                )
+                return
+            } catch (_: Exception) {
+                // Fall through to the explicit pulse below.
+            }
+        }
+        vibrator.vibrate(
+            VibrationEffect.createOneShot(70, VibrationEffect.DEFAULT_AMPLITUDE)
+        )
     } catch (_: Exception) {
     }
 }
@@ -177,4 +262,36 @@ fun PressIconButton(
         interactionSource = interactionSource,
         content = content
     )
+}
+
+/**
+ * A thin scrollbar thumb for a scrollable column (terms,
+ * changelog). The thumb height is the visible fraction of
+ * the content; its position follows the scroll state.
+ * Nothing is drawn when the content fits on screen.
+ */
+@Composable
+fun VerticalScrollbar(
+    state: ScrollState,
+    modifier: Modifier = Modifier
+) {
+    if (state.maxValue <= 0) return
+    BoxWithConstraints(modifier = modifier.fillMaxHeight()) {
+        val density = LocalDensity.current
+        val trackPx = with(density) { maxHeight.toPx() }
+        val viewport = state.viewportSize.toFloat()
+        val total = viewport + state.maxValue
+        val fraction = (viewport / total).coerceIn(0.1f, 1f)
+        val thumbPx = trackPx * fraction
+        val offsetPx = (state.value.toFloat() / state.maxValue) * (trackPx - thumbPx)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset { IntOffset(0, offsetPx.roundToInt()) }
+                .width(4.dp)
+                .height(with(density) { thumbPx.toDp() })
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+        )
+    }
 }

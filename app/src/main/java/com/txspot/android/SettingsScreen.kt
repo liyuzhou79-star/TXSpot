@@ -4,10 +4,28 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.rememberSharedContentState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -28,24 +47,38 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Cached
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Switch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
@@ -81,6 +114,51 @@ fun dirSizeBytes(dir: File): Long {
 
 fun osmdroidCacheDir(context: Context): File = File(context.filesDir, "osmdroid")
 
+/** Everything the backup zip carries, read out of prefs. */
+fun collectBackupData(prefs: Prefs): BackupData = BackupData(
+    favorites = prefs.favorites(),
+    history = prefs.history(),
+    routes = prefs.savedRoutes(),
+    templates = prefs.templates(),
+    walkConfigs = prefs.walkConfigs(),
+    timers = prefs.timers(),
+    draftRoute = prefs.draftRoute(),
+    draftMarks = prefs.draftMarks(),
+    settings = BackupSettings(
+        language = prefs.language,
+        tileLayer = prefs.tileLayer,
+        intervalSeconds = prefs.intervalSeconds,
+        hapticsEnabled = prefs.hapticsEnabled,
+        disguise = prefs.disguiseSettings(),
+        defaultAutoStopMinutes = prefs.defaultAutoStopMinutes,
+        autoResumeOnBoot = prefs.autoResumeOnBoot
+    ),
+    lastPoint = prefs.lastPoint(),
+    lastZoom = prefs.lastZoom
+)
+
+/** Write a merged backup back into prefs, every section. */
+fun applyBackupData(prefs: Prefs, merged: BackupData) {
+    prefs.saveFavorites(merged.favorites)
+    prefs.saveHistory(merged.history)
+    prefs.saveSavedRoutes(merged.routes)
+    prefs.saveTemplates(merged.templates)
+    prefs.saveWalkConfigs(merged.walkConfigs)
+    prefs.saveTimers(merged.timers)
+    prefs.saveDraftRoute(merged.draftRoute)
+    prefs.saveDraftMarks(merged.draftMarks)
+    val settings = merged.settings
+    prefs.language = settings.language
+    prefs.tileLayer = settings.tileLayer
+    prefs.intervalSeconds = settings.intervalSeconds
+    prefs.hapticsEnabled = settings.hapticsEnabled
+    prefs.defaultAutoStopMinutes = settings.defaultAutoStopMinutes
+    prefs.autoResumeOnBoot = settings.autoResumeOnBoot
+    prefs.saveDisguiseSettings(settings.disguise)
+    merged.lastPoint?.let { prefs.saveLastPoint(it) }
+    prefs.lastZoom = merged.lastZoom
+}
+
 private const val SUB_MAIN = "main"
 private const val SUB_LANGUAGE = "language"
 private const val SUB_LAYER = "layer"
@@ -90,6 +168,8 @@ private const val SUB_BACKGROUND = "background"
 private const val SUB_DISGUISE = "disguise"
 private const val SUB_CACHE = "cache"
 private const val SUB_ABOUT = "about"
+private const val SUB_BACKUP = "backup"
+private const val SUB_CHANGELOG = "changelog"
 
 /**
  * Settings, rebuilt as a list of rows that each open their own
@@ -156,10 +236,24 @@ fun SettingsScreen(
     var cacheMb by remember {
         mutableStateOf(formatCacheMb(dirSizeBytes(osmdroidCacheDir(context))))
     }
+    // Update check (GitHub Releases) and backup page state.
+    var updateChecking by remember { mutableStateOf(false) }
+    var updateDialog by remember { mutableStateOf<LatestRelease?>(null) }
+    var backupIncludeCache by remember { mutableStateOf(false) }
+    var backupDataBytes by remember { mutableStateOf(0L) }
+    var backupCacheBytes by remember { mutableStateOf(0L) }
+    var backupConflicts by remember { mutableStateOf<List<BackupConflict>?>(null) }
+    var pendingImport by remember { mutableStateOf<BackupData?>(null) }
+    val ioScope = rememberCoroutineScope()
 
     // The timer count can change on the timer pages, so
     // refresh it every time the settings page changes.
     LaunchedEffect(sub) {
+        if (sub == SUB_BACKUP) {
+            backupDataBytes = buildBackupJson(collectBackupData(prefs))
+                .toByteArray(Charsets.UTF_8).size.toLong()
+            backupCacheBytes = dirSizeBytes(osmdroidCacheDir(context))
+        }
         timerCount = prefs.timers().size
         defaultAutoStop = prefs.defaultAutoStopMinutes
         autoResume = prefs.autoResumeOnBoot
@@ -195,9 +289,125 @@ fun SettingsScreen(
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
     }
 
+    fun toastText(text: String) {
+        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    }
+
     fun applyDisguise(next: DisguiseSettings) {
         disguise = next
         prefs.saveDisguiseSettings(next)
+    }
+
+    /** Merge an imported backup in, then refresh what this page shows. */
+    fun applyImport(incoming: BackupData, overwrite: Boolean) {
+        val (merged, counts) = mergeBackup(collectBackupData(prefs), incoming, overwrite)
+        val oldLanguage = prefs.language
+        applyBackupData(prefs, merged)
+        language = prefs.language
+        tileLayer = prefs.tileLayer
+        interval = prefs.intervalSeconds
+        hapticsEnabled = prefs.hapticsEnabled
+        defaultAutoStop = prefs.defaultAutoStopMinutes
+        autoResume = prefs.autoResumeOnBoot
+        disguise = prefs.disguiseSettings()
+        cacheMb = formatCacheMb(dirSizeBytes(osmdroidCacheDir(context)))
+        backupDataBytes = buildBackupJson(collectBackupData(prefs))
+            .toByteArray(Charsets.UTF_8).size.toLong()
+        backupCacheBytes = dirSizeBytes(osmdroidCacheDir(context))
+        if (oldLanguage != prefs.language) onLanguageChanged()
+        val total = counts.favorites + counts.history + counts.routes +
+            counts.templates + counts.walkConfigs + counts.timers
+        toastText(context.getString(R.string.backup_imported, total))
+    }
+
+    /** Read a backup zip: data first, then tiles if the zip carries any. */
+    fun importBackup(uri: Uri) {
+        ioScope.launch(Dispatchers.IO) {
+            try {
+                val json = context.contentResolver.openInputStream(uri)?.use { input ->
+                    readBackupZip(input, null)
+                }
+                val incoming = json?.let { parseBackupJson(it) }
+                if (incoming == null) {
+                    withContext(Dispatchers.Main) { toast(R.string.backup_bad_file) }
+                    return@launch
+                }
+                // Second pass, into a temp dir: a zip with tiles
+                // restores them, a zip without tiles never wipes
+                // the live cache.
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    val tmp = File(context.cacheDir, "txspot-import-tiles")
+                    tmp.deleteRecursively()
+                    readBackupZip(input, tmp)
+                    if (tmp.exists() && tmp.listFiles()?.isNotEmpty() == true) {
+                        val target = osmdroidCacheDir(context)
+                        target.deleteRecursively()
+                        tmp.copyRecursively(target)
+                    }
+                    tmp.deleteRecursively()
+                }
+                val conflicts = findConflicts(collectBackupData(prefs), incoming)
+                withContext(Dispatchers.Main) {
+                    if (conflicts.isEmpty()) {
+                        applyImport(incoming, overwrite = true)
+                    } else {
+                        pendingImport = incoming
+                        backupConflicts = conflicts
+                    }
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) { toast(R.string.backup_bad_file) }
+            }
+        }
+    }
+
+    /** Write the backup zip to the document the user picked. */
+    fun exportBackup(uri: Uri) {
+        ioScope.launch(Dispatchers.IO) {
+            try {
+                val json = buildBackupJson(
+                    collectBackupData(prefs).copy(exportedAt = System.currentTimeMillis())
+                )
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    writeBackupZip(
+                        out, json,
+                        if (backupIncludeCache) osmdroidCacheDir(context) else null
+                    )
+                } ?: throw IllegalStateException("no output stream")
+                withContext(Dispatchers.Main) { toast(R.string.backup_exported) }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) { toast(R.string.backup_export_failed) }
+            }
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) exportBackup(uri)
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) importBackup(uri)
+    }
+
+    /** Check GitHub Releases for a newer version. Never fails silently. */
+    fun checkUpdate() {
+        if (updateChecking) return
+        updateChecking = true
+        ioScope.launch {
+            val result = withContext(Dispatchers.IO) { fetchLatestRelease() }
+            updateChecking = false
+            val release = result.getOrNull()
+            if (release == null) {
+                toast(R.string.update_check_failed)
+            } else if (isNewerVersion(release.tag, BuildConfig.VERSION_NAME)) {
+                updateDialog = release
+            } else {
+                toast(R.string.update_latest)
+            }
+        }
     }
 
     // System back: a sub-page goes back to the settings list,
@@ -211,8 +421,31 @@ fun SettingsScreen(
     }
 
     SwipeBackPage(onBack = goBack) {
-        when (sub) {
+        SharedTransitionLayout {
+            AnimatedContent(
+                targetState = sub,
+                transitionSpec = {
+                    (fadeIn(
+                        animationSpec = tween(240, easing = FastOutSlowInEasing)
+                    ) + scaleIn(
+                        initialScale = 0.96f,
+                        animationSpec = tween(240, easing = FastOutSlowInEasing)
+                    )).togetherWith(
+                        fadeOut(animationSpec = tween(200)) +
+                            scaleOut(
+                                targetScale = 0.96f,
+                                animationSpec = tween(200)
+                            )
+                    )
+                },
+                label = "settings-sub"
+            ) { targetSub ->
+                when (targetSub) {
             SUB_LANGUAGE -> SubPage(
+                sharedBoundsModifier = Modifier.sharedBounds(
+                    rememberSharedContentState(key = "settings-row-language"),
+                    animatedVisibilityScope = this
+                ),
                 title = stringResource(R.string.language),
                 onBack = { sub = SUB_MAIN }
             ) {
@@ -235,6 +468,10 @@ fun SettingsScreen(
                 SubNote(stringResource(R.string.language_note))
             }
             SUB_LAYER -> SubPage(
+                sharedBoundsModifier = Modifier.sharedBounds(
+                    rememberSharedContentState(key = "settings-row-layer"),
+                    animatedVisibilityScope = this
+                ),
                 title = stringResource(R.string.map_layer),
                 onBack = { sub = SUB_MAIN }
             ) {
@@ -251,6 +488,10 @@ fun SettingsScreen(
                 SubNote(stringResource(R.string.layer_note))
             }
             SUB_INTERVAL -> SubPage(
+                sharedBoundsModifier = Modifier.sharedBounds(
+                    rememberSharedContentState(key = "settings-row-interval"),
+                    animatedVisibilityScope = this
+                ),
                 title = stringResource(R.string.mock_interval),
                 onBack = { sub = SUB_MAIN }
             ) {
@@ -267,6 +508,10 @@ fun SettingsScreen(
                 SubNote(stringResource(R.string.interval_note))
             }
             SUB_TIMER -> SubPage(
+                sharedBoundsModifier = Modifier.sharedBounds(
+                    rememberSharedContentState(key = "settings-row-timer"),
+                    animatedVisibilityScope = this
+                ),
                 title = stringResource(R.string.timer),
                 onBack = { sub = SUB_MAIN }
             ) {
@@ -341,6 +586,10 @@ fun SettingsScreen(
                 }
             }
             SUB_BACKGROUND -> SubPage(
+                sharedBoundsModifier = Modifier.sharedBounds(
+                    rememberSharedContentState(key = "settings-row-background"),
+                    animatedVisibilityScope = this
+                ),
                 title = stringResource(R.string.background_keep_alive),
                 onBack = { sub = SUB_MAIN }
             ) {
@@ -400,6 +649,10 @@ fun SettingsScreen(
                 )
             }
             SUB_DISGUISE -> SubPage(
+                sharedBoundsModifier = Modifier.sharedBounds(
+                    rememberSharedContentState(key = "settings-row-disguise"),
+                    animatedVisibilityScope = this
+                ),
                 title = stringResource(R.string.disguise),
                 onBack = { sub = SUB_MAIN }
             ) {
@@ -641,6 +894,10 @@ fun SettingsScreen(
                 SubNote(stringResource(R.string.disguise_corner_arc_note))
             }
             SUB_CACHE -> SubPage(
+                sharedBoundsModifier = Modifier.sharedBounds(
+                    rememberSharedContentState(key = "settings-row-cache"),
+                    animatedVisibilityScope = this
+                ),
                 title = stringResource(R.string.tile_cache),
                 onBack = { sub = SUB_MAIN }
             ) {
@@ -663,6 +920,10 @@ fun SettingsScreen(
                 }
             }
             SUB_ABOUT -> SubPage(
+                sharedBoundsModifier = Modifier.sharedBounds(
+                    rememberSharedContentState(key = "settings-row-about"),
+                    animatedVisibilityScope = this
+                ),
                 title = stringResource(R.string.about),
                 onBack = { sub = SUB_MAIN }
             ) {
@@ -690,6 +951,93 @@ fun SettingsScreen(
                     modifier = Modifier.padding(vertical = 12.dp)
                 )
             }
+            SUB_BACKUP -> SubPage(
+                title = stringResource(R.string.backup_title),
+                onBack = { sub = SUB_MAIN },
+                sharedBoundsModifier = Modifier.sharedBounds(
+                    rememberSharedContentState(key = "settings-row-backup"),
+                    animatedVisibilityScope = this
+                )
+            ) {
+                val totalBytes = backupDataBytes +
+                    if (backupIncludeCache) backupCacheBytes else 0L
+                Text(
+                    text = stringResource(
+                        R.string.backup_data_size, formatBackupSize(backupDataBytes)
+                    ),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Text(
+                    text = stringResource(
+                        R.string.backup_cache_size, formatBackupSize(backupCacheBytes)
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = backupIncludeCache,
+                        onCheckedChange = { backupIncludeCache = it }
+                    )
+                    Text(
+                        text = stringResource(R.string.backup_include_cache),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+                Text(
+                    text = stringResource(
+                        R.string.backup_total, formatBackupSize(totalBytes)
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = {
+                        exportLauncher.launch(backupFileName(System.currentTimeMillis()))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.backup_export))
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { importLauncher.launch(arrayOf("application/zip")) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.backup_import))
+                }
+                SubNote(stringResource(R.string.backup_note))
+            }
+            SUB_CHANGELOG -> SubPage(
+                title = stringResource(R.string.changelog_title),
+                onBack = { sub = SUB_MAIN },
+                sharedBoundsModifier = Modifier.sharedBounds(
+                    rememberSharedContentState(key = "settings-row-changelog"),
+                    animatedVisibilityScope = this
+                )
+            ) {
+                Text(
+                    text = stringResource(R.string.changelog_current),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                ChangelogCard(entry = CHANGELOG.first(), expandedByDefault = true)
+                Text(
+                    text = stringResource(R.string.changelog_history),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 24.dp)
+                )
+                CHANGELOG.drop(1).forEach { entry ->
+                    ChangelogCard(entry = entry, expandedByDefault = false)
+                }
+            }
             else -> SettingsMainPage(
                 language = language,
                 tileLayer = tileLayer,
@@ -703,18 +1051,90 @@ fun SettingsScreen(
                 autoResume = autoResume,
                 disguise = disguise,
                 cacheMb = cacheMb,
+                updateChecking = updateChecking,
+                onCheckUpdate = ::checkUpdate,
+                scope = this,
                 onBack = onBack,
                 onOpen = { sub = it }
             )
+                }
+            }
         }
     }
 
     disguiseHelpTopic?.let { topic ->
         DisguiseHelpDialog(topic = topic, onDismiss = { disguiseHelpTopic = null })
     }
+
+    updateDialog?.let { release ->
+        AlertDialog(
+            onDismissRequest = { updateDialog = null },
+            title = {
+                Text(stringResource(R.string.update_available_title, release.tag))
+            },
+            text = { Text(release.body.take(500)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    updateDialog = null
+                    try {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl))
+                        )
+                    } catch (_: Exception) {
+                    }
+                }) {
+                    Text(stringResource(R.string.update_download))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { updateDialog = null }) {
+                    Text(stringResource(R.string.update_later))
+                }
+            }
+        )
+    }
+
+    val conflicts = backupConflicts
+    val incoming = pendingImport
+    if (conflicts != null && incoming != null) {
+        AlertDialog(
+            onDismissRequest = { backupConflicts = null; pendingImport = null },
+            title = { Text(stringResource(R.string.backup_import_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.backup_import_conflict_note))
+                    conflicts.forEach { conflict ->
+                        Text(
+                            text = "• ${conflict.name}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    backupConflicts = null
+                    pendingImport = null
+                    applyImport(incoming, overwrite = true)
+                }) {
+                    Text(stringResource(R.string.backup_overwrite_all))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    backupConflicts = null
+                    pendingImport = null
+                    applyImport(incoming, overwrite = false)
+                }) {
+                    Text(stringResource(R.string.backup_skip_all))
+                }
+            }
+        )
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun SettingsMainPage(
     language: String,
@@ -726,9 +1146,13 @@ fun SettingsMainPage(
     autoResume: Boolean,
     disguise: DisguiseSettings,
     cacheMb: String,
+    updateChecking: Boolean,
+    onCheckUpdate: () -> Unit,
+    scope: AnimatedVisibilityScope,
     onBack: () -> Unit,
     onOpen: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val languageSummary = when (language) {
         Prefs.LANGUAGE_ZH -> stringResource(R.string.language_zh)
         Prefs.LANGUAGE_EN -> stringResource(R.string.language_en)
@@ -761,17 +1185,68 @@ fun SettingsMainPage(
                 .padding(horizontal = 24.dp)
         ) {
             item {
+                Text(
+                    text = stringResource(R.string.version_section),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
+                )
+                InfoRow(
+                    stringResource(R.string.version_current),
+                    "v" + BuildConfig.VERSION_NAME
+                )
+                SettingsRow(
+                    icon = Icons.Filled.SystemUpdate,
+                    title = stringResource(R.string.update_check),
+                    summary = if (updateChecking) {
+                        stringResource(R.string.update_checking)
+                    } else {
+                        stringResource(R.string.update_check_summary)
+                    },
+                    onClick = { if (!updateChecking) onCheckUpdate() },
+                    trailing = if (updateChecking) {
+                        {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                )
+                SettingsRow(
+                    icon = Icons.Filled.History,
+                    title = stringResource(R.string.changelog_title),
+                    summary = stringResource(
+                        R.string.changelog_summary,
+                        BuildConfig.VERSION_NAME, CHANGELOG.size
+                    ),
+                    onClick = { onOpen(SUB_CHANGELOG) },
+                    modifier = Modifier.sharedBounds(
+                        rememberSharedContentState(key = "settings-row-changelog"),
+                        animatedVisibilityScope = scope
+                    )
+                )
                 SettingsRow(
                     icon = Icons.Filled.Language,
                     title = stringResource(R.string.language),
                     summary = languageSummary,
-                    onClick = { onOpen(SUB_LANGUAGE) }
+                    onClick = { onOpen(SUB_LANGUAGE) },
+                    modifier = Modifier.sharedBounds(
+                        rememberSharedContentState(key = "settings-row-language"),
+                        animatedVisibilityScope = scope
+                    )
                 )
                 SettingsRow(
                     icon = Icons.Filled.Layers,
                     title = stringResource(R.string.map_layer),
                     summary = layerSummary,
-                    onClick = { onOpen(SUB_LAYER) }
+                    onClick = { onOpen(SUB_LAYER) },
+                    modifier = Modifier.sharedBounds(
+                        rememberSharedContentState(key = "settings-row-layer"),
+                        animatedVisibilityScope = scope
+                    )
                 )
                 SettingsRow(
                     icon = Icons.Filled.Timer,
@@ -781,13 +1256,21 @@ fun SettingsMainPage(
                     } else {
                         stringResource(R.string.interval_10s)
                     },
-                    onClick = { onOpen(SUB_INTERVAL) }
+                    onClick = { onOpen(SUB_INTERVAL) },
+                    modifier = Modifier.sharedBounds(
+                        rememberSharedContentState(key = "settings-row-interval"),
+                        animatedVisibilityScope = scope
+                    )
                 )
                 SettingsRow(
                     icon = Icons.Filled.Schedule,
                     title = stringResource(R.string.timer),
                     summary = stringResource(R.string.timers_summary, timerCount),
-                    onClick = { onOpen(SUB_TIMER) }
+                    onClick = { onOpen(SUB_TIMER) },
+                    modifier = Modifier.sharedBounds(
+                        rememberSharedContentState(key = "settings-row-timer"),
+                        animatedVisibilityScope = scope
+                    )
                 )
                 SettingsRow(
                     icon = Icons.Filled.BatteryFull,
@@ -802,13 +1285,21 @@ fun SettingsMainPage(
                             }
                         )
                     ),
-                    onClick = { onOpen(SUB_BACKGROUND) }
+                    onClick = { onOpen(SUB_BACKGROUND) },
+                    modifier = Modifier.sharedBounds(
+                        rememberSharedContentState(key = "settings-row-background"),
+                        animatedVisibilityScope = scope
+                    )
                 )
                 SettingsRow(
                     icon = Icons.Filled.AutoFixHigh,
                     title = stringResource(R.string.disguise),
                     summary = disguiseSummaryText(disguise),
-                    onClick = { onOpen(SUB_DISGUISE) }
+                    onClick = { onOpen(SUB_DISGUISE) },
+                    modifier = Modifier.sharedBounds(
+                        rememberSharedContentState(key = "settings-row-disguise"),
+                        animatedVisibilityScope = scope
+                    )
                 )
                 SettingsSwitchRow(
                     icon = Icons.Filled.Vibration,
@@ -818,16 +1309,47 @@ fun SettingsMainPage(
                     onCheckedChange = onHapticsChanged
                 )
                 SettingsRow(
+                    icon = Icons.Filled.Vibration,
+                    title = stringResource(R.string.settings_haptics_test),
+                    summary = stringResource(R.string.settings_haptics_test_summary),
+                    onClick = {
+                        hapticTest(context)
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.haptics_tested),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                )
+                SettingsRow(
                     icon = Icons.Filled.Cached,
                     title = stringResource(R.string.tile_cache),
                     summary = stringResource(R.string.tile_cache_used, cacheMb),
-                    onClick = { onOpen(SUB_CACHE) }
+                    onClick = { onOpen(SUB_CACHE) },
+                    modifier = Modifier.sharedBounds(
+                        rememberSharedContentState(key = "settings-row-cache"),
+                        animatedVisibilityScope = scope
+                    )
+                )
+                SettingsRow(
+                    icon = Icons.Filled.Save,
+                    title = stringResource(R.string.backup_title),
+                    summary = stringResource(R.string.backup_summary),
+                    onClick = { onOpen(SUB_BACKUP) },
+                    modifier = Modifier.sharedBounds(
+                        rememberSharedContentState(key = "settings-row-backup"),
+                        animatedVisibilityScope = scope
+                    )
                 )
                 SettingsRow(
                     icon = Icons.Filled.Info,
                     title = stringResource(R.string.about),
                     summary = stringResource(R.string.about_intro),
-                    onClick = { onOpen(SUB_ABOUT) }
+                    onClick = { onOpen(SUB_ABOUT) },
+                    modifier = Modifier.sharedBounds(
+                        rememberSharedContentState(key = "settings-row-about"),
+                        animatedVisibilityScope = scope
+                    )
                 )
                 Spacer(Modifier.height(16.dp))
             }
@@ -840,10 +1362,12 @@ fun SettingsRow(
     icon: ImageVector,
     title: String,
     summary: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp),
@@ -866,11 +1390,15 @@ fun SettingsRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        if (trailing != null) {
+            trailing()
+        } else {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -879,9 +1407,11 @@ fun SettingsRow(
 fun SubPage(
     title: String,
     onBack: () -> Unit,
+    sharedBoundsModifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Scaffold(
+        modifier = sharedBoundsModifier,
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text(title) },
@@ -922,13 +1452,17 @@ fun CapsuleRow(
     options: List<Pair<String, Boolean>>,
     onSelect: (Int) -> Unit
 ) {
+    val context = LocalContext.current
     SingleChoiceSegmentedButtonRow(
         modifier = Modifier.fillMaxWidth()
     ) {
         options.forEachIndexed { index, (label, selected) ->
             SegmentedButton(
                 selected = selected,
-                onClick = { onSelect(index) },
+                onClick = {
+                    hapticClick(context)
+                    onSelect(index)
+                },
                 shape = SegmentedButtonDefaults.itemShape(
                     index = index,
                     count = options.size
@@ -1010,6 +1544,9 @@ private fun SettingsSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    // Read the context here, at composition time — the
+    // switch callback runs later, outside composition.
+    val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1033,7 +1570,13 @@ private fun SettingsSwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = {
+                hapticClick(context)
+                onCheckedChange(it)
+            }
+        )
     }
 }
 
@@ -1098,4 +1641,66 @@ private fun DisguiseHelpDialog(topic: String, onDismiss: () -> Unit) {
             }
         }
     )
+}
+
+/**
+ * One version card in the changelog: tap to expand the
+ * notes, tap again to collapse. The current version starts
+ * open; older versions start closed.
+ */
+@Composable
+fun ChangelogCard(entry: ChangelogEntry, expandedByDefault: Boolean) {
+    var expanded by remember { mutableStateOf(expandedByDefault) }
+    val isZh = java.util.Locale.getDefault().language.startsWith("zh")
+    val bullets = if (isZh) entry.zh else entry.en
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .clickable { expanded = !expanded }
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "v" + entry.version,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = entry.date,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Icon(
+                    if (expanded) {
+                        Icons.Filled.KeyboardArrowUp
+                    } else {
+                        Icons.Filled.KeyboardArrowDown
+                    },
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(
+                    animationSpec = tween(240, easing = FastOutSlowInEasing)
+                ) + fadeIn(animationSpec = tween(240)),
+                exit = shrinkVertically(
+                    animationSpec = tween(200)
+                ) + fadeOut(animationSpec = tween(200))
+            ) {
+                Column {
+                    bullets.forEach { bullet ->
+                        Text(
+                            text = "• $bullet",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

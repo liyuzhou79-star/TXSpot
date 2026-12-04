@@ -63,7 +63,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -71,7 +70,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -79,7 +77,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -128,6 +125,14 @@ private data class PendingMarksWalk(
     val name: String
 )
 
+/** A route walk waiting on the location permission dialog. */
+private data class PendingRouteWalk(
+    val stops: List<LocationPoint>,
+    val speedMps: Double,
+    val endMode: String,
+    val name: String
+)
+
 /** True when the app already holds a location permission. */
 fun hasLocationPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(
@@ -167,7 +172,11 @@ fun MapScreen(
     marksEditMode: Boolean,
     onMarksEditModeChange: (Boolean) -> Unit,
     pendingPoint: PendingPoint?,
-    onPendingConsumed: () -> Unit
+    onPendingConsumed: () -> Unit,
+    pendingWalk: PendingWalk?,
+    onPendingWalkConsumed: () -> Unit,
+    resumeLast: Boolean,
+    onResumeLastConsumed: () -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
@@ -190,9 +199,14 @@ fun MapScreen(
     var showCoordinateDialog by remember { mutableStateOf(false) }
     var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
     var favorites by remember { mutableStateOf(prefs.favorites()) }
-    var frequentPlaces by remember { mutableStateOf(prefs.frequentPlaces()) }
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
     var showNameDialog by remember { mutableStateOf(false) }
+    // Save the whole running walk as a walk config.
+    var showWalkNameDialog by remember { mutableStateOf(false) }
+    // Follow lock: the map center follows the pin.
+    var followLocked by remember { mutableStateOf(false) }
+    var walkConfigs by remember { mutableStateOf(prefs.walkConfigs()) }
+    // A route walk waiting on the location permission dialog.
+    var pendingRouteWalk by remember { mutableStateOf<PendingRouteWalk?>(null) }
     // The bottom sheet: collapsed it is one peek row.
     var bottomExpanded by remember { mutableStateOf(false) }
     // A Start tap that arrived before the permission came back.
@@ -228,6 +242,30 @@ fun MapScreen(
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var markerRef by remember { mutableStateOf<Marker?>(null) }
 
+    /** Post the "feed died" notification once, if the feed died in the background. */
+    fun maybeNotifyFeedDied() {
+        val now = System.currentTimeMillis()
+        val recordExists = prefs.activeMock() != null ||
+            prefs.activeRouteWalk() != null || prefs.activeMarksWalk() != null
+        val lastAlive = prefs.lastFeedAliveMillis
+        if (shouldNotifyFeedDied(
+                recordExists, MockService.isRunning, true,
+                lastAlive, prefs.feedDiedNotifiedFor, now
+            )
+        ) {
+            postFeedDiedNotification(context, diedMinutesAgo(lastAlive, now))
+            prefs.feedDiedNotifiedFor = lastAlive
+        }
+    }
+
+    /** Recheck in 15 seconds: a service that is merely restarting comes back on its own. */
+    fun scheduleFeedDiedCheck() {
+        scope.launch {
+            delay(15_000)
+            maybeNotifyFeedDied()
+        }
+    }
+
     // System back while editing a route or marks leaves the
     // edit mode instead of closing the app; the banner has a
     // Done button too, but back is the handier way out.
@@ -242,7 +280,18 @@ fun MapScreen(
         mockSelected = MockManager.isMockAppSelected(context)
         mocking = MockService.isRunning
         favorites = prefs.favorites()
-        frequentPlaces = prefs.frequentPlaces()
+        // One-time migration: old templates and saved routes
+        // become walk configs in the favorites route tab.
+        if (!prefs.walkConfigsMigrated) {
+            val migrated = migrateWalkConfigs(
+                prefs.templates(), prefs.savedRoutes(),
+                prefs.draftSpeedMps, prefs.draftEndMode,
+                System.currentTimeMillis()
+            )
+            prefs.saveWalkConfigs(migrated)
+            prefs.walkConfigsMigrated = true
+        }
+        walkConfigs = prefs.walkConfigs()
         draftStops = prefs.draftRoute()
         draftMarks = prefs.draftMarks()
         routeWalking = MockService.isRouteWalking
@@ -253,10 +302,35 @@ fun MapScreen(
         // supposed to be running. A feed the user stopped
         // leaves no record behind, so this never revives one.
         if (!MockService.isRunning) {
-            resumeFeedIfNeeded(context)?.let { startedAt ->
+            val resumed = resumeFeedIfNeeded(context)
+            if (resumed != null) {
                 mocking = true
-                mockingSince = startedAt
+                mockingSince = resumed
+                if (resumeLast) {
+                    onResumeLastConsumed()
+                    toast(R.string.feed_resumed)
+                }
+            } else {
+                if (resumeLast) {
+                    onResumeLastConsumed()
+                    toast(R.string.feed_resume_failed)
+                }
+                // Nothing came back: if a record survived, the
+                // feed died in the background (or its gates
+                // closed). Say so after a short grace, unless
+                // the feed comes back on its own meanwhile.
+                if (prefs.activeMock() != null ||
+                    prefs.activeRouteWalk() != null ||
+                    prefs.activeMarksWalk() != null
+                ) {
+                    scheduleFeedDiedCheck()
+                }
             }
+        } else if (resumeLast) {
+            // Already running (it restarted on its own): the
+            // restart request is satisfied.
+            onResumeLastConsumed()
+            mocking = true
         }
     }
 
@@ -291,6 +365,13 @@ fun MapScreen(
                             mapViewRef?.invalidate()
                         }
                     }
+                    if (followLocked) {
+                        MockService.currentMarksPoint?.let { walked ->
+                            mapViewRef?.controller?.animateTo(
+                                GeoPoint(walked.latitude, walked.longitude)
+                            )
+                        }
+                    }
                 } else if (marksWalking) {
                     // The marks walk just ended (finished or
                     // stopped): keep the last fed point, then
@@ -303,6 +384,7 @@ fun MapScreen(
                     marksWalkReversed = false
                     prefs.saveLastPoint(point)
                     mocking = MockService.isRunning
+                    scheduleFeedDiedCheck()
                 } else if (MockService.isRouteWalking) {
                     routeWalking = true
                     routeWalked = MockService.routeDistanceCovered
@@ -315,6 +397,13 @@ fun MapScreen(
                         markerRef?.let { marker ->
                             marker.position = GeoPoint(walked.latitude, walked.longitude)
                             mapViewRef?.invalidate()
+                        }
+                    }
+                    if (followLocked) {
+                        MockService.currentRoutePoint?.let { walked ->
+                            mapViewRef?.controller?.animateTo(
+                                GeoPoint(walked.latitude, walked.longitude)
+                            )
                         }
                     }
                 } else if (routeWalking) {
@@ -330,6 +419,7 @@ fun MapScreen(
                     routeWalkReversed = false
                     prefs.saveLastPoint(point)
                     mocking = MockService.isRunning
+                    scheduleFeedDiedCheck()
                 } else if (shouldClearStaleMocking(MockService.isRunning, start, now)) {
                     // The single-point feed ended on its own
                     // (auto-stop, watchdog, a timer stop) and
@@ -338,6 +428,7 @@ fun MapScreen(
                     // effect, whose else branch clears the
                     // counters.
                     mocking = false
+                    scheduleFeedDiedCheck()
                 }
                 delay(1_000)
             }
@@ -347,6 +438,7 @@ fun MapScreen(
             autoStopRemaining = null
             routeWalking = false
             marksWalking = false
+            followLocked = false
         }
     }
 
@@ -452,6 +544,47 @@ fun MapScreen(
         toast(R.string.marks_started)
     }
 
+    // The single place that starts a route walk from the map:
+    // the favorites route tab and the route page share it.
+    fun beginRouteWalk(request: PendingRouteWalk) {
+        val now = System.currentTimeMillis()
+        prefs.autoStopAtMillis = sanitizeAutoStopMillis(prefs.autoStopAtMillis, now)
+        MockService.startRoute(
+            context, "saved", request.name,
+            request.stops, request.speedMps, request.endMode
+        )
+        mocking = true
+        mockingSince = now
+        if (prefs.autoStopAtMillis == 0L && prefs.defaultAutoStopMinutes > 0) {
+            prefs.autoStopAtMillis = now + prefs.defaultAutoStopMinutes * 60_000L
+        }
+        recordUse(request.stops.first(), request.name)
+        if (!prefs.batteryGuideShown) {
+            prefs.batteryGuideShown = true
+            showBatteryGuide = true
+        }
+        hapticHeavy(context)
+        toast(R.string.route_started)
+    }
+
+    /** Start a route walk from the map, through both gates. */
+    fun startRouteWalk(stops: List<LocationPoint>, speedMps: Double, endMode: String, name: String) {
+        if (stops.size < MIN_ROUTE_STOPS) {
+            toast(R.string.route_need_two_stops)
+            return
+        }
+        if (!mockSelected) {
+            toast(R.string.route_need_mock_app)
+            return
+        }
+        if (!hasLocationPermission(context)) {
+            pendingRouteWalk = PendingRouteWalk(stops, speedMps, endMode, name)
+            permissionLauncher.launch(locationPermissions())
+            return
+        }
+        beginRouteWalk(PendingRouteWalk(stops, speedMps, endMode, name))
+    }
+
     // Declared after beginMocking / beginMarksWalk: the
     // callback calls them, and a local fun cannot be seen
     // from a val declared before it.
@@ -465,10 +598,14 @@ fun MapScreen(
         pendingStart = null
         val pendingMarks = pendingMarksWalk
         pendingMarksWalk = null
+        val pendingRoute = pendingRouteWalk
+        pendingRouteWalk = null
         when {
             locationGranted && pendingMarks != null -> beginMarksWalk(pendingMarks)
+            locationGranted && pendingRoute != null -> beginRouteWalk(pendingRoute)
             locationGranted && pending != null -> beginMocking(pending.point, pending.name)
-            pendingMarks != null || pending != null -> toast(R.string.location_permission_needed)
+            pendingMarks != null || pendingRoute != null || pending != null ->
+                toast(R.string.location_permission_needed)
         }
     }
 
@@ -510,86 +647,110 @@ fun MapScreen(
         hapticHeavy(context)
     }
 
-    /** Add the pin point to the frequent list, or take it off. */
-    fun toggleFrequentCurrent() {
-        val now = System.currentTimeMillis()
-        val existing = frequentPlaces.firstOrNull { samePlace(it.point, point) }
-        if (existing != null) {
-            val updated = removeFrequentPlace(frequentPlaces, existing.id)
-            frequentPlaces = updated
-            prefs.saveFrequentPlaces(updated)
-            toast(R.string.frequent_removed)
+    /** The bottom-sheet save button: a point when idle, the whole walk while walking. */
+    fun toggleFavoriteCurrent() {
+        if (marksWalking || routeWalking) {
+            showWalkNameDialog = true
             return
         }
-        val added = addFrequentPlace(
-            frequentPlaces,
-            newSavedPlace(formatPoint(point), point, now)
-        )
-        if (added == null) {
-            toast(R.string.frequent_full)
-        } else {
-            frequentPlaces = added
-            prefs.saveFrequentPlaces(added)
-            toast(R.string.frequent_added)
+        val existing = favorites.firstOrNull { samePlace(it.point, point) }
+        if (existing != null) {
+            favorites = removeFavorite(favorites, existing.id)
+            prefs.saveFavorites(favorites)
+            toast(R.string.favorite_removed)
+            return
         }
+        showNameDialog = true
     }
 
-    /** Add a search result to the frequent list. */
-    fun addFrequentResult(result: SearchResult) {
-        if (isFrequentPlace(frequentPlaces, result.point)) {
-            toast(R.string.frequent_already)
+    /** Save the walk in progress as a walk config, under the name the user typed. */
+    fun saveCurrentWalkConfig(name: String) {
+        val now = System.currentTimeMillis()
+        val config: WalkConfig? = if (routeWalking) {
+            val active = prefs.activeRouteWalk()
+            val points = routeWalkStops.ifEmpty { active?.stops ?: emptyList() }
+            if (points.isEmpty()) {
+                null
+            } else {
+                newWalkConfig(
+                    name, KIND_ROUTE, points,
+                    routeDisguise(
+                        active?.speedMps ?: MockService.routeSpeedMps,
+                        active?.endMode ?: END_STOP
+                    ),
+                    now
+                )
+            }
+        } else if (marksWalking) {
+            val active = prefs.activeMarksWalk()
+            val points = marksWalkStops.ifEmpty { active?.points ?: emptyList() }
+            if (points.isEmpty()) {
+                null
+            } else {
+                newWalkConfig(
+                    name, KIND_MARKS, points,
+                    active?.disguise ?: prefs.disguiseSettings(),
+                    now
+                )
+            }
+        } else {
+            null
+        }
+        if (config == null) {
+            toast(R.string.fav_walk_nothing)
             return
         }
-        val added = addFrequentPlace(
-            frequentPlaces,
-            newSavedPlace(result.name, result.point, System.currentTimeMillis())
-        )
-        if (added == null) {
-            toast(R.string.frequent_full)
+        if (walkConfigs.any { it.kind == config.kind && sameWalkPoints(it.points, config.points) }) {
+            toast(R.string.fav_walk_already)
+            return
+        }
+        val updated = addWalkConfig(walkConfigs, config)
+        if (updated == null) {
+            toast(R.string.walk_config_full)
         } else {
-            frequentPlaces = added
-            prefs.saveFrequentPlaces(added)
-            toast(R.string.frequent_added)
+            walkConfigs = updated
+            prefs.saveWalkConfigs(updated)
+            toast(R.string.fav_walk_saved)
         }
     }
 
 
     // A point handed back from the Favorites / History page.
+    // While a walk is running the handoff is refused whole:
+    // moveMarkerTo alone would hold the pin, but the start
+    // after it would still kill the walk (v1.0.4 F2).
     LaunchedEffect(pendingPoint) {
         pendingPoint?.let { pending ->
-            moveMarkerTo(pending.point, true)
-            if (pending.startAfter) {
-                startMocking(pending.point, pending.name)
+            if (MockService.isMarksWalking || MockService.isRouteWalking) {
+                toast(R.string.walk_add_locked)
+            } else {
+                moveMarkerTo(pending.point, true)
+                if (pending.startAfter) {
+                    startMocking(pending.point, pending.name)
+                }
             }
             onPendingConsumed()
         }
     }
 
+    // A walk handed back from the favorites route tab.
+    LaunchedEffect(pendingWalk) {
+        pendingWalk?.let { walk ->
+            if (walk.kind == KIND_ROUTE) {
+                startRouteWalk(
+                    walk.points, walk.disguise.speedMps,
+                    walk.disguise.endMode, walk.name
+                )
+            } else {
+                startMarksWalk(walk.points, walk.disguise, walk.name)
+            }
+            onPendingWalkConsumed()
+        }
+    }
+
     // The favorite (if any) for the point the pin is on now.
     val currentFavorite = favorites.firstOrNull { samePlace(it.point, point) }
-    val isFrequentNow = isFrequentPlace(frequentPlaces, point)
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        // Edge swipe would fight map panning: the drawer
-        // only opens from the Frequent button.
-        gesturesEnabled = false,
-        drawerContent = {
-            FrequentDrawerContent(
-                places = frequentPlaces,
-                onUse = { place ->
-                    scope.launch { drawerState.close() }
-                    moveMarkerTo(place.point, true)
-                },
-                onRemove = { id ->
-                    val updated = removeFrequentPlace(frequentPlaces, id)
-                    frequentPlaces = updated
-                    prefs.saveFrequentPlaces(updated)
-                    toast(R.string.frequent_removed)
-                }
-            )
-        }
-    ) {
     Scaffold(
         topBar = {
             Column {
@@ -642,6 +803,18 @@ fun MapScreen(
                     val events = MapEventsOverlay(object : MapEventsReceiver {
                         override fun singleTapConfirmedHelper(p: GeoPoint): Boolean = false
                         override fun longPressHelper(p: GeoPoint): Boolean {
+                            if ((routeEditMode || marksEditMode) &&
+                                (MockService.isRouteWalking || MockService.isMarksWalking)
+                            ) {
+                                // Adding while a walk is running is
+                                // locked: stop the walk first.
+                                Toast.makeText(
+                                    ctx,
+                                    ctx.getString(R.string.walk_add_locked),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                return true
+                            }
                             if (routeEditMode) {
                                 // Editing a route: a long-press
                                 // adds a stop instead of moving
@@ -901,14 +1074,6 @@ fun MapScreen(
                                             )
                                         }
                                     }
-                                        PressIconButton(
-                                            onClick = { addFrequentResult(result) }
-                                        ) {
-                                            Icon(
-                                                if (isFrequentPlace(frequentPlaces, result.point)) Icons.Filled.Star else Icons.Filled.StarBorder,
-                                                contentDescription = stringResource(R.string.frequent_add)
-                                            )
-                                        }
                                     }
                                 }
                             }
@@ -1060,24 +1225,59 @@ fun MapScreen(
                     horizontalArrangement = Arrangement.End
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // Marks mode, straight from the map: no
-                        // trip to the marks page first. On, a
-                        // long-press adds a mark; off, it moves
-                        // the pin again.
+                        // Follow lock: tap once to lock the
+                        // screen center onto the pin, tap again
+                        // to unlock. A single point glides to
+                        // the pin and zooms in; a walk only
+                        // centers, keeping the zoom. Grey until
+                        // a feed is running. Marks mode now
+                        // opens only from the marks page.
                         FilledIconButton(
                             onClick = {
-                                onMarksEditModeChange(!marksEditMode)
-                                hapticClick(context)
+                                if (!mocking) {
+                                    toast(R.string.follow_need_mocking)
+                                } else if (followLocked) {
+                                    followLocked = false
+                                    hapticClick(context)
+                                } else {
+                                    followLocked = true
+                                    hapticClick(context)
+                                    if (!marksWalking && !routeWalking) {
+                                        mapViewRef?.controller?.animateTo(
+                                            GeoPoint(point.latitude, point.longitude),
+                                            17.0, null
+                                        )
+                                    } else {
+                                        mapViewRef?.controller?.animateTo(
+                                            GeoPoint(point.latitude, point.longitude)
+                                        )
+                                    }
+                                }
                             },
                             colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = if (marksEditMode) {
-                                    MaterialTheme.colorScheme.primaryContainer
+                                containerColor = if (followLocked) {
+                                    MaterialTheme.colorScheme.primary
+                                } else if (!mocking) {
+                                    MaterialTheme.colorScheme.surfaceContainer
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerHighest
                                 }
                             )
                         ) {
-                            Icon(Icons.Filled.PushPin, contentDescription = stringResource(R.string.marks_mode))
+                            Icon(
+                                Icons.Filled.PushPin,
+                                contentDescription = stringResource(
+                                    if (followLocked) R.string.follow_locked
+                                    else R.string.follow_unlocked
+                                ),
+                                tint = if (followLocked) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else if (!mocking) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
                         }
                         FilledIconButton(onClick = {
                             mapViewRef?.controller?.zoomIn()
@@ -1269,17 +1469,21 @@ fun MapScreen(
                                         )
                                     }
                                     PressOutlinedButton(
-                                        onClick = { toggleFrequentCurrent() },
+                                        onClick = { toggleFavoriteCurrent() },
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(
-                                            if (isFrequentNow) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                            if (marksWalking || routeWalking) Icons.Filled.Route
+                                            else if (currentFavorite != null) Icons.Filled.Star
+                                            else Icons.Filled.StarBorder,
                                             contentDescription = null
                                         )
                                         Spacer(Modifier.width(8.dp))
                                         Text(
                                             stringResource(
-                                                if (isFrequentNow) R.string.frequent_added_label else R.string.frequent_add
+                                                if (marksWalking || routeWalking) R.string.fav_save_walk
+                                                else if (currentFavorite != null) R.string.fav_saved_label
+                                                else R.string.fav_save_point
                                             ),
                                             maxLines = 2
                                         )
@@ -1289,20 +1493,6 @@ fun MapScreen(
                                     modifier = Modifier.padding(top = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    ShortcutButton(
-                                        icon = if (currentFavorite != null) Icons.Filled.Star else Icons.Filled.StarBorder,
-                                        label = stringResource(R.string.favorite),
-                                        onClick = {
-                                            if (currentFavorite != null) {
-                                                favorites = removeFavorite(favorites, currentFavorite.id)
-                                                prefs.saveFavorites(favorites)
-                                                toast(R.string.favorite_removed)
-                                            } else {
-                                                showNameDialog = true
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
                                     ShortcutButton(
                                         icon = Icons.Filled.CollectionsBookmark,
                                         label = stringResource(R.string.favorites),
@@ -1315,17 +1505,17 @@ fun MapScreen(
                                         onClick = onOpenHistory,
                                         modifier = Modifier.weight(1f)
                                     )
-                                }
-                                Row(
-                                    modifier = Modifier.padding(top = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
                                     ShortcutButton(
                                         icon = Icons.Filled.Schedule,
                                         label = stringResource(R.string.timer),
                                         onClick = onOpenTimers,
                                         modifier = Modifier.weight(1f)
                                     )
+                                }
+                                Row(
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     ShortcutButton(
                                         icon = Icons.Filled.Route,
                                         label = stringResource(R.string.route),
@@ -1338,28 +1528,13 @@ fun MapScreen(
                                         onClick = onOpenMarks,
                                         modifier = Modifier.weight(1f)
                                     )
-                                }
-                                Row(
-                                    modifier = Modifier.padding(top = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    PressOutlinedButton(
-                                        onClick = { scope.launch { drawerState.open() } },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.Filled.Star, contentDescription = null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(stringResource(R.string.frequent_title), maxLines = 2)
-                                    }
                                     if (mocking) {
-                                        PressOutlinedButton(
+                                        ShortcutButton(
+                                            icon = Icons.Filled.Timer,
+                                            label = stringResource(R.string.auto_stop),
                                             onClick = { showAutoStopDialog = true },
                                             modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(Icons.Filled.Timer, contentDescription = null)
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(stringResource(R.string.auto_stop), maxLines = 2)
-                                        }
+                                        )
                                     }
                                 }
                             }
@@ -1368,7 +1543,6 @@ fun MapScreen(
                 }
             }
         }
-    }
     }
 
     if (showCoordinateDialog) {
@@ -1401,6 +1575,23 @@ fun MapScreen(
                     toast(R.string.favorite_saved)
                 }
                 showNameDialog = false
+            }
+        )
+    }
+
+    if (showWalkNameDialog) {
+        NamePlaceDialog(
+            titleRes = R.string.fav_walk_name_title,
+            initialName = routeWalkName ?: marksWalkName
+                ?: formatPoint(
+                    routeWalkStops.firstOrNull()
+                        ?: marksWalkStops.firstOrNull()
+                        ?: point
+                ),
+            onDismiss = { showWalkNameDialog = false },
+            onConfirm = { name ->
+                showWalkNameDialog = false
+                saveCurrentWalkConfig(name)
             }
         )
     }
@@ -1481,88 +1672,6 @@ private fun ShortcutButton(
                 maxLines = 2,
                 modifier = Modifier.padding(top = 4.dp)
             )
-        }
-    }
-}
-
-/** The frequent-places drawer: tap a place to jump to it. */
-@Composable
-private fun FrequentDrawerContent(
-    places: List<SavedPlace>,
-    onUse: (SavedPlace) -> Unit,
-    onRemove: (String) -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.frequent_title),
-            style = MaterialTheme.typography.titleLarge
-        )
-        Text(
-            text = stringResource(
-                R.string.frequent_count, places.size, MAX_FREQUENT_PLACES
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp)
-        )
-        if (places.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    Icons.Filled.StarBorder,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = stringResource(R.string.frequent_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 12.dp)
-                )
-            }
-        } else {
-            LazyColumn(modifier = Modifier.padding(top = 8.dp)) {
-                items(places, key = { it.id }) { place ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pressable { onUse(place) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = place.name,
-                                style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = formatPoint(place.point),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        PressIconButton(onClick = { onRemove(place.id) }) {
-                            Icon(
-                                Icons.Filled.Delete,
-                                contentDescription = stringResource(R.string.delete)
-                            )
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                }
-            }
         }
     }
 }

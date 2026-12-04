@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,27 @@ class MainActivity : ComponentActivity() {
                 // handed to the home screen to move the pin (and
                 // maybe start mocking) when we navigate back.
                 var pending by remember { mutableStateOf<PendingPoint?>(null) }
+                // A whole walk picked on the favorites route tab,
+                // handed to the home screen to start at once.
+                var pendingWalk by remember { mutableStateOf<PendingWalk?>(null) }
+                // The feed-died notification re-opens the app
+                // with resume_last: replay the last feed config.
+                // Read once at launch; a fresh instance is
+                // created for the notification intent (standard
+                // launch mode + CLEAR_TOP), so onCreate sees it.
+                var resumeLast by remember {
+                    mutableStateOf(intent.getBooleanExtra(EXTRA_RESUME_LAST, false))
+                }
+                // Terms + what's new: shown once per version,
+                // the first time the app opens after an update.
+                var showTerms by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    if (Prefs(this@MainActivity).lastSeenVersion !=
+                        BuildConfig.VERSION_NAME
+                    ) {
+                        showTerms = true
+                    }
+                }
                 fun go(next: String) {
                     screen = next
                 }
@@ -78,6 +100,23 @@ class MainActivity : ComponentActivity() {
                         onUsePoint = {
                             pending = it
                             go("home")
+                        },
+                        onStartWalk = {
+                            pendingWalk = it
+                            go("home")
+                        },
+                        onLoadWalk = { walk ->
+                            val prefs = Prefs(this@MainActivity)
+                            if (walk.kind == KIND_ROUTE) {
+                                prefs.saveDraftRoute(walk.points)
+                                prefs.draftSpeedMps = walk.disguise.speedMps
+                                prefs.draftEndMode = walk.disguise.endMode
+                                go("routes")
+                            } else {
+                                prefs.saveDraftMarks(walk.points)
+                                prefs.saveDisguiseSettings(walk.disguise)
+                                go("marks")
+                            }
                         }
                     )
                     "history" -> HistoryScreen(
@@ -123,9 +162,20 @@ class MainActivity : ComponentActivity() {
                         marksEditMode = marksEditMode,
                         onMarksEditModeChange = { marksEditMode = it },
                         pendingPoint = pending,
-                        onPendingConsumed = { pending = null }
+                        onPendingConsumed = { pending = null },
+                        pendingWalk = pendingWalk,
+                        onPendingWalkConsumed = { pendingWalk = null },
+                        resumeLast = resumeLast,
+                        onResumeLastConsumed = { resumeLast = false }
                     )
                     }
+                }
+                if (showTerms) {
+                    TermsPopup(onDone = {
+                        Prefs(this@MainActivity).lastSeenVersion =
+                            BuildConfig.VERSION_NAME
+                        showTerms = false
+                    })
                 }
             }
         }

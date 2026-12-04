@@ -12,6 +12,11 @@ import androidx.core.app.NotificationCompat
 
 private const val TIMER_CHANNEL_ID = "timers"
 private const val TIMER_NOTIFICATION_ID = 2
+private const val FEED_DIED_NOTIFICATION_ID = 3
+
+/** MainActivity intent extra: resume the last feed config. */
+const val EXTRA_RESUME_LAST = "resume_last"
+const val ACTION_FEED_DIED_DISMISS = "com.txspot.android.FEED_DIED_DISMISS"
 
 /**
  * The alarm side of timers: scheduling with AlarmManager,
@@ -89,17 +94,22 @@ fun canScheduleExactAlarms(context: Context): Boolean {
     return alarm.canScheduleExactAlarms()
 }
 
+private fun ensureTimerChannel(context: Context): NotificationManager {
+    val manager =
+        context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val channel = NotificationChannel(
+        TIMER_CHANNEL_ID,
+        context.getString(R.string.timer_channel_name),
+        NotificationManager.IMPORTANCE_DEFAULT
+    )
+    manager.createNotificationChannel(channel)
+    return manager
+}
+
 /** One short notification on the "timers" channel. */
 fun postTimerNotification(context: Context, title: String, text: String) {
     try {
-        val manager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channel = NotificationChannel(
-            TIMER_CHANNEL_ID,
-            context.getString(R.string.timer_channel_name),
-            NotificationManager.IMPORTANCE_DEFAULT
-        )
-        manager.createNotificationChannel(channel)
+        val manager = ensureTimerChannel(context)
         val openIntent = PendingIntent.getActivity(
             context, 0,
             Intent(context, MainActivity::class.java),
@@ -285,6 +295,75 @@ class BootReceiver : BroadcastReceiver() {
             }
         } catch (_: Exception) {
             // A boot resume must never crash the app.
+        }
+    }
+}
+
+/**
+ * The "your feed was cleared from the background" notice
+ * (v1.0.4 F6). Title carries how long ago the feed died,
+ * counted from the service heartbeat; tapping the body or
+ * the restart action re-opens the app with resume_last,
+ * which replays the last config as it was. "Unimportant"
+ * just dismisses it.
+ */
+fun postFeedDiedNotification(context: Context, minutesAgo: Int) {
+    try {
+        val manager = ensureTimerChannel(context)
+        val whenText = if (minutesAgo <= 0) {
+            context.getString(R.string.feed_died_just_now)
+        } else {
+            context.getString(R.string.feed_died_minutes_ago, minutesAgo)
+        }
+        val resumeIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(EXTRA_RESUME_LAST, true)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentIntent = PendingIntent.getActivity(
+            context, 1001, resumeIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val restartIntent = PendingIntent.getActivity(
+            context, 1002, resumeIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val dismissIntent = PendingIntent.getBroadcast(
+            context, 1003,
+            Intent(context, FeedDiedDismissReceiver::class.java).apply {
+                action = ACTION_FEED_DIED_DISMISS
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val body = context.getString(R.string.feed_died_body)
+        val notification = NotificationCompat.Builder(context, TIMER_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setContentTitle(context.getString(R.string.feed_died_title, whenText))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(contentIntent)
+            .addAction(
+                0, context.getString(R.string.feed_died_restart), restartIntent
+            )
+            .addAction(
+                0, context.getString(R.string.feed_died_dismiss), dismissIntent
+            )
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(FEED_DIED_NOTIFICATION_ID, notification)
+    } catch (_: Exception) {
+    }
+}
+
+/** The feed-died notification's "unimportant" action: just close it. */
+class FeedDiedDismissReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        try {
+            val manager =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(FEED_DIED_NOTIFICATION_ID)
+        } catch (_: Exception) {
         }
     }
 }

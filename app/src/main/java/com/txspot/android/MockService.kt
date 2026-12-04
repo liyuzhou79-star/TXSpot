@@ -278,6 +278,7 @@ class MockService : Service() {
     private var routeNameStr = ""
     private var lastTickElapsed = 0L
     private var lastPersistElapsed = 0L
+    private var lastHeartbeatElapsed = 0L
 
     // Multi-mark walk state. Null means no marks walk is
     // running; the walk itself carries its progress, so a
@@ -302,6 +303,17 @@ class MockService : Service() {
             if (stopAt > 0 && System.currentTimeMillis() >= stopAt) {
                 stopInternal(auto = true)
                 return
+            }
+            // Heartbeat for the feed-died watchdog (v1.0.4
+            // F6): the home screen notices a dead service by
+            // the age of this stamp. At most every 10 s —
+            // writing SharedPreferences on every tick would
+            // churn for nothing.
+            val nowElapsed = SystemClock.elapsedRealtime()
+            if (nowElapsed - lastHeartbeatElapsed >= 10_000) {
+                lastHeartbeatElapsed = nowElapsed
+                Prefs(this@MockService).lastFeedAliveMillis =
+                    System.currentTimeMillis()
             }
             // Re-read the feed interval every tick in
             // single-point mode, so a change in Settings

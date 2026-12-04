@@ -19,8 +19,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -31,6 +31,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +57,14 @@ data class PendingPoint(
     val point: LocationPoint,
     val name: String?,
     val startAfter: Boolean
+)
+
+/** A walk handed to the home screen to start or load. */
+data class PendingWalk(
+    val kind: String, // KIND_ROUTE | KIND_MARKS
+    val name: String,
+    val points: List<LocationPoint>,
+    val disguise: DisguiseSettings
 )
 
 /** "3 min ago" style label for a history row. Pure, unit-tested. */
@@ -82,31 +93,53 @@ fun relativeTimeText(lastUsedAt: Long): String {
 @Composable
 fun FavoritesScreen(
     onBack: () -> Unit,
-    onUsePoint: (PendingPoint) -> Unit
+    onUsePoint: (PendingPoint) -> Unit,
+    onStartWalk: (PendingWalk) -> Unit,
+    onLoadWalk: (PendingWalk) -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var favorites by remember { mutableStateOf(prefs.favorites()) }
-    var frequentPlaces by remember { mutableStateOf(prefs.frequentPlaces()) }
+    var walkConfigs by remember { mutableStateOf(prefs.walkConfigs()) }
+    // 0 = 座标 (one point), 1 = 路线 (a whole walk).
+    var tab by remember { mutableStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
     var renaming by remember { mutableStateOf<SavedPlace?>(null) }
+    var renamingWalk by remember { mutableStateOf<WalkConfig?>(null) }
+    // An action waiting on the "GPS may pause" confirm dialog.
+    var pendingInterruptAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun toast(res: Int) {
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
     }
 
-    fun addFrequent(place: SavedPlace) {
-        if (isFrequentPlace(frequentPlaces, place.point)) {
-            toast(R.string.frequent_already)
-            return
-        }
-        val added = addFrequentPlace(frequentPlaces, place)
-        if (added == null) {
-            toast(R.string.frequent_full)
+    /** A tap that would move the pin is locked while a walk is running. */
+    fun tryUsePoint(pending: PendingPoint) {
+        if (MockService.isRouteWalking || MockService.isMarksWalking) {
+            toast(R.string.walk_add_locked)
         } else {
-            frequentPlaces = added
-            prefs.saveFrequentPlaces(added)
-            toast(R.string.frequent_added)
+            onUsePoint(pending)
         }
+    }
+
+    /** Run now, or after the user confirms the GPS may pause. */
+    fun runOrConfirm(action: () -> Unit) {
+        if (MockService.isRunning) {
+            pendingInterruptAction = action
+        } else {
+            action()
+        }
+    }
+
+    fun switchTab(index: Int) {
+        if (index == tab) return
+        runOrConfirm { tab = index }
+    }
+
+    fun deleteWalk(config: WalkConfig) {
+        walkConfigs = removeWalkConfig(walkConfigs, config.id)
+        prefs.saveWalkConfigs(walkConfigs)
+        toast(R.string.place_deleted)
     }
 
     BackHandler(onBack = onBack)
@@ -127,63 +160,183 @@ fun FavoritesScreen(
             )
         }
     ) { padding ->
-        if (favorites.isEmpty()) {
-            Column(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            // The sliding capsule: Coordinates on the left, Routes on the right.
+            SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                Icon(
-                    Icons.Filled.Star,
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                SingleChoiceSegmentedButton(
+                    selected = tab == 0,
+                    onClick = { switchTab(0) },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    label = { Text(stringResource(R.string.fav_tab_coords)) }
                 )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = stringResource(R.string.favorites_empty_title),
-                    style = MaterialTheme.typography.titleLarge
+                SingleChoiceSegmentedButton(
+                    selected = tab == 1,
+                    onClick = { switchTab(1) },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    label = { Text(stringResource(R.string.fav_tab_routes)) }
                 )
-                Text(
-                    text = stringResource(R.string.favorites_empty_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-                Spacer(Modifier.height(16.dp))
-                FilledTonalButton(onClick = onBack) {
-                    Text(stringResource(R.string.go_pick_point))
-                }
             }
-        } else {
-            LazyColumn(
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text(stringResource(R.string.fav_search_hint)) },
+                singleLine = true,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item { Spacer(Modifier.height(4.dp)) }
-                items(favorites, key = { it.id }) { place ->
-                    PlaceRow(
-                        place = place,
-                        subtitle = formatPoint(place.point),
-                        onTap = { onUsePoint(PendingPoint(place.point, place.name, false)) },
-                        onUse = { onUsePoint(PendingPoint(place.point, place.name, true)) },
-                        onDelete = {
-                            favorites = removeFavorite(favorites, place.id)
-                            prefs.saveFavorites(favorites)
-                            toast(R.string.place_deleted)
-                        },
-                        onRename = { renaming = place },
-                        isFrequent = isFrequentPlace(frequentPlaces, place.point),
-                        onFrequent = { addFrequent(place) }
-                    )
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            )
+            if (tab == 0) {
+                val shown = favorites.filter {
+                    searchQuery.isBlank() ||
+                        it.name.contains(searchQuery, ignoreCase = true)
                 }
-                item { Spacer(Modifier.height(16.dp)) }
+                if (favorites.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = null,
+                            modifier = Modifier.size(64.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = stringResource(R.string.favorites_empty_title),
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        Text(
+                            text = stringResource(R.string.favorites_empty_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        FilledTonalButton(onClick = onBack) {
+                            Text(stringResource(R.string.go_pick_point))
+                        }
+                    }
+                } else if (shown.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.fav_no_match),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(24.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item { Spacer(Modifier.height(4.dp)) }
+                        items(shown, key = { it.id }) { place ->
+                            PlaceRow(
+                                place = place,
+                                subtitle = formatPoint(place.point),
+                                onTap = { tryUsePoint(PendingPoint(place.point, place.name, false)) },
+                                onUse = { tryUsePoint(PendingPoint(place.point, place.name, true)) },
+                                onDelete = {
+                                    favorites = removeFavorite(favorites, place.id)
+                                    prefs.saveFavorites(favorites)
+                                    toast(R.string.place_deleted)
+                                },
+                                onRename = { renaming = place }
+                            )
+                        }
+                        item { Spacer(Modifier.height(16.dp)) }
+                    }
+                }
+            } else {
+                val shown = walkConfigs.filter {
+                    searchQuery.isBlank() ||
+                        it.name.contains(searchQuery, ignoreCase = true)
+                }
+                if (walkConfigs.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Route,
+                            contentDescription = null,
+                            modifier = Modifier.size(64.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = stringResource(R.string.fav_routes_empty_title),
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        Text(
+                            text = stringResource(R.string.fav_routes_empty_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                } else if (shown.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.fav_no_match),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(24.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item { Spacer(Modifier.height(4.dp)) }
+                        items(shown, key = { it.id }) { config ->
+                            WalkConfigRow(
+                                config = config,
+                                onStart = {
+                                    runOrConfirm {
+                                        val now = System.currentTimeMillis()
+                                        walkConfigs = markWalkConfigUsed(walkConfigs, config.id, now)
+                                        prefs.saveWalkConfigs(walkConfigs)
+                                        onStartWalk(
+                                            PendingWalk(
+                                                config.kind, config.name,
+                                                config.points, config.disguise
+                                            )
+                                        )
+                                    }
+                                },
+                                onLoad = {
+                                    onLoadWalk(
+                                        PendingWalk(
+                                            config.kind, config.name,
+                                            config.points, config.disguise
+                                        )
+                                    )
+                                },
+                                onDelete = { deleteWalk(config) },
+                                onRename = { renamingWalk = config }
+                            )
+                        }
+                        item { Spacer(Modifier.height(16.dp)) }
+                    }
+                }
             }
         }
     }
@@ -202,6 +355,41 @@ fun FavoritesScreen(
             }
         )
     }
+
+    renamingWalk?.let { config ->
+        NamePlaceDialog(
+            titleRes = R.string.rename_place_title,
+            initialName = config.name,
+            onDismiss = { renamingWalk = null },
+            onConfirm = { name ->
+                walkConfigs = renameWalkConfig(walkConfigs, config.id, name)
+                prefs.saveWalkConfigs(walkConfigs)
+                renamingWalk = null
+                toast(R.string.name_saved)
+            }
+        )
+    }
+
+    pendingInterruptAction?.let { action ->
+        AlertDialog(
+            onDismissRequest = { pendingInterruptAction = null },
+            title = { Text(stringResource(R.string.fav_interrupt_title)) },
+            text = { Text(stringResource(R.string.fav_interrupt_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingInterruptAction = null
+                    action()
+                }) {
+                    Text(stringResource(R.string.confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingInterruptAction = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -213,25 +401,18 @@ fun HistoryScreen(
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var history by remember { mutableStateOf(prefs.history()) }
-    var frequentPlaces by remember { mutableStateOf(prefs.frequentPlaces()) }
     var showClearConfirm by remember { mutableStateOf(false) }
 
     fun toast(res: Int) {
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
     }
 
-    fun addFrequent(place: SavedPlace) {
-        if (isFrequentPlace(frequentPlaces, place.point)) {
-            toast(R.string.frequent_already)
-            return
-        }
-        val added = addFrequentPlace(frequentPlaces, place)
-        if (added == null) {
-            toast(R.string.frequent_full)
+    /** A tap that would move the pin is locked while a walk is running. */
+    fun tryUsePoint(pending: PendingPoint) {
+        if (MockService.isRouteWalking || MockService.isMarksWalking) {
+            toast(R.string.walk_add_locked)
         } else {
-            frequentPlaces = added
-            prefs.saveFrequentPlaces(added)
-            toast(R.string.frequent_added)
+            onUsePoint(pending)
         }
     }
 
@@ -305,16 +486,14 @@ fun HistoryScreen(
                     PlaceRow(
                         place = place,
                         subtitle = subtitle,
-                        onTap = { onUsePoint(PendingPoint(place.point, place.name, false)) },
-                        onUse = { onUsePoint(PendingPoint(place.point, place.name, true)) },
+                        onTap = { tryUsePoint(PendingPoint(place.point, place.name, false)) },
+                        onUse = { tryUsePoint(PendingPoint(place.point, place.name, true)) },
                         onDelete = {
                             history = history.filterNot { it.id == place.id }
                             prefs.saveHistory(history)
                             toast(R.string.place_deleted)
                         },
-                        onRename = null,
-                        isFrequent = isFrequentPlace(frequentPlaces, place.point),
-                        onFrequent = { addFrequent(place) }
+                        onRename = null
                     )
                 }
                 item { Spacer(Modifier.height(16.dp)) }
@@ -354,9 +533,7 @@ fun PlaceRow(
     onTap: () -> Unit,
     onUse: () -> Unit,
     onDelete: () -> Unit,
-    onRename: (() -> Unit)?,
-    isFrequent: Boolean = false,
-    onFrequent: (() -> Unit)? = null
+    onRename: (() -> Unit)?
 ) {
     Card(
         modifier = Modifier
@@ -383,14 +560,6 @@ fun PlaceRow(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (onFrequent != null) {
-                    PressIconButton(onClick = onFrequent) {
-                        Icon(
-                            if (isFrequent) Icons.Filled.Star else Icons.Filled.StarBorder,
-                            contentDescription = stringResource(R.string.frequent_add)
-                        )
-                    }
-                }
                 if (onRename != null) {
                     IconButton(onClick = onRename) {
                         Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.rename_place_title))
@@ -401,6 +570,76 @@ fun PlaceRow(
                 }
                 FilledTonalButton(onClick = onUse) {
                     Text(stringResource(R.string.use_this_point))
+                }
+            }
+        }
+    }
+}
+
+/** One saved walk in the favorites route tab. */
+@Composable
+fun WalkConfigRow(
+    config: WalkConfig,
+    onStart: () -> Unit,
+    onLoad: () -> Unit,
+    onDelete: () -> Unit,
+    onRename: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = config.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = stringResource(
+                    R.string.fav_walk_summary,
+                    config.points.size,
+                    stringResource(
+                        if (config.disguise.moveMode == MOVE_SMOOTH) {
+                            R.string.disguise_move_smooth
+                        } else {
+                            R.string.disguise_move_jump
+                        }
+                    ),
+                    String.format(
+                        java.util.Locale.US, "%.1f", config.disguise.speedMps
+                    )
+                ) + " · " + relativeTimeText(
+                    config.lastUsedAt ?: config.createdAt
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onRename) {
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = stringResource(R.string.rename_place_title)
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = stringResource(R.string.delete)
+                    )
+                }
+                TextButton(onClick = onLoad) {
+                    Text(stringResource(R.string.fav_walk_load))
+                }
+                FilledTonalButton(onClick = onStart) {
+                    Text(stringResource(R.string.fav_walk_start))
                 }
             }
         }
