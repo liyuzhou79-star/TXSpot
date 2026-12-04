@@ -141,7 +141,9 @@ fun resumeFeedDetailed(context: Context): ResumeOutcome {
     return try {
         when (decision) {
             is ResumeDecision.ResumePoint -> {
-                MockService.start(context, decision.point)
+                val startedAt = prefs.activeMock()?.startedAtMillis
+                    ?: System.currentTimeMillis()
+                MockService.start(context, decision.point, startedAt)
                 val started = prefs.activeMock()?.startedAtMillis
                 if (started != null) ResumeOutcome.Resumed(started)
                 else ResumeOutcome.Failed

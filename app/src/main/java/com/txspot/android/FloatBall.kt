@@ -287,7 +287,6 @@ class FloatBallManager(
     /** The collapsed window: ball plus room for the ring. */
     private val containerPx = ((BALL_DP + 24f) * density).roundToInt()
     private val cardPx = (CARD_DP * density).roundToInt()
-    private val extraPx = cardPx - containerPx
     private val marginPx = (EDGE_MARGIN_DP * density).roundToInt()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -325,6 +324,14 @@ class FloatBallManager(
     /** Anchor = top-left of the collapsed window, in screen pixels. */
     private var anchorX = -1
     private var anchorY = -1
+
+    /**
+     * A layout-pass re-clamp is already queued (v1.0.23
+     * F1): the post in applyPosition runs once per
+     * expand, so a view that never grows cannot queue
+     * a re-clamp every frame forever.
+     */
+    private var expandedReclampPosted = false
 
     /** Push new content; shows the ball the first time it is called. */
     fun update(ui: FloatBallUi) {
@@ -664,12 +671,34 @@ class FloatBallManager(
         if (!expanded) {
             tabOnLeft = anchorX + containerPx / 2 < screenW / 2
         }
-        p.x = when {
-            !expanded -> anchorX
-            tabOnLeft -> anchorX
-            else -> anchorX - extraPx
-        }.coerceAtLeast(0)
-        p.y = anchorY
+        if (expanded) {
+            // The card is wider and taller than the ball:
+            // clamp the window itself, not the anchor, so
+            // the XX and the buttons stay on screen
+            // (v1.0.23 F1). The view is WRAP_CONTENT, so
+            // its height is the card's once laid out; just
+            // after expanding it still reports the folded
+            // height, so estimate until the layout lands
+            // and re-clamp once then.
+            val cardH = if (view.height > containerPx) view.height
+            else (200f * density).roundToInt()
+            val pos = expandedBallWindowPosition(
+                anchorX, anchorY, screenW, screenH,
+                containerPx, cardPx, cardH, tabOnLeft
+            )
+            p.x = pos.first
+            p.y = pos.second
+            if (view.height <= containerPx && !expandedReclampPosted) {
+                expandedReclampPosted = true
+                view.post {
+                    expandedReclampPosted = false
+                    if (expanded) applyPosition()
+                }
+            }
+        } else {
+            p.x = anchorX
+            p.y = anchorY
+        }
         try {
             windowManager.updateViewLayout(view, p)
         } catch (_: Exception) {

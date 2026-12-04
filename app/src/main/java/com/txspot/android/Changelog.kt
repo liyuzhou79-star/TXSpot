@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.23",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了悬浮球展开卡出屏的小毛病：球在屏幕左半边或贴近底边时点开，展开的那张卡会跑出屏幕外，右上角的 XX 和最右边的停止按钮被裁掉、点不到；现在卡永远完整显示在屏内，收回后球还回到原来的位置。",
+            "修了单点模拟重启后「已连」归零的小毛病：单点模拟跑着的时候重启手机、或滑掉后台后点「重开上次配置」，「已连」从 0 重新数；现在接得上原来的开始时间。路线和标记走路重启后本来就接得上，没动。",
+            "修了路线页和标记页一个小毛病：在页内去开发者选项改了模拟应用再回来，页内显示的还是旧状态——明明已经选了 TXSpot，页内还写着「未选择」；现在回来那一刻就对了。",
+        ),
+        en = listOf(
+            "Fixed a small glitch where the floating ball's expanded card ran off the screen: with the ball on the left half or near the bottom, opening it pushed the card past the edge, cutting off the XX at the top right and the stop button. The card now always stays fully on screen, and collapsing it puts the ball back where it was.",
+            "Fixed a small glitch where a single-point feed's “connected since” reset to zero after a reboot: with a feed running, restarting the phone — or swiping the app away and tapping “restart last setup” — counted the connection from zero. It now picks up from the original start time. Route and marks walks already survived a reboot, unchanged.",
+            "Fixed a small glitch on the route and multi-mark pages: changing the mock location app in developer options and coming back left the page showing the old state — TXSpot was already picked, but the page still said “not selected”. It now updates the moment you come back.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.22",
         date = "2026-12-05",
         zh = listOf(

@@ -3,6 +3,7 @@ package com.txspot.android
 import android.Manifest
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,6 +47,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +62,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
 
@@ -128,6 +132,23 @@ fun RouteScreen(
     // GPS-may-pause confirm (v1.0.6 F3).
     var showInterruptConfirm by remember { mutableStateOf(false) }
     var mockSelected by remember { mutableStateOf(MockManager.isMockAppSelected(context)) }
+    // Re-read the mock-app switch on every resume
+    // (v1.0.23 F3): the old code only read it once in
+    // LaunchedEffect(Unit), so changing the mock app in
+    // developer options and coming back left this page
+    // showing the stale state. Same shape as MapScreen
+    // (v1.0.6 F2).
+    val activity = context as? ComponentActivity
+    DisposableEffect(activity) {
+        val lifecycle = activity?.lifecycle ?: return@DisposableEffect onDispose {}
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                mockSelected = MockManager.isMockAppSelected(context)
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     var pendingWalk by remember { mutableStateOf<RouteWalkRequest?>(null) }
     // Ticks once a second so the walking progress below stays fresh.
     var walkTick by remember { mutableIntStateOf(0) }

@@ -165,4 +165,61 @@ class FloatBallTest {
         val oldKey = ballBannerKey("WindowNotShown", 1000L)
         assertTrue(shouldShowBallBanner(true, true, "WindowNotShown", 2000L, oldKey))
     }
+
+    // Expanded card window (v1.0.23 F1): the card is
+    // wider and taller than the ball, so the folded
+    // anchor clamp is not enough. Screen 1080x2400,
+    // ball window 263 px, card 788x473 px (Meizu 20,
+    // density 2.625).
+
+    @Test
+    fun expanded_leftHalf_rightEdgeInside() {
+        // Ball at x=409 (left half): the card runs right
+        // from the anchor — 409 + 788 = 1197 would run
+        // off a 1080 screen, so it pins to 1080 - 788.
+        assertEquals(
+            292 to 500,
+            expandedBallWindowPosition(409, 500, 1080, 2400, 263, 788, 473, true)
+        )
+    }
+
+    @Test
+    fun expanded_rightHalf_leftEdgeInside() {
+        // Ball at x=700 (right half): the card grows left
+        // from the ball's right edge — 700 + 263 - 788.
+        assertEquals(
+            175 to 500,
+            expandedBallWindowPosition(700, 500, 1080, 2400, 263, 788, 473, false)
+        )
+    }
+
+    @Test
+    fun expanded_rightHalf_cardWiderThanRoom_pinsLeft() {
+        // Ball just right of centre (x=450, tab on the
+        // right): the card growing left from the ball's
+        // right edge would start at 450 + 263 - 788 =
+        // -75, so it pins to the left edge.
+        assertEquals(
+            0 to 500,
+            expandedBallWindowPosition(450, 500, 1080, 2400, 263, 788, 473, false)
+        )
+    }
+
+    @Test
+    fun expanded_nearBottom_bottomEdgeInside() {
+        // Ball at y=2000: the card is 473 tall, so
+        // 2000 + 473 runs off a 2400 screen — pins up.
+        assertEquals(
+            100 to 1927,
+            expandedBallWindowPosition(100, 2000, 1080, 2400, 263, 788, 473, true)
+        )
+    }
+
+    @Test
+    fun expanded_cardBiggerThanScreen_pinsOrigin() {
+        assertEquals(
+            0 to 0,
+            expandedBallWindowPosition(100, 100, 500, 400, 263, 788, 473, true)
+        )
+    }
 }

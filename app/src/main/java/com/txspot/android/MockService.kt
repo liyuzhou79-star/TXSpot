@@ -142,11 +142,12 @@ class MockService : Service() {
         var marksCornerArc = false
             private set
 
-        fun start(context: Context, point: LocationPoint) {
+        fun start(context: Context, point: LocationPoint, startedAtMillis: Long = System.currentTimeMillis()) {
             val intent = Intent(context, MockService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_LAT, point.latitude)
                 putExtra(EXTRA_LON, point.longitude)
+                putExtra(EXTRA_STARTED_AT, startedAtMillis)
             }
             context.startForegroundService(intent)
         }
@@ -1071,7 +1072,7 @@ class MockService : Service() {
                     val lon = intent.getDoubleExtra(EXTRA_LON, Prefs.DEFAULT_LONGITUDE)
                     startPointInternal(
                         LocationPoint(lat, lon),
-                        System.currentTimeMillis()
+                        intent.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis())
                     )
                 }
                 ACTION_START_ROUTE -> {

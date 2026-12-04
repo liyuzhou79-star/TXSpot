@@ -89,6 +89,38 @@ fun clampFloatBallPosition(
         y.coerceIn(0, (screenH - windowH).coerceAtLeast(0))
 
 /**
+ * Where the expanded card's window goes (v1.0.23 F1):
+ * the card is wider and taller than the ball, so the
+ * folded anchor clamp is not enough — on the left half
+ * the card runs right from the anchor and its right
+ * edge (with the XX and the stop button) can run off
+ * screen, and near the bottom the button row can be
+ * cut. The anchor itself never moves: collapsing puts
+ * the ball back exactly where it was. A card bigger
+ * than the screen pins to (0, 0).
+ */
+fun expandedBallWindowPosition(
+    anchorX: Int,
+    anchorY: Int,
+    screenW: Int,
+    screenH: Int,
+    containerW: Int,
+    cardW: Int,
+    cardH: Int,
+    tabOnLeft: Boolean
+): Pair<Int, Int> {
+    val x = if (tabOnLeft) {
+        anchorX
+    } else {
+        // The ball's right edge stays put: the card
+        // grows left from it.
+        anchorX + containerW - cardW
+    }.coerceIn(0, (screenW - cardW).coerceAtLeast(0))
+    val y = anchorY.coerceIn(0, (screenH - cardH).coerceAtLeast(0))
+    return x to y
+}
+
+/**
  * Should settings show the "allow background pop-ups"
  * vendor hint under a ball failure (v1.0.9 ball
  * follow-up)? On a Meizu / Flyme phone, any failure is

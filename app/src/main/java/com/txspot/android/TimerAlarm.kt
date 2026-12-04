@@ -285,7 +285,14 @@ class BootReceiver : BroadcastReceiver() {
             }
             when (decision) {
                 is ResumeDecision.ResumePoint -> {
-                    MockService.start(context, decision.point)
+                    // Pass the true start time (v1.0.23 F2):
+                    // without it startedAtMillis defaults to
+                    // now and "connected since" resets to
+                    // zero after a reboot — the same miss
+                    // v1.0.22 F2 fixed on the route branch.
+                    val startedAt = prefs.activeMock()?.startedAtMillis
+                        ?: System.currentTimeMillis()
+                    MockService.start(context, decision.point, startedAt)
                 }
                 is ResumeDecision.ResumeMarks -> {
                     val walk = decision.walk
