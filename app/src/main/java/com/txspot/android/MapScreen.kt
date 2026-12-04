@@ -766,8 +766,13 @@ fun MapScreen(
         }
         // If a feed is already running, the pin and the feed must
         // never disagree: re-point the service at the new point.
+        // Pass the feed's true start time along (v1.0.25 F1):
+        // without it MockService.start defaults startedAt to
+        // now, and "connected since" resets to 00:00 on every
+        // pin move. mockingSince is that start time; null only
+        // when no feed is really running, where now is right.
         if (mocking) {
-            MockService.start(context, newPoint)
+            MockService.start(context, newPoint, mockingSince ?: System.currentTimeMillis())
         }
     }
 

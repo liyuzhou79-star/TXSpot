@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.25",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了移图钉时「已连」归零的小毛病：单点模拟跑着的时候，长按移图钉、搜一个点跳过去、或者在坐标弹窗里改坐标，「已连」都从 0 重新数；现在接得上原来的开始时间。",
+            "逐页扫查了一轮：主界面、地图、离线地图、收藏、定时、路线、设置、权限审计、保护页全部过了一遍，除上面这一处外没发现新的问题。",
+        ),
+        en = listOf(
+            "Fixed a small glitch where moving the pin reset “connected since” to zero: with a single-point feed running, long-pressing to move the pin, jumping to a search result, or changing the coordinates in the dialog all restarted the timer from 00:00. It now keeps counting from the original start time.",
+            "A full sweep of every page — home, map, offline maps, favorites, timers, routes, settings, permission audit, and app protection — found no other new issues.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.24",
         date = "2026-12-05",
         zh = listOf(
