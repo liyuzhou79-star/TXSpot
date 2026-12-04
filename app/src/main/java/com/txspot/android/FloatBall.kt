@@ -46,9 +46,15 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -172,7 +178,9 @@ data class FloatBallUi(
 )
 
 private const val BALL_DP = 76f
-private const val CARD_DP = 232f
+/** The expanded card: wide, not tall (v1.0.21 F4) — the
+ * three actions sit in one row of icon-only buttons. */
+private const val CARD_DP = 300f
 private const val EDGE_MARGIN_DP = 16f
 
 /** The long-press ring takes this long to go once round the ball. */
@@ -779,13 +787,17 @@ private fun FloatBallContent(
         AnimatedContent(
             targetState = expanded,
             transitionSpec = {
-                (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                // Expand / collapse is quick on purpose
+                // (v1.0.21 F4): the old 200/150ms scale felt
+                // slow — 120ms in, 100ms out, and a smaller
+                // jump (0.90 instead of 0.85).
+                (fadeIn(tween(120, easing = FastOutSlowInEasing)) +
                     scaleIn(
-                        tween(200, easing = FastOutSlowInEasing),
-                        initialScale = 0.85f
+                        tween(120, easing = FastOutSlowInEasing),
+                        initialScale = 0.90f
                     )) togetherWith
-                    (fadeOut(tween(150)) +
-                        scaleOut(tween(150), targetScale = 0.85f))
+                    (fadeOut(tween(100)) +
+                        scaleOut(tween(100), targetScale = 0.90f))
             },
             label = "floatBallExpand"
         ) { isExpanded ->
@@ -1018,8 +1030,10 @@ private fun WalkArrow(reversed: Boolean, paused: Boolean) {
 
 /**
  * The expanded menu for a walk: duration, station,
- * direction, pause, open app, end. Tapping the card
- * itself (not a button) collapses it again.
+ * direction, pause, open app, end — a wide card with
+ * icon-only buttons (v1.0.21 F4). Tapping the card
+ * itself (not a button) collapses it again, and so does
+ * the XX at the top right.
  */
 @Composable
 private fun FloatBallCard(
@@ -1044,24 +1058,37 @@ private fun FloatBallCard(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        if (ui.name != null) {
-            Text(
-                text = ui.name,
-                color = Color.White,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (ui.name != null) {
+                Text(
+                    text = ui.name,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            IconButton(
+                onClick = onCollapse,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.collapse),
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
         Text(
-            text = ballDurationText(ui, tickNow),
+            text = ballDurationText(ui, tickNow) + " · " + ballLabelText(ui.line),
             color = Color.White.copy(alpha = 0.8f),
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Text(
-            text = ballLabelText(ui.line),
-            color = Color.White,
-            style = MaterialTheme.typography.bodyLarge
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1075,49 +1102,78 @@ private fun FloatBallCard(
                     } else {
                         R.string.float_ball_forward
                     }
-                ),
+                ) + " · " + if (ui.isPaused) {
+                    stringResource(R.string.float_ball_paused)
+                } else {
+                    stringResource(
+                        R.string.float_ball_speed,
+                        "%.1f".format(ui.speedMps ?: 0.0)
+                    )
+                },
                 color = Color.White.copy(alpha = 0.8f),
                 style = MaterialTheme.typography.bodyMedium
             )
         }
-        Text(
-            text = if (ui.isPaused) {
-                stringResource(R.string.float_ball_paused)
-            } else {
-                stringResource(
-                    R.string.float_ball_speed,
-                    "%.1f".format(ui.speedMps ?: 0.0)
+        // Icon-only actions, one row: pause / resume,
+        // open the app, end the feed. The shapes say
+        // what they do — no text (v1.0.21 F4). The stop
+        // square is a different shape from the XX above,
+        // so the two never get mixed up.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilledIconButton(
+                onClick = onTogglePause,
+                modifier = Modifier.size(48.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = Color(0xFF2A2A2E),
+                    contentColor = Color.White
                 )
-            },
-            color = Color.White.copy(alpha = 0.8f),
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(Modifier.height(8.dp))
-        PressButton(
-            onClick = onTogglePause,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                stringResource(
-                    if (ui.isPaused) {
-                        R.string.float_ball_resume
-                    } else {
-                        R.string.float_ball_pause
-                    }
+            ) {
+                Icon(
+                    if (ui.isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                    contentDescription = stringResource(
+                        if (ui.isPaused) {
+                            R.string.float_ball_resume
+                        } else {
+                            R.string.float_ball_pause
+                        }
+                    ),
+                    modifier = Modifier.size(24.dp)
                 )
-            )
-        }
-        PressOutlinedButton(
-            onClick = onOpenApp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.float_ball_open_app))
-        }
-        PressOutlinedButton(
-            onClick = onStop,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.float_ball_end))
+            }
+            FilledIconButton(
+                onClick = onOpenApp,
+                modifier = Modifier.size(48.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = Color(0xFF2A2A2E),
+                    contentColor = Color.White
+                )
+            ) {
+                Icon(
+                    Icons.Filled.OpenInNew,
+                    contentDescription = stringResource(R.string.float_ball_open_app),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            FilledIconButton(
+                onClick = onStop,
+                modifier = Modifier.size(48.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = Color(0xFF2A2A2E),
+                    contentColor = Color.White
+                )
+            ) {
+                Icon(
+                    Icons.Filled.Stop,
+                    contentDescription = stringResource(R.string.float_ball_end),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
         }
     }
 }

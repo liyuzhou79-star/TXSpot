@@ -323,6 +323,20 @@ fun MapScreen(
     var marksWalkIndex by remember { mutableStateOf(MockService.marksIndex) }
     var marksWalkReversed by remember { mutableStateOf(MockService.marksReversed) }
     var routeWalkReversed by remember { mutableStateOf(MockService.routeReversed) }
+    // Whether the service has been seen walking in this
+    // session (v1.0.21 F5): the "walk just ended" branch
+    // below must only fire for a walk that was actually
+    // observed running — a seeded display waiting on a
+    // service that has not reported in yet is not an
+    // ended walk. Plain remember: a rotation re-seeds
+    // from the record, so the flags restart with it.
+    var routeSeenWalking by remember { mutableStateOf(false) }
+    var marksSeenWalking by remember { mutableStateOf(false) }
+    // When the last resume attempt ran (v1.0.21 F5): the
+    // stale-feed guard measures its grace from here, not
+    // from the feed's original start — a service that is
+    // merely starting must not look dead on its first tick.
+    var resumedAtMillis by remember { mutableStateOf<Long?>(null) }
     // Signature of the route overlays currently drawn, so a
     // search keystroke does not rebuild them for nothing.
     // Plain refs, not snapshot state: the AndroidView update
@@ -360,6 +374,52 @@ fun MapScreen(
         }
     }
 
+    // Seed the running-feed display from the persisted
+    // record (v1.0.21 F5): the single source of truth on
+    // re-entry. The service's live statics take over on the
+    // next tick; until then the screen shows the feed that
+    // is actually running — route and station included —
+    // never the last hand-used point. Only the display is
+    // seeded here; mocking itself is decided by
+    // attemptResume / the polling branch below.
+    fun applyRunningSeed() {
+        val seed = runningDisplaySeed(
+            prefs.activeMock(), prefs.activeRouteWalk(), prefs.activeMarksWalk()
+        ) ?: return
+        mockingSince = seed.startedAtMillis
+        when (seed.kind) {
+            RunningDisplayKind.ROUTE -> {
+                routeWalking = true
+                routeWalkName = seed.name
+                routeWalkStops = seed.stops
+                routeWalked = seed.distanceMeters
+                routeTotal = routeLengthMeters(seed.stops)
+                routeWalkReversed = seed.reversed
+                point = seed.currentPoint
+                // Re-entering means seeing the running feed:
+                // move the camera to where the walk is.
+                mapViewRef?.controller?.animateTo(
+                    GeoPoint(seed.currentPoint.latitude, seed.currentPoint.longitude)
+                )
+            }
+            RunningDisplayKind.MARKS -> {
+                marksWalking = true
+                marksWalkName = seed.name
+                marksWalkStops = seed.stops
+                marksWalked = seed.distanceMeters
+                marksWalkIndex = seed.index
+                marksWalkReversed = seed.reversed
+                point = seed.currentPoint
+                mapViewRef?.controller?.animateTo(
+                    GeoPoint(seed.currentPoint.latitude, seed.currentPoint.longitude)
+                )
+            }
+            RunningDisplayKind.POINT -> {
+                point = seed.currentPoint
+            }
+        }
+    }
+
     // The process may have been killed while a feed was
     // running: bring the persisted feed back so the home
     // screen never shows "not started" for a feed that is
@@ -379,6 +439,7 @@ fun MapScreen(
                 is ResumeOutcome.Resumed -> {
                     mocking = true
                     mockingSince = outcome.startedAtMillis
+                    resumedAtMillis = System.currentTimeMillis()
                     if (resumeLast) {
                         onResumeLastConsumed()
                         toast(R.string.feed_resumed)
@@ -463,6 +524,11 @@ fun MapScreen(
         draftMarks = prefs.draftMarks()
         routeWalking = MockService.isRouteWalking
         marksWalking = MockService.isMarksWalking
+        // Seed the display from the persisted running
+        // record first (v1.0.21 F5), so the screen shows
+        // the feed that is actually running while the
+        // service is still starting.
+        applyRunningSeed()
         // The process may have been killed while a feed was
         // running: bring the persisted feed back (the
         // attemptResume function above).
@@ -527,6 +593,7 @@ fun MapScreen(
                 ballEnabled = prefs.floatBallEnabled
                 ballOverlayGranted = canDrawOverlays(context)
                 if (MockService.isMarksWalking) {
+                    marksSeenWalking = true
                     marksWalking = true
                     marksWalked = MockService.marksCovered
                     marksWalkStops = MockService.marksStopsSnapshot
@@ -547,10 +614,15 @@ fun MapScreen(
                             )
                         }
                     }
-                } else if (marksWalking) {
+                } else if (marksWalking && marksSeenWalking) {
                     // The marks walk just ended (finished or
                     // stopped): keep the last fed point, then
-                    // fall back to the idle state.
+                    // fall back to the idle state. The seen
+                    // guard (v1.0.21 F5) stops a seeded
+                    // display from being mistaken for an
+                    // ended walk while the service has not
+                    // reported in yet.
+                    marksSeenWalking = false
                     marksWalking = false
                     marksWalked = 0.0
                     marksWalkStops = emptyList()
@@ -561,6 +633,7 @@ fun MapScreen(
                     mocking = MockService.isRunning
                     scheduleFeedDiedCheck()
                 } else if (MockService.isRouteWalking) {
+                    routeSeenWalking = true
                     routeWalking = true
                     routeWalked = MockService.routeDistanceCovered
                     routeTotal = MockService.routeTotalLength
@@ -581,11 +654,16 @@ fun MapScreen(
                             )
                         }
                     }
-                } else if (routeWalking) {
+                } else if (routeWalking && routeSeenWalking) {
                     // The walk just ended (finished or
                     // stopped): keep the last walked point as
                     // the current point, then fall back to
-                    // the idle state.
+                    // the idle state. The seen guard
+                    // (v1.0.21 F5) stops a seeded display
+                    // from being mistaken for an ended walk
+                    // while the service has not reported
+                    // in yet.
+                    routeSeenWalking = false
                     routeWalking = false
                     routeWalked = 0.0
                     routeTotal = 0.0
@@ -595,7 +673,17 @@ fun MapScreen(
                     prefs.saveLastPoint(point)
                     mocking = MockService.isRunning
                     scheduleFeedDiedCheck()
-                } else if (shouldClearStaleMocking(MockService.isRunning, start, now)) {
+                } else if (shouldClearStaleMocking(
+                    MockService.isRunning,
+                    // Grace runs from the resume attempt, not
+                    // the feed's original start (v1.0.21 F5):
+                    // a service that is merely starting must
+                    // not look dead on its first tick. The
+                    // minutes counter above still counts from
+                    // the true start, so "connected for" does
+                    // not reset on re-entry.
+                    resumedAtMillis ?: start, now
+                )) {
                     // The single-point feed ended on its own
                     // (auto-stop, watchdog, a timer stop) and
                     // the home screen was still showing it as
@@ -636,6 +724,11 @@ fun MapScreen(
                     if (startedAt != null) {
                         mockingSince = startedAt
                         mocking = true
+                        resumedAtMillis = System.currentTimeMillis()
+                        // The record may have moved on while
+                        // the screen was idle: re-seed the
+                        // display (v1.0.21 F5).
+                        applyRunningSeed()
                     }
                 }
             }

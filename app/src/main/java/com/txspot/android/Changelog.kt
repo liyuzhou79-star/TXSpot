@@ -20,10 +20,14 @@ val CHANGELOG: List<ChangelogEntry> = listOf(
         zh = listOf(
             "修了一个转屏就丢页面的毛病：以前手机一转，正在看的页面直接回到首页——设置里改到一半、路线排到一半、收藏翻到一半，全得重来；现在转完手机还在原来那页，正在画的路线、标记、离线区域和编辑到一半的定时也都还在。",
             "路线页和标记页没在走路时不再每秒刷新整个页面，闲置时更省电；开始走路后进度照常每秒动，停掉后卡片一秒内消失。",
+            "悬浮球展开的那张卡改成横版了：三个按钮现在是一排只有图标的圆按钮，不再是大大的文字按钮；右上角多了个 XX，点 XX 或者点卡片空白处都能收回成小球；展开／收回的动画也变快了。",
+            "修了滑掉后台再回来、模拟变成另一个配置的毛病：以前开着路线走路，划掉 App 再回来，首页却显示成收藏里的一个定点、路线走到哪了也不知道；现在回来先显示正在跑的那个配置——路线名字、走到第几站、方向和速度都在，针也落在路线当前走到的位置。划掉后台之后假定位照常继续发，这点没变。",
         ),
         en = listOf(
             "Fixed a rotation bug: turning the phone used to drop you back to the home screen — halfway through settings, arranging a route, or browsing favorites, everything had to be redone. The app now stays on the same page after a rotation, and a route, marks, offline region, or timer you were in the middle of editing is still there.",
             "The route and marks pages no longer refresh the whole screen every second while idle, so they use less power when nothing is walking; once a walk starts the progress still moves every second, and the card disappears within a second of stopping.",
+            "The floating ball's expanded card is now a wide card: the three buttons are a row of icon-only round buttons instead of big text buttons, an XX at the top right — or a tap on the card itself — collapses it back to the ball, and the expand/collapse animation is faster.",
+            "Fixed a re-entry bug: with a route walk running, swiping the app away and coming back used to show a favorite's fixed point instead of the walk, with no sign of where the route was. Coming back now shows the feed that is actually running — route name, station, direction, and speed — with the pin on the route's current position. Swiping the app away still keeps the feed broadcasting, as before.",
         ),
     ),
     ChangelogEntry(

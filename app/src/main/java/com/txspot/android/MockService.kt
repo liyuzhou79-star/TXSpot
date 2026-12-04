@@ -159,7 +159,8 @@ class MockService : Service() {
             speedMps: Double,
             endMode: String,
             distanceMeters: Double = 0.0,
-            reversed: Boolean = false
+            reversed: Boolean = false,
+            startedAtMillis: Long = System.currentTimeMillis()
         ) {
             val intent = Intent(context, MockService::class.java).apply {
                 action = ACTION_START_ROUTE
@@ -170,6 +171,7 @@ class MockService : Service() {
                 putExtra(EXTRA_END_MODE, endMode)
                 putExtra(EXTRA_DISTANCE_METERS, distanceMeters)
                 putExtra(EXTRA_REVERSED, reversed)
+                putExtra(EXTRA_STARTED_AT, startedAtMillis)
             }
             context.startForegroundService(intent)
         }
@@ -633,7 +635,7 @@ class MockService : Service() {
         Prefs(this).saveActiveRouteWalk(
             RouteWalkState(
                 routeId, routeNameStr, stops, routeDistance,
-                routeSpeed, routeEndMode, routeGoingBack, System.currentTimeMillis()
+                routeSpeed, routeEndMode, routeGoingBack, feedStartedAtMillis
             )
         )
     }
@@ -945,7 +947,12 @@ class MockService : Service() {
         routeId: String,
         name: String,
         distanceMeters: Double,
-        reversed: Boolean = false
+        reversed: Boolean = false,
+        // The feed's true start (v1.0.21 F5): a fresh start
+        // passes now; a resume passes the record's startedAt,
+        // so "connected for" does not reset on every restart
+        // the way the marks path already does it.
+        startedAt: Long = System.currentTimeMillis()
     ) {
         Prefs(this).autoStopAtMillis = sanitizeAutoStopMillis(
             Prefs(this).autoStopAtMillis, System.currentTimeMillis()
@@ -960,7 +967,7 @@ class MockService : Service() {
         this.routeId = routeId
         routeNameStr = name
         point = pointAlongRoute(stops, routeDistance) ?: stops.first()
-        feedStartedAtMillis = System.currentTimeMillis()
+        feedStartedAtMillis = startedAt
         lastNotifiedMinute = -1
         tickCount = 0
         intervalSeconds = Prefs(this).intervalSeconds.coerceIn(5, 10)
@@ -971,7 +978,7 @@ class MockService : Service() {
         Prefs(this).saveActiveRouteWalk(
             RouteWalkState(
                 routeId, name, stops, routeDistance,
-                speed, endMode, reversed, System.currentTimeMillis()
+                speed, endMode, reversed, startedAt
             )
         )
         startForeground(NOTIFICATION_ID, buildNotification())
@@ -1082,7 +1089,8 @@ class MockService : Service() {
                         intent.getStringExtra(EXTRA_ROUTE_ID) ?: "",
                         intent.getStringExtra(EXTRA_ROUTE_NAME) ?: "",
                         intent.getDoubleExtra(EXTRA_DISTANCE_METERS, 0.0),
-                        intent.getBooleanExtra(EXTRA_REVERSED, false)
+                        intent.getBooleanExtra(EXTRA_REVERSED, false),
+                        intent.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis())
                     )
                 }
                 ACTION_START_MARKS -> {
@@ -1151,7 +1159,8 @@ class MockService : Service() {
                             val walk = decision.walk
                             startRouteInternal(
                                 walk.stops, walk.speedMps, walk.endMode,
-                                walk.routeId, walk.name, walk.distanceMeters, walk.reversed
+                                walk.routeId, walk.name, walk.distanceMeters, walk.reversed,
+                                walk.startedAt
                             )
                         }
                         decision is ResumeDecision.None -> {

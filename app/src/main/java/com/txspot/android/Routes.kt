@@ -91,6 +91,98 @@ fun pointAlongRoute(stops: List<LocationPoint>, distanceMeters: Double): Locatio
     return stops.last()
 }
 
+/** Which kind of running feed the home screen should display (v1.0.21 F5). */
+enum class RunningDisplayKind { MARKS, ROUTE, POINT }
+
+/**
+ * What the home screen should show for a running feed, taken
+ * from the persisted running record alone (v1.0.21 F5).
+ * The service's live statics take over and refine it once
+ * they report in; until then this is the display, so a
+ * re-entry never shows a stale favourite point as the
+ * running feed.
+ */
+data class RunningDisplaySeed(
+    val kind: RunningDisplayKind,
+    val name: String?,
+    val stops: List<LocationPoint>,
+    val distanceMeters: Double,
+    val reversed: Boolean,
+    /** Marks walk only: the mark being fed / walked towards. 0 otherwise. */
+    val index: Int,
+    val currentPoint: LocationPoint,
+    val startedAtMillis: Long
+)
+
+/**
+ * Pure: pick the display seed for the running feed from the
+ * persisted records. Same priority as resumeDecision in
+ * Background.kt — a marks walk wins over a route walk, which
+ * wins over a single point — so the home screen and the
+ * service can never disagree about which feed is running.
+ * Null when no feed is running. A record that fails its own
+ * validity check (too few stops, an invalid point) is
+ * skipped, never allowed to pose as the running feed.
+ */
+fun runningDisplaySeed(
+    activeMock: ActiveMock?,
+    activeRouteWalk: RouteWalkState?,
+    activeMarksWalk: MarksWalkState?
+): RunningDisplaySeed? {
+    activeMarksWalk?.let { walk ->
+        if (walk.points.isNotEmpty()) {
+            val current = if (walk.disguise.moveMode == MOVE_SMOOTH) {
+                pointAlongRoute(walk.points, walk.distanceMeters)
+                    ?: walk.points.getOrNull(walk.index)
+                    ?: walk.points.first()
+            } else {
+                walk.points.getOrNull(walk.index) ?: walk.points.first()
+            }
+            return RunningDisplaySeed(
+                kind = RunningDisplayKind.MARKS,
+                name = walk.name,
+                stops = walk.points,
+                distanceMeters = walk.distanceMeters,
+                reversed = walk.reversed,
+                index = walk.index,
+                currentPoint = current,
+                startedAtMillis = walk.startedAt
+            )
+        }
+    }
+    activeRouteWalk?.let { walk ->
+        if (walk.stops.size >= MIN_ROUTE_STOPS) {
+            return RunningDisplaySeed(
+                kind = RunningDisplayKind.ROUTE,
+                name = walk.name,
+                stops = walk.stops,
+                distanceMeters = walk.distanceMeters,
+                reversed = walk.reversed,
+                index = 0,
+                currentPoint = pointAlongRoute(walk.stops, walk.distanceMeters)
+                    ?: walk.stops.first(),
+                startedAtMillis = walk.startedAt
+            )
+        }
+    }
+    activeMock?.let { mock ->
+        val point = LocationPoint(mock.latitude, mock.longitude)
+        if (isValidPoint(point)) {
+            return RunningDisplaySeed(
+                kind = RunningDisplayKind.POINT,
+                name = null,
+                stops = listOf(point),
+                distanceMeters = 0.0,
+                reversed = false,
+                index = 0,
+                currentPoint = point,
+                startedAtMillis = mock.startedAtMillis
+            )
+        }
+    }
+    return null
+}
+
 /**
  * The polyline from the start up to the position at
  * [distanceMeters], for drawing the "already walked" part.

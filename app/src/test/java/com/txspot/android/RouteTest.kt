@@ -317,4 +317,71 @@ class RouteTest {
     fun progressFraction_overTotal_clampedToOne() {
         assertEquals(1f, routeProgressFraction(1500.0, 1000.0))
     }
+
+    // v1.0.21 F5: the re-entry display seed takes the running
+    // feed from the persisted records, same priority as
+    // resumeDecision (marks > route > point).
+    private val mock = ActiveMock(1.0, 2.0, 5000L)
+    private val routeWalk = RouteWalkState(
+        "r1", "route", threeStops, 100.0, 1.4, END_STOP, false, 6000L
+    )
+    private val marksWalk = MarksWalkState(
+        "m1", "marks", threeStops, DisguiseSettings(), 50.0, 1, 0L, 1.4, false, 7000L
+    )
+
+    @Test
+    fun seed_marksBeatsRoute() {
+        val seed = runningDisplaySeed(mock, routeWalk, marksWalk)!!
+        assertEquals(RunningDisplayKind.MARKS, seed.kind)
+        assertEquals("marks", seed.name)
+        assertEquals(7000L, seed.startedAtMillis)
+    }
+
+    @Test
+    fun seed_routeBeatsPoint() {
+        val seed = runningDisplaySeed(mock, routeWalk, null)!!
+        assertEquals(RunningDisplayKind.ROUTE, seed.kind)
+        assertEquals("route", seed.name)
+        assertEquals(100.0, seed.distanceMeters, 0.001)
+        assertEquals(6000L, seed.startedAtMillis)
+    }
+
+    @Test
+    fun seed_pointOnly() {
+        val seed = runningDisplaySeed(mock, null, null)!!
+        assertEquals(RunningDisplayKind.POINT, seed.kind)
+        assertEquals(LocationPoint(1.0, 2.0), seed.currentPoint)
+        assertEquals(5000L, seed.startedAtMillis)
+    }
+
+    @Test
+    fun seed_none_isNull() {
+        assertNull(runningDisplaySeed(null, null, null))
+    }
+
+    @Test
+    fun seed_route_currentPointFollowsDistance() {
+        // 100 m along threeStops is a fraction of the first
+        // leg (~1112 m), so the current point is the same
+        // interpolation pointAlongRoute gives.
+        val seed = runningDisplaySeed(null, routeWalk, null)!!
+        val expected = pointAlongRoute(threeStops, 100.0)!!
+        assertEquals(expected.latitude, seed.currentPoint.latitude, 0.000001)
+        assertEquals(expected.longitude, seed.currentPoint.longitude, 0.000001)
+    }
+
+    @Test
+    fun seed_marksSmooth_currentPointAlongLine() {
+        val seed = runningDisplaySeed(null, null, marksWalk)!!
+        val expected = pointAlongRoute(threeStops, 50.0)!!
+        assertEquals(expected.latitude, seed.currentPoint.latitude, 0.000001)
+        assertEquals(expected.longitude, seed.currentPoint.longitude, 0.000001)
+    }
+
+    @Test
+    fun seed_marksJump_currentPointIsIndexedMark() {
+        val jump = marksWalk.copy(disguise = DisguiseSettings(moveMode = MOVE_JUMP))
+        val seed = runningDisplaySeed(null, null, jump)!!
+        assertEquals(threeStops[1], seed.currentPoint)
+    }
 }

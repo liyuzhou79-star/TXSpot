@@ -5,47 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
-import org.json.JSONObject
-
-/**
- * The background keep-alive state: the single-point feed that
- * is currently running, if any. Written when a feed starts and
- * cleared when it stops, so a service killed by the system can
- * pick the feed back up where it left off — and so a reboot can
- * resume it. Route walks have their own record
- * (RouteWalkState, v0.4.0); the two never exist at once.
- */
-data class ActiveMock(
-    val latitude: Double,
-    val longitude: Double,
-    val startedAtMillis: Long,
-    val autoStopAtMillis: Long = 0L
-) {
-    fun toJson(): String = JSONObject().apply {
-        put("lat", latitude)
-        put("lon", longitude)
-        put("startedAt", startedAtMillis)
-        put("autoStopAt", autoStopAtMillis)
-    }.toString()
-
-    companion object {
-        /** Damaged JSON decodes to null, not a crash. */
-        fun fromJson(json: String): ActiveMock? {
-            if (json.isBlank()) return null
-            return try {
-                val obj = JSONObject(json)
-                ActiveMock(
-                    latitude = obj.getDouble("lat"),
-                    longitude = obj.getDouble("lon"),
-                    startedAtMillis = obj.getLong("startedAt"),
-                    autoStopAtMillis = obj.optLong("autoStopAt", 0L)
-                )
-            } catch (_: Exception) {
-                null
-            }
-        }
-    }
-}
 
 /** What the app should do about a persisted feed, if anything. */
 sealed interface ResumeDecision {
@@ -192,7 +151,7 @@ fun resumeFeedDetailed(context: Context): ResumeOutcome {
                 MockService.startRoute(
                     context, walk.routeId, walk.name, walk.stops,
                     walk.speedMps, walk.endMode, walk.distanceMeters,
-                    walk.reversed
+                    walk.reversed, walk.startedAt
                 )
                 ResumeOutcome.Resumed(walk.startedAt)
             }
