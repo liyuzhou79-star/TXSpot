@@ -19,10 +19,12 @@ val CHANGELOG: List<ChangelogEntry> = listOf(
         date = "2026-12-05",
         zh = listOf(
             "修了三处点一下就闪退的毛病：设置里定时页的「去开启精确闹钟」按钮，和主界面上两个「去开发者设置」按钮，以前都是直接跳系统页、没有任何兜底，个别手机上接不住就闪退，现在都加了保护，接不住会说一声、不会闪退；路线里全是同一个点时，行走进度条不会再算出一个无效值；「本应用保护」页里「应用锁」「App 内禁止截屏」「屏幕录制提醒」三组标题不再重复写两遍。",
+            "悬浮窗状态球再补一块：球没能飘出来时，地图底部现在会直接出现一条提示，写着没出来的原因，点一下就能去开要开的开关（魅族手机去开「后台弹出界面」，悬浮窗权限没开就去开悬浮窗权限），不用再跑到设置里翻；悬浮窗权限没开时，以前连原因都不记，现在也会记下来。",
             "另外再核了一遍：上版修好的「本应用保护」里媒体权限按钮闪退，这版在代码和安装包里都确认修好了，点一下会正常跳到系统设置里去开。",
         ),
         en = listOf(
             "Fixed three taps that could crash the app: the “Allow exact alarms” button in Settings, and the two “Open developer settings” buttons on the map, used to jump straight to a system page with no safety net — on phones that cannot handle the jump, that was a crash. They are guarded now and say so instead of crashing. A route made of the same point twice no longer produces a broken progress bar, and the three sections on the app-protection page no longer print their titles twice.",
+            "Floating status ball, one more piece: when the ball cannot appear, a banner now shows at the bottom of the map with the reason and a button to open the switch that fixes it (“Background pop-ups” on Meizu phones, or the overlay permission when that is what is missing), instead of hiding the reason in Settings. A missing overlay permission is recorded as a reason now, too — it used to fail silently.",
             "Also re-verified: the media-permission button crash fixed last version was confirmed fixed in both the code and the shipped package — it now opens the system settings page as it should.",
         ),
     ),

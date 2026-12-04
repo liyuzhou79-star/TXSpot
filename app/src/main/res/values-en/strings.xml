@@ -375,6 +375,9 @@
     <string name="float_ball_popup_no_page">Couldn’t open the system settings page — follow the steps above to open it yourself</string>
     <string name="float_ball_permission_granted">Overlay permission: granted</string>
     <string name="float_ball_permission_missing">Overlay permission: not granted</string>
+    <string name="float_ball_error_no_permission">Overlay permission is not granted</string>
+    <string name="float_ball_banner_title">The floating ball could not be shown</string>
+    <string name="float_ball_banner_dismiss">Got it</string>
     <string name="float_ball_open_permission">Open overlay permission settings</string>
     <string name="float_ball_station">Stop %1$d/%2$d</string>
     <string name="float_ball_mark">Point %1$d/%2$d</string>

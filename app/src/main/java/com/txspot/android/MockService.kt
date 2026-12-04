@@ -364,8 +364,27 @@ class MockService : Service() {
     }
 
     private fun updateFloatBallUnsafe() {
-        if (!isRunning || !Prefs(this).floatBallEnabled || !canDrawOverlays(this)) {
+        if (!isRunning || !Prefs(this).floatBallEnabled) {
             hideFloatBall()
+            return
+        }
+        if (!canDrawOverlays(this)) {
+            // v1.0.13 F5: without the overlay permission
+            // the ball cannot even try — and the old code
+            // hid it here without leaving a reason, so
+            // nothing anywhere said why it never showed
+            // (no error in Settings, no Meizu button,
+            // which only appears on a recorded failure).
+            // Record it once: only when it changed, so
+            // the feed tick does not churn prefs every
+            // second. A successful show clears it again.
+            hideFloatBall()
+            val reason = getString(R.string.float_ball_error_no_permission)
+            val prefs = Prefs(this)
+            if (prefs.floatBallLastError != reason) {
+                prefs.floatBallLastError = reason
+                prefs.floatBallLastErrorAtMillis = System.currentTimeMillis()
+            }
             return
         }
         val ui = floatBallUi()

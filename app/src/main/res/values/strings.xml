@@ -375,6 +375,9 @@
     <string name="float_ball_popup_no_page">打不开系统设置页，按上面的步骤自己去开</string>
     <string name="float_ball_permission_granted">悬浮窗权限：已开启</string>
     <string name="float_ball_permission_missing">悬浮窗权限：未开启</string>
+    <string name="float_ball_error_no_permission">悬浮窗权限没开</string>
+    <string name="float_ball_banner_title">悬浮窗没能显示</string>
+    <string name="float_ball_banner_dismiss">知道了</string>
     <string name="float_ball_open_permission">去开启悬浮窗权限</string>
     <string name="float_ball_station">第 %1$d/%2$d 站</string>
     <string name="float_ball_mark">第 %1$d/%2$d 个点</string>

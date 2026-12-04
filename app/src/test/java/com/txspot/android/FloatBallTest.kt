@@ -123,4 +123,46 @@ class FloatBallTest {
         assertFalse(shouldFailBallNotShown(105_000L, 100_000L, true, 200, 200))
         assertFalse(shouldFailBallNotShown(105_000L, 0L, true, 0, 0))
     }
+
+    // Map ball-failure banner (v1.0.13 F5).
+
+    @Test
+    fun banner_notMocking_hidden() {
+        assertFalse(shouldShowBallBanner(false, true, "WindowNotShown", 1000L, ""))
+    }
+
+    @Test
+    fun banner_ballOff_hidden() {
+        assertFalse(shouldShowBallBanner(true, false, "WindowNotShown", 1000L, ""))
+    }
+
+    @Test
+    fun banner_blankError_hidden() {
+        assertFalse(shouldShowBallBanner(true, true, "   ", 1000L, ""))
+    }
+
+    @Test
+    fun banner_dismissedSameFailure_hidden() {
+        val key = ballBannerKey("WindowNotShown", 1000L)
+        assertFalse(shouldShowBallBanner(true, true, "WindowNotShown", 1000L, key))
+    }
+
+    @Test
+    fun banner_freshFailure_shown() {
+        assertTrue(shouldShowBallBanner(true, true, "WindowNotShown", 1000L, ""))
+        assertTrue(
+            shouldShowBallBanner(
+                true, true, "WindowNotShown", 1000L,
+                ballBannerKey("Other error", 900L)
+            )
+        )
+    }
+
+    @Test
+    fun banner_sameWordsNewTime_shown() {
+        // Same text recorded again is a new failure:
+        // dismissing the old one must not swallow it.
+        val oldKey = ballBannerKey("WindowNotShown", 1000L)
+        assertTrue(shouldShowBallBanner(true, true, "WindowNotShown", 2000L, oldKey))
+    }
 }

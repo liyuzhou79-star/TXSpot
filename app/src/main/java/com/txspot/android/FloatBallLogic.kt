@@ -112,6 +112,36 @@ fun shouldShowBallVendorHint(
 }
 
 /**
+ * Key for one recorded ball failure, for the map
+ * banner's dismiss (v1.0.13 F5): the error text plus
+ * when it was recorded, so dismissing one failure does
+ * not swallow the next one — even the same words
+ * recorded again count as new.
+ */
+fun ballBannerKey(error: String, errorAtMillis: Long): String =
+    "$errorAtMillis|$error"
+
+/**
+ * Should the map show the "ball failed" banner
+ * (v1.0.13 F5)? Only while a feed is running, the ball
+ * switch is on, and a failure is recorded — and not
+ * when the user already dismissed this exact failure.
+ * A feed that stopped, a switch the user turned off,
+ * or a dismissed failure all hide it; a new failure
+ * (new text or new time) brings it back.
+ */
+fun shouldShowBallBanner(
+    mocking: Boolean,
+    ballEnabled: Boolean,
+    error: String,
+    errorAtMillis: Long,
+    dismissedKey: String
+): Boolean {
+    if (!mocking || !ballEnabled || error.isBlank()) return false
+    return dismissedKey != ballBannerKey(error, errorAtMillis)
+}
+
+/**
  * Backstop for the 1.5 s show check (v1.0.10 F3): the
  * feed can start while the screen is off (a timer
  * firing at night), and nothing lays out then — the

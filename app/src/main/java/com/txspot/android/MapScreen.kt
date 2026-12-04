@@ -23,6 +23,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +62,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -243,6 +246,17 @@ fun MapScreen(
     var showWalkNameDialog by remember { mutableStateOf(false) }
     // Follow lock: the map center follows the pin.
     var followLocked by remember { mutableStateOf(false) }
+    // Ball-failure banner (v1.0.13 F5): why the ball
+    // did not show, refreshed on the 1-second tick
+    // while a feed is running; the banner only shows
+    // while mocking with the ball switch on.
+    var ballError by remember { mutableStateOf("") }
+    var ballErrorAt by remember { mutableStateOf(0L) }
+    var ballEnabled by remember { mutableStateOf(prefs.floatBallEnabled) }
+    var ballOverlayGranted by remember { mutableStateOf(canDrawOverlays(context)) }
+    // Which failure the user already dismissed, as
+    // "time|reason" — a new failure brings it back.
+    var ballBannerDismissedKey by remember { mutableStateOf("") }
     var walkConfigs by remember { mutableStateOf(prefs.walkConfigs()) }
     // A route walk waiting on the location permission dialog.
     var pendingRouteWalk by remember { mutableStateOf<PendingRouteWalk?>(null) }
@@ -484,6 +498,14 @@ fun MapScreen(
                 } else {
                     null
                 }
+                // Ball-failure banner (v1.0.13 F5): the
+                // service records why the ball did not
+                // show, so the map can say so while the
+                // user is staring at it.
+                ballError = prefs.floatBallLastError
+                ballErrorAt = prefs.floatBallLastErrorAtMillis
+                ballEnabled = prefs.floatBallEnabled
+                ballOverlayGranted = canDrawOverlays(context)
                 if (MockService.isMarksWalking) {
                     marksWalking = true
                     marksWalked = MockService.marksCovered
@@ -1630,6 +1652,96 @@ fun MapScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
             ) {
+                // Ball-failure banner (v1.0.13 F5): the ball
+                // failed while a feed is running, and the
+                // reason used to live only in Settings — the
+                // user staring at the map (follow on) saw
+                // nothing and had no way to fix it. Show the
+                // reason here, with a button straight to the
+                // switch that fixes it.
+                AnimatedVisibility(
+                    visible = shouldShowBallBanner(
+                        mocking, ballEnabled, ballError, ballErrorAt,
+                        ballBannerDismissedKey
+                    ),
+                    enter = fadeIn(animationSpec = tween(200)) +
+                        slideInVertically(animationSpec = tween(200)) { it / 2 },
+                    exit = fadeOut(animationSpec = tween(200)) +
+                        slideOutVertically(animationSpec = tween(200)) { it / 2 },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                ) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Filled.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.float_ball_banner_title),
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = ballError,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.End,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                // The fix depends on why it
+                                // failed: no overlay permission
+                                // goes to the overlay page; a
+                                // Meizu refusal goes to the
+                                // background pop-up page;
+                                // anything else has no page to
+                                // open, only dismiss.
+                                if (!ballOverlayGranted) {
+                                    Button(onClick = {
+                                        prefs.recordPermissionRequest(
+                                            AUDIT_PERMISSION_OVERLAY, null
+                                        )
+                                        try {
+                                            context.startActivity(
+                                                overlayPermissionIntent(context)
+                                            )
+                                        } catch (_: Exception) {
+                                        }
+                                    }) {
+                                        Text(stringResource(R.string.float_ball_open_permission))
+                                    }
+                                } else if (shouldShowBallVendorHint(
+                                        ballError,
+                                        Build.MANUFACTURER,
+                                        Build.DISPLAY
+                                    )
+                                ) {
+                                    Button(onClick = {
+                                        if (!openMeizuBackgroundPopupSettings(context)) {
+                                            toast(R.string.open_settings_failed)
+                                        }
+                                    }) {
+                                        Text(stringResource(R.string.float_ball_open_popup))
+                                    }
+                                }
+                                TextButton(onClick = {
+                                    ballBannerDismissedKey =
+                                        ballBannerKey(ballError, ballErrorAt)
+                                }) {
+                                    Text(stringResource(R.string.float_ball_banner_dismiss))
+                                }
+                            }
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
