@@ -150,3 +150,13 @@ fun replaceMockTimer(timers: List<MockTimer>, timer: MockTimer): List<MockTimer>
 
 fun removeMockTimer(timers: List<MockTimer>, id: String): List<MockTimer> =
     timers.filterNot { it.id == id }
+
+/**
+ * Pure: does this timer need re-arming after it fires? An
+ * exact alarm fires once — a daily timer has to be
+ * scheduled again for tomorrow, or it would only ever fire
+ * once. A one-off timer is spent (the receiver switches it
+ * off before firing), and a disabled timer never fires.
+ */
+fun needsRearmAfterFire(timer: MockTimer): Boolean =
+    timer.repeatDaily && timer.enabled

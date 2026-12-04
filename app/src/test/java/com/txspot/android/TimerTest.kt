@@ -118,4 +118,19 @@ class TimerTest {
         assertEquals(7, replaced[0].hour)
         assertEquals(1, removeMockTimer(list, "two").size)
     }
+
+    @Test
+    fun rearmAfterFire_dailyEnabled_needsRearm() {
+        assertTrue(needsRearmAfterFire(timerAt(8, 30, true)))
+    }
+
+    @Test
+    fun rearmAfterFire_oneOff_needsNoRearm() {
+        assertTrue(!needsRearmAfterFire(timerAt(8, 30, false)))
+    }
+
+    @Test
+    fun rearmAfterFire_dailyDisabled_needsNoRearm() {
+        assertTrue(!needsRearmAfterFire(timerAt(8, 30, true).copy(enabled = false)))
+    }
 }

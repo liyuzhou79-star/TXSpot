@@ -113,6 +113,19 @@ class MarksTest {
     }
 
     @Test
+    fun nextJumpIndex_singleMark_isNull() {
+        // One mark alone has nowhere to jump to: stop and
+        // ping-pong return null, which used to end the walk
+        // (finishMarks) right after the first dwell. The
+        // service now guards a single mark before stepping,
+        // so it keeps feeding instead. Loop is the exception:
+        // one mark loops to itself, which is also a feed.
+        assertNull(nextJumpIndex(0, 1, false, END_STOP))
+        assertNull(nextJumpIndex(0, 1, false, END_PINGPONG))
+        assertEquals(0 to false, nextJumpIndex(0, 1, false, END_LOOP))
+    }
+
+    @Test
     fun nextJumpIndex_pingpong_turnsAtBothEnds() {
         // Forward to the last mark, then turn and walk back.
         assertEquals(1 to true, nextJumpIndex(2, 3, false, END_PINGPONG))

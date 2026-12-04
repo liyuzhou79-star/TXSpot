@@ -194,6 +194,15 @@ class TimerReceiver : BroadcastReceiver() {
                     context.getString(R.string.timer_fired_stop)
                 )
             }
+
+            // An exact alarm fires once: a daily timer has to
+            // be re-armed for tomorrow, or it would only ever
+            // fire once. A one-off timer is spent (switched
+            // off above, and repeatDaily is false for it), so
+            // this branch never touches it.
+            if (needsRearmAfterFire(timer)) {
+                TimerScheduler.scheduleOne(context, timer)
+            }
         } catch (_: Exception) {
             // A timer firing must never crash the app.
         }

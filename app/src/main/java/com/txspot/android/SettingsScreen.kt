@@ -166,6 +166,29 @@ fun SettingsScreen(
         batteryWhitelisted = isBatteryWhitelisted(context)
         feedRunning = MockService.isRunning
         disguise = prefs.disguiseSettings()
+        // The speed / dwell capsules keep their own index
+        // state: re-derive it from the reloaded disguise, or
+        // the capsules show the old selection after the marks
+        // page changed the same knobs.
+        disguiseSpeedIndex = when (disguise.speedMps) {
+            SPEED_WALK_MPS -> 0
+            SPEED_BIKE_MPS -> 1
+            SPEED_CAR_MPS -> 2
+            else -> 3
+        }
+        disguiseCustomSpeedText =
+            if (disguiseSpeedIndex == 3) disguise.speedMps.toString() else ""
+        disguiseCustomSpeedError = false
+        disguiseDwellIndex = when (disguise.dwellSeconds) {
+            0 -> 0
+            5 -> 1
+            10 -> 2
+            30 -> 3
+            else -> 4
+        }
+        disguiseCustomDwellText =
+            if (disguiseDwellIndex == 4) disguise.dwellSeconds.toString() else ""
+        disguiseCustomDwellError = false
     }
 
     fun toast(res: Int) {

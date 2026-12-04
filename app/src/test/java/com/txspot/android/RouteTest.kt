@@ -115,6 +115,17 @@ class RouteTest {
     }
 
     @Test
+    fun nextRouteDistance_zeroLengthTotal_isNull() {
+        // A one-mark walk has nowhere to go: the smooth step
+        // rule returns null on a zero-length path. That null
+        // used to end the walk (finishMarks) a few seconds
+        // after the first dwell; the service now guards a
+        // single mark before stepping, so it keeps feeding.
+        assertNull(nextRouteDistance(0.0, 1.4, 1.0, 0.0, false))
+        assertNull(nextRouteDistance(0.0, 1.4, 1.0, 0.0, true))
+    }
+
+    @Test
     fun nextRouteDistance_endLoop_wraps() {
         val next = nextRouteDistance(990.0, 5.0, 10.0, 1000.0, true)
         assertEquals(40.0, next!!, 0.001)

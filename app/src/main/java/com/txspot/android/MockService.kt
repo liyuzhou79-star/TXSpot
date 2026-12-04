@@ -478,6 +478,22 @@ class MockService : Service() {
         fun fed(raw: LocationPoint): LocationPoint =
             if (jitterMeters > 0) jitterPoint(raw, jitterMeters, marksRandom) else raw
 
+        // One mark is not a walk: there is nowhere to go, so
+        // keep feeding that mark until the user stops it (or
+        // the auto-stop fires). Without this the walk
+        // "finishes" after the first dwell — both step rules
+        // return null on a zero-length path — and the mock
+        // feed stops altogether.
+        if (points.size < 2) {
+            point = fed(points[0])
+            MockManager.setLocation(this@MockService, point)
+            setMarksStatics(true, state.name, points, point, 0, 0.0, 0.0, state.legSpeedMps, disguise.moveMode, state.reversed, disguise.cornerArc)
+            persistMarksProgress(nowElapsed)
+            updateNotification()
+            handler.postDelayed(feedTask, 1000L)
+            return
+        }
+
         if (disguise.moveMode == MOVE_JUMP) {
             if (now < state.dwellUntilMillis) {
                 // Sitting on a mark: keep the step clock fresh,
