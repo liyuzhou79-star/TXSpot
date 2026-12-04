@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.fragment.app.FragmentActivity
 import com.txspot.android.ui.theme.TXSpotTheme
 
@@ -48,26 +49,32 @@ class MainActivity : FragmentActivity() {
         resumeLastState.value = intent.getBooleanExtra(EXTRA_RESUME_LAST, false)
         setContent {
             TXSpotTheme {
-                var screen by remember { mutableStateOf("home") }
+                // Navigation + edit modes are rememberSaveable
+                // (v1.0.21 F1): the manifest locks no
+                // orientation, so a rotation rebuilds this
+                // activity — plain remember dropped the user
+                // back to home and silently cancelled a route
+                // / marks / offline-region edit in progress.
+                var screen by rememberSaveable { mutableStateOf("home") }
                 // Route edit mode: long-pressing the map adds a
                 // stop to the draft route instead of moving the
                 // pin. Turned on from the route page's "add stops
                 // on the map" button; only lives for this run.
-                var routeEditMode by remember { mutableStateOf(false) }
+                var routeEditMode by rememberSaveable { mutableStateOf(false) }
                 // Marks edit mode: the same idea for multi-mark
                 // mode — a long-press adds a mark (up to 100)
                 // instead of moving the pin.
-                var marksEditMode by remember { mutableStateOf(false) }
+                var marksEditMode by rememberSaveable { mutableStateOf(false) }
                 // Offline region pick mode: tapping the map adds
                 // a point to the custom offline region instead
                 // of moving the pin (v1.0.8 F8).
-                var offlinePickMode by remember { mutableStateOf(false) }
+                var offlinePickMode by rememberSaveable { mutableStateOf(false) }
                 // Opening Settings from the marks page jumps
                 // straight to the disguise sub-page.
-                var settingsDisguise by remember { mutableStateOf(false) }
+                var settingsDisguise by rememberSaveable { mutableStateOf(false) }
                 // Opening Settings after drawing a region jumps
                 // straight to the offline sub-page.
-                var settingsOffline by remember { mutableStateOf(false) }
+                var settingsOffline by rememberSaveable { mutableStateOf(false) }
                 // A point picked on the Favorites / History page,
                 // handed to the home screen to move the pin (and
                 // maybe start mocking) when we navigate back.

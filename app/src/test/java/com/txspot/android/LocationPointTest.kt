@@ -28,4 +28,48 @@ class LocationPointTest {
         assertFalse(isValidPoint(LocationPoint(91.0, 0.0)))
         assertFalse(isValidPoint(LocationPoint(0.0, 181.0)))
     }
+
+    @Test
+    fun encodeDecodePointRoundTrip() {
+        val point = LocationPoint(1.344676123, 103.855987654)
+        assertEquals(point, decodeLocationPoint(encodeLocationPoint(point)))
+    }
+
+    @Test
+    fun decodePointBadTextIsNull() {
+        assertEquals(null, decodeLocationPoint(""))
+        assertEquals(null, decodeLocationPoint("1.0"))
+        assertEquals(null, decodeLocationPoint("abc,def"))
+        assertEquals(null, decodeLocationPoint("1.0,2.0,3.0"))
+    }
+
+    @Test
+    fun decodePointOutOfRangeIsNull() {
+        assertEquals(null, decodeLocationPoint("91.0,0.0"))
+        assertEquals(null, decodeLocationPoint("0.0,181.0"))
+    }
+
+    @Test
+    fun encodeDecodePointsRoundTrip() {
+        val points = listOf(
+            LocationPoint(1.1, 103.1),
+            LocationPoint(-33.8688, 151.2093),
+            LocationPoint(90.0, 180.0)
+        )
+        assertEquals(points, decodeLocationPoints(encodeLocationPoints(points)))
+    }
+
+    @Test
+    fun decodePointsSkipsBadSegments() {
+        assertEquals(
+            listOf(LocationPoint(1.0, 2.0)),
+            decodeLocationPoints("1.0,2.0;bad;91.0,0.0")
+        )
+    }
+
+    @Test
+    fun encodeDecodeEmptyPoints() {
+        assertEquals("", encodeLocationPoints(emptyList()))
+        assertEquals(emptyList<LocationPoint>(), decodeLocationPoints(""))
+    }
 }

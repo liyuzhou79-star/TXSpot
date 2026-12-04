@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,8 +98,10 @@ fun FavoritesScreen(
     var favorites by remember { mutableStateOf(prefs.favorites()) }
     var walkConfigs by remember { mutableStateOf(prefs.walkConfigs()) }
     // 0 = 座标 (one point), 1 = 路线 (a whole walk).
-    var tab by remember { mutableStateOf(0) }
-    var searchQuery by remember { mutableStateOf("") }
+    // Both survive a rotation (v1.0.21 F1): the tab and the
+    // search text are where the user was, not a reset.
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var renaming by remember { mutableStateOf<SavedPlace?>(null) }
     var renamingWalk by remember { mutableStateOf<WalkConfig?>(null) }
     // An action waiting on the "GPS may pause" confirm dialog.

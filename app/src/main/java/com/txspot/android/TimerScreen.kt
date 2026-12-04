@@ -40,15 +40,41 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import org.json.JSONObject
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+
+/**
+ * Saver for the timer being edited (v1.0.21 F1): the
+ * editor stays open across a rotation, on the same
+ * timer, instead of dropping back to the list.
+ */
+private val mockTimerStateSaver = Saver<MutableState<MockTimer?>, String>(
+    save = { it.value?.let { timer -> mockTimerToJson(timer).toString() } },
+    restore = { json ->
+        mutableStateOf(
+            json?.let {
+                runCatching { mockTimerFromJson(JSONObject(it)) }.getOrNull()
+            }
+        )
+    }
+)
+
+/** Saver for a picked point inside the editor (v1.0.21 F1). */
+private val locationPointStateSaver = Saver<MutableState<LocationPoint>, String>(
+    save = { encodeLocationPoint(it.value) },
+    restore = { mutableStateOf(decodeLocationPoint(it) ?: LocationPoint(0.0, 0.0)) }
+)
 
 /**
  * Timer list + add/edit. A timer fires from AlarmManager
@@ -62,8 +88,10 @@ fun TimerScreen(onBack: () -> Unit) {
     val prefs = remember { Prefs(context) }
 
     var timers by remember { mutableStateOf(prefs.timers()) }
-    var editor by remember { mutableStateOf<MockTimer?>(null) }
-    var creating by remember { mutableStateOf(false) }
+    var editor by rememberSaveable(stateSaver = mockTimerStateSaver) {
+        mutableStateOf<MockTimer?>(null)
+    }
+    var creating by rememberSaveable { mutableStateOf(false) }
 
     fun toast(res: Int) {
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
@@ -317,16 +345,22 @@ fun TimerEditorScreen(
 ) {
     val context = LocalContext.current
 
-    var action by remember { mutableStateOf(timer.action) }
+    // The editor's own inputs survive a rotation too
+    // (v1.0.21 F1): a half-typed name or a picked point
+    // must not vanish when the phone turns. The time
+    // picker is saveable inside Material 3 already.
+    var action by rememberSaveable { mutableStateOf(timer.action) }
     val timeState = rememberTimePickerState(
         initialHour = timer.hour,
         initialMinute = timer.minute,
         is24Hour = true
     )
-    var repeatDaily by remember { mutableStateOf(timer.repeatDaily) }
-    var name by remember { mutableStateOf(timer.name) }
-    var point by remember { mutableStateOf(if (timer.isStart) timer.point else defaultPoint) }
-    var showFavorites by remember { mutableStateOf(false) }
+    var repeatDaily by rememberSaveable { mutableStateOf(timer.repeatDaily) }
+    var name by rememberSaveable { mutableStateOf(timer.name) }
+    var point by rememberSaveable(stateSaver = locationPointStateSaver) {
+        mutableStateOf(if (timer.isStart) timer.point else defaultPoint)
+    }
+    var showFavorites by rememberSaveable { mutableStateOf(false) }
     var timePassed by remember { mutableStateOf(false) }
 
     // The "time already passed" warning clears the moment the

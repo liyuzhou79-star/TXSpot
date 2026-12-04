@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.21",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了一个转屏就丢页面的毛病：以前手机一转，正在看的页面直接回到首页——设置里改到一半、路线排到一半、收藏翻到一半，全得重来；现在转完手机还在原来那页，正在画的路线、标记、离线区域和编辑到一半的定时也都还在。",
+            "路线页和标记页没在走路时不再每秒刷新整个页面，闲置时更省电；开始走路后进度照常每秒动，停掉后卡片一秒内消失。",
+        ),
+        en = listOf(
+            "Fixed a rotation bug: turning the phone used to drop you back to the home screen — halfway through settings, arranging a route, or browsing favorites, everything had to be redone. The app now stays on the same page after a rotation, and a route, marks, offline region, or timer you were in the middle of editing is still there.",
+            "The route and marks pages no longer refresh the whole screen every second while idle, so they use less power when nothing is walking; once a walk starts the progress still moves every second, and the card disappears within a second of stopping.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.20",
         date = "2026-12-05",
         zh = listOf(

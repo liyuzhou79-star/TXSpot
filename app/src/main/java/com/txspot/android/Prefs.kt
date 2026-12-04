@@ -421,9 +421,13 @@ class Prefs(context: Context) {
 
     /**
      * Why the ball last failed to open (v1.0.7.1 hotfix).
-     * The ball switches itself off on any error so the
-     * service never retries into the same crash; this is
-     * the note it leaves behind. Empty = never failed.
+     * The failure only leaves this note behind: the
+     * switch is deliberately NOT touched (v1.0.8) — a
+     * failure is usually a fixable refusal, and the next
+     * tick retries it (backed off to 10 s), so switching
+     * the ball off would hide the fix behind a switch
+     * the user never touched. Empty = never failed (or
+     * the last open worked — showUnsafe clears it).
      */
     var floatBallLastError: String
         get() = prefs.getString("float_ball_last_error", "") ?: ""

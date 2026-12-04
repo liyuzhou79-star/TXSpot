@@ -134,9 +134,18 @@ fun MarksScreen(
 
     LaunchedEffect(Unit) {
         mockSelected = MockManager.isMockAppSelected(context)
+        // The tick only refreshes the walking progress
+        // card, so it only fires while a walk is running —
+        // or on the first tick after one stopped, so the
+        // card goes away instead of lingering (v1.0.21
+        // F2). Idle, the page does not recompose every
+        // second for nothing.
+        var wasWalking = false
         while (true) {
             delay(1000)
-            walkTick++
+            val nowWalking = MockService.isRouteWalking || MockService.isMarksWalking
+            if (nowWalking || wasWalking) walkTick++
+            wasWalking = nowWalking
         }
     }
 

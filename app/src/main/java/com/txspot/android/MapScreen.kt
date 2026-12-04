@@ -85,10 +85,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -195,6 +198,14 @@ fun openDevSettings(context: Context) {
     }
 }
 
+/** Saver for the hand-drawn offline region (v1.0.21 F1):
+ * the points survive a rotation, so a half-drawn region
+ * is not lost when the pick mode itself is restored. */
+private val offlinePointsSaver = Saver<MutableState<List<LocationPoint>>, String>(
+    save = { encodeLocationPoints(it.value) },
+    restore = { mutableStateOf(decodeLocationPoints(it)) }
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(
@@ -256,12 +267,16 @@ fun MapScreen(
     var ballOverlayGranted by remember { mutableStateOf(canDrawOverlays(context)) }
     // Which failure the user already dismissed, as
     // "time|reason" — a new failure brings it back.
-    var ballBannerDismissedKey by remember { mutableStateOf("") }
+    // Survives a rotation (v1.0.21 F1): a dismissed
+    // banner must not pop back up just because the
+    // phone turned.
+    var ballBannerDismissedKey by rememberSaveable { mutableStateOf("") }
     var walkConfigs by remember { mutableStateOf(prefs.walkConfigs()) }
     // A route walk waiting on the location permission dialog.
     var pendingRouteWalk by remember { mutableStateOf<PendingRouteWalk?>(null) }
     // The bottom sheet: collapsed it is one peek row.
-    var bottomExpanded by remember { mutableStateOf(false) }
+    // Survives a rotation (v1.0.21 F1).
+    var bottomExpanded by rememberSaveable { mutableStateOf(false) }
     // A Start tap that arrived before the permission came back.
     var pendingStart by remember { mutableStateOf<PendingPoint?>(null) }
     var pendingMarksWalk by remember { mutableStateOf<PendingMarksWalk?>(null) }
@@ -291,7 +306,12 @@ fun MapScreen(
     var draftMarks by remember { mutableStateOf(prefs.draftMarks()) }
     // The hand-drawn offline region: points tapped on the
     // map in offline pick mode, closed on confirm.
-    var offlinePoints by remember { mutableStateOf<List<LocationPoint>>(emptyList()) }
+    // Survives a rotation (v1.0.21 F1): the pick mode
+    // itself is saved in MainActivity, so the points
+    // already tapped must survive with it.
+    var offlinePoints by rememberSaveable(stateSaver = offlinePointsSaver) {
+        mutableStateOf<List<LocationPoint>>(emptyList())
+    }
     // Signature of the offline polygon currently drawn.
     // Plain refs, not snapshot state: the AndroidView update
     // block writes them outside composition.
