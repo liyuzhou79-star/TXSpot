@@ -8,7 +8,6 @@ import android.os.VibratorManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.RowScope
@@ -82,9 +81,11 @@ fun Modifier.pressable(onClick: () -> Unit): Modifier = composed {
     )
     this
         .scale(scale)
+        // No explicit indication: clickable's default is
+        // LocalIndication.current, so the Material 3 ripple
+        // stays exactly as it is.
         .clickable(
-            interactionSource = interactionSource,
-            indication = LocalIndication.current
+            interactionSource = interactionSource
         ) {
             hapticClick(context)
             onClick()
