@@ -93,8 +93,10 @@ class SavedPlaceTest {
         val one = addFrequentPlace(emptyList(), place("a", 39.9042, 116.4074))!!
         assertTrue(isFrequentPlace(one, LocationPoint(39.9042, 116.4074)))
         assertFalse(isFrequentPlace(one, LocationPoint(31.2304, 121.4737)))
-        // Same coordinates, different name: still the same place.
-        assertTrue(isFrequentPlace(one, LocationPoint(39.904201, 116.407401)))
+        // Differs only past the 6th decimal: still the same place.
+        assertTrue(isFrequentPlace(one, LocationPoint(39.9042001, 116.4074001)))
+        // One 6th-decimal step away: a different place.
+        assertFalse(isFrequentPlace(one, LocationPoint(39.904201, 116.407401)))
     }
 
     @Test
