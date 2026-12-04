@@ -72,8 +72,12 @@ dependencies {
     implementation(composeBom)
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.2")
-    // Float ball: its ComposeView needs a saved-state owner of its own.
-    implementation("androidx.savedstate:savedstate:1.2.1")
+    // Float ball: its ComposeView needs view-tree owners of its own.
+    // They live in the -ktx artifacts; the transitive copies that
+    // come with activity-compose are implementation-scoped, so the
+    // app cannot see them without these direct dependencies.
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.savedstate:savedstate-ktx:1.2.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")

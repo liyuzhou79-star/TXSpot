@@ -70,11 +70,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.compositionContext
-import androidx.lifecycle.ViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.ViewTreeSavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -218,8 +218,8 @@ class FloatBallManager(
         owner = ballOwner
         val rec = Recomposer(AndroidUiDispatcher.Main)
         recomposer = rec
-        ViewTreeLifecycleOwner.set(view, ballOwner)
-        ViewTreeSavedStateRegistryOwner.set(view, ballOwner)
+        view.setViewTreeLifecycleOwner(ballOwner)
+        view.setViewTreeSavedStateRegistryOwner(ballOwner)
         view.compositionContext = rec
         view.setContent {
             TXSpotTheme {
