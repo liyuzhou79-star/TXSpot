@@ -198,16 +198,44 @@ private class BallLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner {
 
     /**
      * Attach the saved-state registry while the lifecycle
-     * is still INITIALIZED. Without this the registry is
-     * never restored, and the first composition throws
+     * is still INITIALIZED. Attach alone does NOT
+     * restore anything — it only hangs the Recreator
+     * observer and the save hooks on the lifecycle, and
+     * `isRestored` stays false. The restore is a
+     * separate step ([performRestore]); without it the
+     * first thing that consumes restored state throws
      * IllegalStateException out of
-     * consumeRestoredStateForKey — that uncaught throw in
-     * the recomposer killed the whole process on v1.0.7,
-     * and START_STICKY restarted the service straight
-     * into the same crash, so the app could not be opened
-     * at all. Must run before any lifecycle event.
+     * consumeRestoredStateForKey — that uncaught throw
+     * in the recomposer killed the whole process on
+     * v1.0.7, and START_STICKY restarted the service
+     * straight into the same crash, so the app could
+     * not be opened at all. Must run before any
+     * lifecycle event.
      */
     fun attachSavedState() = savedStateRegistryController.performAttach()
+
+    /**
+     * Restore the saved-state registry: the step
+     * v1.0.7.1 forgot. `performAttach` only registers;
+     * nothing is restored until this runs, and the
+     * registry's `isRestored` stays false — so the
+     * Recreator (which consumes its key the moment
+     * ON_CREATE is dispatched) and the first
+     * composition's SaveableStateRegistry both throw
+     * "You can consumeRestoredStateForKey only after
+     * super.onCreate of corresponding component". That
+     * was the ball's failure on every version up to
+     * v1.0.19: the ball never showed at all, and the
+     * 10 s retry failed the same way every time (v1.0.20
+     * F2). The ball has no old state to restore, so
+     * null — the same as a fresh Activity's
+     * savedInstanceState. Must run after
+     * [attachSavedState] and BEFORE the ON_CREATE
+     * dispatch: the controller refuses to restore once
+     * the lifecycle is STARTED, and the Recreator
+     * consumes its key during ON_CREATE itself.
+     */
+    fun performRestore() = savedStateRegistryController.performRestore(null)
 }
 
 /**
@@ -351,10 +379,24 @@ class FloatBallManager(
         tabOnLeft = anchorX + containerPx / 2 < screenW / 2
         val view = ComposeView(service)
         val ballOwner = BallLifecycleOwner()
-        // Owners first, lifecycle to RESUMED second, content
-        // last: the first composition must run after the
-        // saved-state registry is restored, or it throws.
+        // Owners first, restore second, lifecycle to
+        // RESUMED third, content last: the first
+        // composition must run after the saved-state
+        // registry is restored, or it throws. The order
+        // is load-bearing (v1.0.20 F2): attach only
+        // registers — performRestore(null) is what flips
+        // isRestored, and it must land after attach and
+        // BEFORE the ON_CREATE dispatch, because the
+        // Recreator consumes its key the moment ON_CREATE
+        // fires and the controller refuses to restore
+        // once the lifecycle is STARTED. v1.0.7.1 added
+        // the attach and stopped there, so every version
+        // up to 1.0.19 threw
+        // "consumeRestoredStateForKey only after
+        // super.onCreate" on the very first show and the
+        // ball never appeared.
         ballOwner.attachSavedState()
+        ballOwner.performRestore()
         view.setViewTreeLifecycleOwner(ballOwner)
         view.setViewTreeSavedStateRegistryOwner(ballOwner)
         view.setViewTreeViewModelStoreOwner(BallViewModelStoreOwner())

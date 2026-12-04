@@ -160,3 +160,41 @@ fun removeMockTimer(timers: List<MockTimer>, id: String): List<MockTimer> =
  */
 fun needsRearmAfterFire(timer: MockTimer): Boolean =
     timer.repeatDaily && timer.enabled
+
+/**
+ * The point a timer stores. A start timer keeps its
+ * point; a stop timer has no point of its own — it stops
+ * whatever is running — so it stores (0.0, 0.0), the
+ * value the MockTimer docs already promise for stop
+ * timers. The old save wrote the map's last point into
+ * stop timers, a place they never go to (v1.0.20 F1).
+ */
+fun timerStoredPoint(action: String, point: LocationPoint): LocationPoint =
+    if (action == TIMER_ACTION_STOP) LocationPoint(0.0, 0.0) else point
+
+/**
+ * The title a timer shows in the list and the editor bar.
+ * A typed name wins. A blank name falls back to the point
+ * for a start timer — that is where it will start — and
+ * to the stop text for a stop timer, which has no point.
+ * A name that is exactly the stored point's coordinates,
+ * cut to 20 chars the way the old save wrote it, is the
+ * old fallback's writing, not a typed name, so it falls
+ * back too: old stop timers titled with coordinates
+ * straighten themselves out without being re-saved.
+ */
+fun timerTitleName(
+    name: String,
+    action: String,
+    point: LocationPoint,
+    stopText: String
+): String {
+    val trimmed = name.trim()
+    if (trimmed.isNotEmpty() &&
+        (action == TIMER_ACTION_START ||
+            trimmed != formatPoint(point).take(20))
+    ) {
+        return trimmed
+    }
+    return if (action == TIMER_ACTION_START) formatPoint(point) else stopText
+}

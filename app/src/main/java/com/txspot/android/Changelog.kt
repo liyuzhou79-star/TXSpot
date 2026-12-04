@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.20",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了悬浮球从来没出现过的大毛病：球的界面在恢复顺序上少了一步，第一次打开就直接报错、每 10 秒重试也一样失败——现在顺序补上了，正在模拟时球会飘出来，点球能暂停、展开菜单、结束模拟。",
+            "修了停止定时全顶着一串坐标当名字的小毛病：以前选「停止模拟」时没地方起名，列表里每个停止定时都显示一串它根本不会去的坐标；现在停止定时默认就叫「停止模拟」，也可以自己起名字；以前已经写坏的、标题是坐标的停止定时不用重新保存，标题自己就正过来了。",
+        ),
+        en = listOf(
+            "Fixed the big one — the floating ball never appeared at all: a step was missing in the ball's restore order, so the very first open failed and every 10-second retry failed the same way. With the order fixed, the ball now floats up while mocking, and tapping it pauses, opens the menu, or ends the feed.",
+            "Fixed a small naming glitch: stop timers used to show a string of coordinates as their title, even though a stop timer never goes anywhere — there was nowhere to name one. A stop timer is now called “Stop mocking” by default and can be given a name; old stop timers titled with coordinates straighten themselves out without being re-saved.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.19",
         date = "2026-12-05",
         zh = listOf(

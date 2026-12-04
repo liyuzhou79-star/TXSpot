@@ -133,4 +133,72 @@ class TimerTest {
     fun rearmAfterFire_dailyDisabled_needsNoRearm() {
         assertTrue(!needsRearmAfterFire(timerAt(8, 30, true).copy(enabled = false)))
     }
+
+    // v1.0.20 F1: a stop timer has no point of its own —
+    // it stops whatever is running — so it stores
+    // (0.0, 0.0), the value the MockTimer docs promise.
+    @Test
+    fun storedPoint_stop_isZero() {
+        assertEquals(
+            LocationPoint(0.0, 0.0),
+            timerStoredPoint(TIMER_ACTION_STOP, LocationPoint(31.2, 121.4))
+        )
+    }
+
+    @Test
+    fun storedPoint_start_keepsPoint() {
+        val point = LocationPoint(31.2, 121.4)
+        assertEquals(point, timerStoredPoint(TIMER_ACTION_START, point))
+    }
+
+    @Test
+    fun titleName_blankStart_isCoordinates() {
+        val point = LocationPoint(31.2, 121.4)
+        assertEquals(
+            formatPoint(point),
+            timerTitleName("", TIMER_ACTION_START, point, "停止模拟")
+        )
+    }
+
+    @Test
+    fun titleName_blankStop_isStopText() {
+        val point = LocationPoint(31.2, 121.4)
+        assertEquals(
+            "停止模拟",
+            timerTitleName("", TIMER_ACTION_STOP, point, "停止模拟")
+        )
+    }
+
+    @Test
+    fun titleName_typedName_wins() {
+        val point = LocationPoint(31.2, 121.4)
+        assertEquals(
+            "收工",
+            timerTitleName("收工", TIMER_ACTION_STOP, point, "停止模拟")
+        )
+    }
+
+    // The old save wrote the point's coordinates as the
+    // stop timer's name; that writing is recognised and
+    // falls back, so old stop timers straighten out
+    // without being re-saved.
+    @Test
+    fun titleName_oldCoordinateNameOnStop_isStopText() {
+        val point = LocationPoint(31.2, 121.4)
+        val oldName = formatPoint(point).take(20)
+        assertEquals(
+            "停止模拟",
+            timerTitleName(oldName, TIMER_ACTION_STOP, point, "停止模拟")
+        )
+    }
+
+    @Test
+    fun titleName_oldCoordinateNameOnStart_stays() {
+        val point = LocationPoint(31.2, 121.4)
+        val oldName = formatPoint(point).take(20)
+        assertEquals(
+            oldName,
+            timerTitleName(oldName, TIMER_ACTION_START, point, "停止模拟")
+        )
+    }
 }

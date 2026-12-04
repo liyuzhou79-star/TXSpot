@@ -275,7 +275,9 @@ fun TimerRow(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = timer.name.ifBlank { formatPoint(timer.point) },
+                    text = timerTitleName(
+                        timer.name, timer.action, timer.point, actionText
+                    ),
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
@@ -341,18 +343,27 @@ fun TimerEditorScreen(
     }
 
     fun save() {
-        val finalName = name.trim().ifBlank { formatPoint(point) }.take(20)
+        // A stop timer has no point of its own: store
+        // (0, 0) and title it with the stop text, not the
+        // map's last point (v1.0.20 F1).
+        val stopText = context.getString(R.string.timer_action_stop)
+        val storedPoint = timerStoredPoint(action, point)
+        val finalName = if (action == TIMER_ACTION_STOP) {
+            timerTitleName(name, action, timer.point, stopText)
+        } else {
+            name.trim().ifBlank { formatPoint(point) }
+        }.take(20)
         val candidate = if (isNew) {
             newMockTimer(
-                finalName, point, action,
+                finalName, storedPoint, action,
                 timeState.hour, timeState.minute, repeatDaily,
                 System.currentTimeMillis()
             )
         } else {
             timer.copy(
                 name = finalName,
-                latitude = point.latitude,
-                longitude = point.longitude,
+                latitude = storedPoint.latitude,
+                longitude = storedPoint.longitude,
                 action = action,
                 hour = timeState.hour,
                 minute = timeState.minute,
@@ -378,7 +389,10 @@ fun TimerEditorScreen(
                     title = {
                         Text(
                             if (isNew) stringResource(R.string.add_timer)
-                            else timer.name.ifBlank { formatPoint(timer.point) }
+                            else timerTitleName(
+                                timer.name, timer.action, timer.point,
+                                stringResource(R.string.timer_action_stop)
+                            )
                         )
                     },
                     navigationIcon = {
@@ -545,6 +559,28 @@ fun TimerEditorScreen(
                                 }
                             }
                         }
+                    }
+                }
+                // A stop timer used to have nowhere to be
+                // named at all: the name field only showed
+                // for start timers, so every stop timer fell
+                // back to coordinates (v1.0.20 F1). Same
+                // field, same state, only shown for stop
+                // timers — the start layout is untouched.
+                if (action == TIMER_ACTION_STOP) {
+                    item {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text(stringResource(R.string.timer_name_hint)) },
+                            placeholder = {
+                                Text(stringResource(R.string.timer_action_stop))
+                            },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 24.dp)
+                        )
                     }
                 }
                 item {
