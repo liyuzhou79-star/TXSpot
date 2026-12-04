@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.29",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了一个转屏丢进度的小毛病：更新后第一次打开，条款弹窗里读了几秒、勾了同意、走到第二步，转一下手机就得重来。现在转屏后倒计时接着数、勾还在、第二步也不用重进。",
+            "逐页扫查了一轮，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed a small rotation bug: after an update, the terms popup lost its progress when rotating the phone — the reading countdown restarted and the checkbox cleared. The countdown now resumes and the step stays put.",
+            "Swept every page once more; nothing else new turned up."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.28",
         date = "2026-12-05",
         zh = listOf(

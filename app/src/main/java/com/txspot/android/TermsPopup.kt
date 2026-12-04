@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +47,7 @@ import java.util.Locale
  */
 @Composable
 fun TermsPopup(onDone: () -> Unit) {
-    var step by remember { mutableIntStateOf(0) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
     Dialog(
         onDismissRequest = {},
         properties = DialogProperties(
@@ -82,8 +83,8 @@ fun TermsPopup(onDone: () -> Unit) {
 @Composable
 private fun TermsStep(onAgreed: () -> Unit) {
     val scrollState = rememberScrollState()
-    var secondsLeft by remember { mutableIntStateOf(5) }
-    var agreed by remember { mutableStateOf(false) }
+    var secondsLeft by rememberSaveable { mutableIntStateOf(5) }
+    var agreed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (secondsLeft > 0) {
             delay(1000)
