@@ -317,7 +317,7 @@ private fun OfflinePackageRow(
     val status = state?.status ?: OfflinePackageStatus.NOT_DOWNLOADED
     val downloaded = state?.downloadedTiles ?: 0L
     val total = state?.totalTiles ?: 0L
-    val percent = if (total > 0) ((downloaded * 100) / total).toInt().coerceIn(0, 100)
+    val percent = if (total > 0) ((downloaded * 100) / total).toInt().coerceIn(0, 100) else 0
     val progress by animateFloatAsState(
         targetValue = if (total > 0) {
             (downloaded.toFloat() / total).coerceIn(0f, 1f)
