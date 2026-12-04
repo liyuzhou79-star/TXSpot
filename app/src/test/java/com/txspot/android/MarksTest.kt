@@ -397,6 +397,24 @@ class MarksTest {
     }
 
     @Test
+    fun marksWalkProgress_singleMark_hasNoProgress() {
+        // One mark is not a walk: it feeds forever and
+        // never finishes, so there is no bar to draw
+        // (v1.0.19 F1) — null means "hide the bar".
+        assertNull(marksWalkProgress(0, 1))
+        assertNull(marksWalkProgress(0, 0))
+    }
+
+    @Test
+    fun marksWalkProgress_fractionsAndClamp() {
+        assertEquals(1f / 3f, marksWalkProgress(0, 3)!!, 0.001f)
+        assertEquals(2f / 3f, marksWalkProgress(1, 3)!!, 0.001f)
+        assertEquals(1f, marksWalkProgress(2, 3)!!, 0.001f)
+        assertEquals(1f, marksWalkProgress(9, 3)!!, 0.001f)
+        assertEquals(0f, marksWalkProgress(-2, 3)!!, 0.001f)
+    }
+
+    @Test
     fun headingMarkIndex_forwardAndReversed() {
         val points = listOf(
             LocationPoint(0.0, 0.0),

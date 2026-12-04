@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.19",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了标记页一个小显示毛病：只放一个点就开始走路时，走路卡片上的进度条从第一秒就是满的，看着像已经走完了——其实一个点不是走路，它会一直喂下去、永远走不完；现在一个点走路时不画进度条了，只留「第几个点」那行字和停止按钮。放两个点以上走路时进度条照常显示。",
+        ),
+        en = listOf(
+            "Fixed a small display glitch on the multi-mark page: starting a walk with just one mark showed a full progress bar from the first second, as if the walk were already done — but one mark is not a walk, it keeps feeding forever and never finishes. With a single mark the card now shows only the “mark N of M” line and the stop button, no bar. Walks with two or more marks still show the bar as before.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.18",
         date = "2026-12-05",
         zh = listOf(

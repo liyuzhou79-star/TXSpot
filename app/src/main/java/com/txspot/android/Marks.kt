@@ -660,3 +660,20 @@ fun headingMarkIndex(
         distances.size - 1
     }
 }
+
+/**
+ * Walking progress for the marks page card (v1.0.19
+ * F1): which fraction of the walk is done, from the
+ * 0-based index of the mark being walked to. Null when
+ * there is no progress to measure — a single mark is
+ * not a walk (MockService feeds it forever, it never
+ * finishes), so drawing a bar there would sit at 100%
+ * from the first second and claim the walk is done.
+ * Same shape as Routes.routeProgressFraction, which
+ * fixed the same class of lie on the route page
+ * (v1.0.13 F3). Pure, unit-tested.
+ */
+fun marksWalkProgress(index: Int, total: Int): Float? {
+    if (total < 2) return null
+    return ((index + 1).toFloat() / total).coerceIn(0f, 1f)
+}

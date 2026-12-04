@@ -313,15 +313,20 @@ fun MarksScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp)
                             )
-                            LinearProgressIndicator(
-                                progress = {
-                                    ((walkIndex + 1).toFloat() / walkStops.size)
-                                        .coerceIn(0f, 1f)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 12.dp)
-                            )
+                            // One mark is not a walk: it feeds
+                            // forever and never finishes, so a
+                            // progress bar there would sit at
+                            // 100% from the first second and
+                            // claim the walk is done (v1.0.19
+                            // F1). No bar, only the station line.
+                            marksWalkProgress(walkIndex, walkStops.size)?.let { fraction ->
+                                LinearProgressIndicator(
+                                    progress = { fraction },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp)
+                                )
+                            }
                             OutlinedButton(
                                 onClick = ::stopWalk,
                                 modifier = Modifier
