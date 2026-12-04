@@ -2157,7 +2157,10 @@ fun CoordinateDialog(
             Column {
                 OutlinedTextField(
                     value = latText,
-                    onValueChange = { latText = it },
+                    onValueChange = {
+                        latText = it
+                        error = false
+                    },
                     label = { Text(stringResource(R.string.latitude)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -2166,7 +2169,10 @@ fun CoordinateDialog(
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = lonText,
-                    onValueChange = { lonText = it },
+                    onValueChange = {
+                        lonText = it
+                        error = false
+                    },
                     label = { Text(stringResource(R.string.longitude)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -2244,7 +2250,10 @@ fun AutoStopDialog(
                         "5 $minutesLabel" to (selected == 1),
                         "10 $minutesLabel" to (selected == 2)
                     ),
-                    onSelect = { index -> selected = index }
+                    onSelect = { index ->
+                        selected = index
+                        error = false
+                    }
                 )
                 Spacer(Modifier.height(8.dp))
                 CapsuleRow(
@@ -2253,12 +2262,18 @@ fun AutoStopDialog(
                         "60 $minutesLabel" to (selected == 4),
                         stringResource(R.string.auto_stop_custom) to (selected == 5)
                     ),
-                    onSelect = { index -> selected = index + 3 }
+                    onSelect = { index ->
+                        selected = index + 3
+                        error = false
+                    }
                 )
                 if (selected == 5) {
                     OutlinedTextField(
                         value = customText,
-                        onValueChange = { customText = it },
+                        onValueChange = {
+                            customText = it
+                            error = false
+                        },
                         label = { Text(stringResource(R.string.auto_stop_minutes)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,

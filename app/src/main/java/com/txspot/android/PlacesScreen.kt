@@ -785,7 +785,10 @@ fun NamePlaceDialog(
             Column {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = {
+                        name = it
+                        error = false
+                    },
                     placeholder = { Text(stringResource(R.string.place_name_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()

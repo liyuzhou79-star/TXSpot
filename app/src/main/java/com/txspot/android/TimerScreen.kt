@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -325,6 +326,15 @@ fun TimerEditorScreen(
     var point by remember { mutableStateOf(if (timer.isStart) timer.point else defaultPoint) }
     var showFavorites by remember { mutableStateOf(false) }
     var timePassed by remember { mutableStateOf(false) }
+
+    // The "time already passed" warning clears the moment the
+    // user fixes the input (v1.0.18 F1): a new time, a switch
+    // to daily repeat, or a switch to "stop" all make the old
+    // warning stale. Without this it stayed on screen until
+    // the next save tap, even after the time was fine.
+    LaunchedEffect(timeState.hour, timeState.minute, repeatDaily, action) {
+        timePassed = false
+    }
 
     fun toast(res: Int) {
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()

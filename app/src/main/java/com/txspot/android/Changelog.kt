@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.18",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了四处「报错红字改对了也不消失」的小毛病：输坐标时纬度／经度写错、自动停止里自定义分钟写错、收藏起名时名字为空或太长、一次性定时选了已经过去的时间——点确认后红字都出来了，但改对输入后红字还留在屏幕上，要再点一次确认才消失；现在改对的那一刻红字就自己消失了。",
+        ),
+        en = listOf(
+            "Fixed four spots where an error message stayed on screen after the input was corrected: a wrong latitude/longitude in the coordinates dialog, a bad custom minutes value for auto-stop, an empty or too-long name when naming a favorite, and a one-off timer set to a time that already passed. The warning used to linger until the next confirm tap even after the input was fixed; it now clears the moment the input is corrected.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.17",
         date = "2026-12-05",
         zh = listOf(
