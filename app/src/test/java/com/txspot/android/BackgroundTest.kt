@@ -17,7 +17,7 @@ class BackgroundTest {
                 LocationPoint(39.9042, 116.4074),
                 LocationPoint(39.9142, 116.4174)
             ),
-            distance, 1.39, false, now
+            distance, 1.39, END_STOP, false, now
         )
 
     @Test
