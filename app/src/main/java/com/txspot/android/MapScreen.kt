@@ -1714,6 +1714,11 @@ fun MapScreen(
                                                 overlayPermissionIntent(context)
                                             )
                                         } catch (_: Exception) {
+                                            // A button that does
+                                            // nothing and says
+                                            // nothing looks broken
+                                            // (v1.0.15 F2).
+                                            toast(R.string.open_settings_failed)
                                         }
                                     }) {
                                         Text(stringResource(R.string.float_ball_open_permission))
@@ -2060,6 +2065,9 @@ fun MapScreen(
                     try {
                         context.startActivity(batteryWhitelistIntent(context))
                     } catch (_: Exception) {
+                        // A button that does nothing and says
+                        // nothing looks broken (v1.0.15 F2).
+                        toast(R.string.open_settings_failed)
                     }
                 }) {
                     Text(stringResource(R.string.background_guide_open))

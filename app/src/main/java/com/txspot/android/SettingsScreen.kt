@@ -383,22 +383,66 @@ fun SettingsScreen(
         prefs.saveDisguiseSettings(next)
     }
 
-    /** Move staged tiles into the live cache, if any. */
+    /**
+     * Move staged tiles into the live cache, if any
+     * (v1.0.15 F3). The old code did this on the main
+     * thread: a backup carrying tiles can be hundreds
+     * of MB, so the import froze the screen — and a
+     * failure mid-copy crashed the app after the live
+     * cache was already deleted. Now the move runs on
+     * Dispatchers.IO, staged -> temp dir first, then a
+     * swap, so a failed copy leaves the live cache
+     * untouched and only says so with a toast. The
+     * temp and backup dirs sit next to the live cache
+     * (same parent), so the renames never cross a
+     * filesystem boundary.
+     */
     fun applyPendingTiles() {
         val staged = pendingTilesDir ?: return
         pendingTilesDir = null
-        if (staged.exists() && staged.listFiles()?.isNotEmpty() == true) {
-            val target = osmdroidCacheDir(context)
-            target.deleteRecursively()
-            staged.copyRecursively(target)
+        ioScope.launch(Dispatchers.IO) {
+            try {
+                if (staged.exists() && staged.listFiles()?.isNotEmpty() == true) {
+                    val target = osmdroidCacheDir(context)
+                    val tmpTarget = File(context.filesDir, "osmdroid-import-tmp")
+                    val backupTarget = File(context.filesDir, "osmdroid-import-backup")
+                    tmpTarget.deleteRecursively()
+                    backupTarget.deleteRecursively()
+                    staged.copyRecursively(tmpTarget)
+                    if (target.exists() && !target.renameTo(backupTarget)) {
+                        throw IllegalStateException("tile swap failed")
+                    }
+                    if (!tmpTarget.renameTo(target)) {
+                        // Put the old cache back: the toast
+                        // below promises it is untouched.
+                        backupTarget.renameTo(target)
+                        throw IllegalStateException("tile swap failed")
+                    }
+                    backupTarget.deleteRecursively()
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    toast(R.string.backup_import_failed)
+                }
+            } finally {
+                staged.deleteRecursively()
+                withContext(Dispatchers.Main) {
+                    cacheMb = formatCacheMb(dirSizeBytes(osmdroidCacheDir(context)))
+                    backupCacheBytes = dirSizeBytes(osmdroidCacheDir(context))
+                }
+            }
         }
-        staged.deleteRecursively()
     }
 
     /** Drop staged tiles without applying them (import cancelled). */
     fun discardPendingTiles() {
-        pendingTilesDir?.deleteRecursively()
+        val staged = pendingTilesDir ?: return
         pendingTilesDir = null
+        // Deleting staged tiles can also be hundreds of
+        // MB — off the main thread too (v1.0.15 F3).
+        ioScope.launch(Dispatchers.IO) {
+            staged.deleteRecursively()
+        }
     }
 
     /** Merge an imported backup in, then refresh what this page shows. */
@@ -736,14 +780,21 @@ fun SettingsScreen(
                             // bare startActivity crashes with
                             // ActivityNotFoundException on a ROM
                             // that has no page for this action.
+                            // And when no page opens, say so
+                            // instead of going quiet (v1.0.15
+                            // F2): a button that does nothing
+                            // and says nothing looks broken.
                             try {
                                 val intent = Intent(
                                     Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM
                                 )
                                 if (intent.resolveActivity(context.packageManager) != null) {
                                     context.startActivity(intent)
+                                } else {
+                                    toast(R.string.open_settings_failed)
                                 }
                             } catch (_: Exception) {
+                                toast(R.string.open_settings_failed)
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -815,6 +866,10 @@ fun SettingsScreen(
                         try {
                             context.startActivity(batteryWhitelistIntent(context))
                         } catch (_: Exception) {
+                            // A button that does nothing and
+                            // says nothing looks broken
+                            // (v1.0.15 F2).
+                            toast(R.string.open_settings_failed)
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -951,6 +1006,10 @@ fun SettingsScreen(
                             try {
                                 context.startActivity(overlayPermissionIntent(context))
                             } catch (_: Exception) {
+                                // A button that does nothing
+                                // and says nothing looks broken
+                                // (v1.0.15 F2).
+                                toast(R.string.open_settings_failed)
                             }
                         },
                         modifier = Modifier.fillMaxWidth()

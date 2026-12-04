@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.layout.Column
@@ -270,7 +271,8 @@ private enum class PinDialogMode { SET, CHANGE, VERIFY_OFF }
 /**
  * Open the system app-details page (v1.0.11 F5): the
  * page where the user flips any permission. Never
- * crashes if no app handles the intent.
+ * crashes if no app handles the intent — and says so
+ * instead of going quiet (v1.0.15 F2).
  */
 private fun openAppDetailsSettings(context: android.content.Context) {
     try {
@@ -279,8 +281,15 @@ private fun openAppDetailsSettings(context: android.content.Context) {
         }
         if (intent.resolveActivity(context.packageManager) != null) {
             context.startActivity(intent)
+        } else {
+            Toast.makeText(
+                context, R.string.open_settings_failed, Toast.LENGTH_SHORT
+            ).show()
         }
     } catch (_: Exception) {
+        Toast.makeText(
+            context, R.string.open_settings_failed, Toast.LENGTH_SHORT
+        ).show()
     }
 }
 

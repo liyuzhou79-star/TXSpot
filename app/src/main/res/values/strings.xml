@@ -335,6 +335,7 @@
     <string name="backup_imported">已导入 %1$d 项</string>
     <string name="backup_exported">已导出</string>
     <string name="backup_export_failed">导出失败，请重试</string>
+    <string name="backup_import_failed">导入地图失败，已保留原来的离线地图</string>
     <string name="settings_haptics_test">测试震动</string>
     <string name="settings_haptics_test_summary">点一下震两下，看看手机震动通不通</string>
     <string name="haptics_tested">震了两下，感觉到了吗</string>

@@ -335,6 +335,7 @@
     <string name="backup_imported">Imported %1$d items</string>
     <string name="backup_exported">Exported</string>
     <string name="backup_export_failed">Export failed. Please try again.</string>
+    <string name="backup_import_failed">Could not import the map tiles — your downloaded maps are untouched</string>
     <string name="settings_haptics_test">Test vibration</string>
     <string name="settings_haptics_test_summary">Tap to buzz twice and check vibration works</string>
     <string name="haptics_tested">Buzzed twice — did you feel it?</string>

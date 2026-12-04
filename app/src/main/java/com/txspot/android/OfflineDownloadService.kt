@@ -218,6 +218,16 @@ class OfflineDownloadService : Service() {
                 // within a second instead of never.
                 executor?.shutdownNow()
                 jobThread?.interrupt()
+                if (currentJob == null && deletingJob == null) {
+                    // No job is running: the service is not
+                    // in the foreground, so a service started
+                    // with startForegroundService would die
+                    // with ForegroundServiceDidNotStartInTime
+                    // about 5 s later (v1.0.15 F1). A running
+                    // job is already foreground and stops the
+                    // service itself when it winds down.
+                    stopSelf()
+                }
                 return START_NOT_STICKY
             }
             ACTION_DELETE -> {
@@ -287,6 +297,16 @@ class OfflineDownloadService : Service() {
         }
         if (!hasNetwork(this)) {
             toastMain(R.string.offline_no_network)
+            // The service was started with
+            // startForegroundService and never went
+            // foreground: without stopSelf it lingers
+            // and the system kills the app with
+            // ForegroundServiceDidNotStartInTime about
+            // 5 s later (v1.0.15 F1). The race is real:
+            // the UI checks the network before opening
+            // the level dialog, but the network can drop
+            // while the dialog is open.
+            stopSelf()
             return
         }
         currentJob = jobId

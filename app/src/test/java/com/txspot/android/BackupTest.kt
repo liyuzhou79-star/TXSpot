@@ -156,4 +156,49 @@ class BackupTest {
     fun zip_badInput_returnsNull() {
         assertNull(readBackupZip(ByteArrayInputStream("not a zip".toByteArray()), null))
     }
+
+    @Test
+    fun zip_siblingDirEntry_isRejected() {
+        // v1.0.15 F4: the old prefix check had no trailing
+        // separator, so an entry escaping to a sibling dir
+        // whose name merely starts with the target dir's
+        // name slipped through and wrote outside the cache.
+        val json = buildBackupJson(sampleData())
+        val outDir = File.createTempFile("out", "").let {
+            it.delete()
+            it.mkdir()
+            it
+        }
+        val evilDir = File(outDir.parentFile, outDir.name + "-evil")
+        val bytes = ByteArrayOutputStream().also { out ->
+            java.util.zip.ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry(BACKUP_JSON_NAME))
+                zip.write(json.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                zip.putNextEntry(java.util.zip.ZipEntry("tiles/../${outDir.name}-evil/x.txt"))
+                zip.write("evil".toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                zip.putNextEntry(java.util.zip.ZipEntry("tiles/good.txt"))
+                zip.write("good".toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        }.toByteArray()
+        assertEquals(json, readBackupZip(ByteArrayInputStream(bytes), outDir))
+        assertTrue(!evilDir.exists())
+        assertEquals("good", File(outDir, "good.txt").readText())
+        outDir.deleteRecursively()
+        evilDir.deleteRecursively()
+    }
+
+    @Test
+    fun parse_lastZoom_outOfRange_defaults_validKept() {
+        // v1.0.15 F4: a wild zoom from a crafted backup
+        // used to land straight in prefs.
+        val badLow = "{\"format\":\"txspot-backup\",\"version\":1,\"lastZoom\":-5.0}"
+        val badHigh = "{\"format\":\"txspot-backup\",\"version\":1,\"lastZoom\":9999.0}"
+        val good = "{\"format\":\"txspot-backup\",\"version\":1,\"lastZoom\":15.5}"
+        assertEquals(12.0, parseBackupJson(badLow)!!.lastZoom, 0.001)
+        assertEquals(12.0, parseBackupJson(badHigh)!!.lastZoom, 0.001)
+        assertEquals(15.5, parseBackupJson(good)!!.lastZoom, 0.001)
+    }
 }

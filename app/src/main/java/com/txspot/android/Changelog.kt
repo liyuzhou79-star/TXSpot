@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.15",
+        date = "2026-12-05",
+        zh = listOf(
+            "修了一个离线地图下载可能闪退的毛病：下载等级选好、点确认那一刻正好断网，App 以前会直接闪退，现在会老老实实停下来、说一句没网。",
+            "六处「去开启」按钮以前接不住时悄悄没反应（定时里的精确闹钟、后台常驻里的电池白名单和悬浮窗权限、地图底部的球提示、首次启动的电池引导、保护页里的系统设置），现在打不开都会说一声「打不开系统设置页」，不会再像按钮坏了一样。",
+            "备份导入改稳了：带地图的备份以前在主界面慢慢拷文件，界面会卡住，拷一半失败还会闪退、连已经下好的离线地图一起丢了；现在瓦片在后台慢慢搬，搬坏了只说一声、原来的地图还在。备份文件本身也收紧了两处：zip 里藏着的越界文件写不出去，备份里离谱的缩放值会被拦下来。",
+        ),
+        en = listOf(
+            "Fixed a crash in offline map downloads: if the network dropped in the exact moment between picking a quality and tapping confirm, the app used to crash outright. It now stops cleanly and says there is no network.",
+            "Six “open settings” buttons used to do nothing at all when the system page would not open (exact alarms in Timers, battery whitelist and overlay permission in Background, the ball banner on the map, the first-run battery guide, and the system settings buttons in App protection). They now say “Could not open system settings” instead of looking broken.",
+            "Backup import is steadier: a backup carrying map tiles used to copy files on the main thread, freezing the screen, and a failure halfway could crash the app and take the already-downloaded maps with it. Tiles now move in the background, and a failed move only says so — your downloaded maps stay put. The backup file itself is tightened too: out-of-bounds entries inside the zip cannot escape, and wild zoom values are rejected.",
+        ),
+    ),
+    ChangelogEntry(
         version = "1.0.14",
         date = "2026-12-05",
         zh = listOf(

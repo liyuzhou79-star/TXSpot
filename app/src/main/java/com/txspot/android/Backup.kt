@@ -149,7 +149,8 @@ fun parseBackupJson(json: String): BackupData? {
             draftMarks = decodeStopsArray(obj.optJSONArray("draftMarks")),
             settings = settings,
             lastPoint = lastPoint,
-            lastZoom = obj.optDouble("lastZoom", 12.0),
+            lastZoom = obj.optDouble("lastZoom", 12.0)
+                .takeIf { it in 2.0..19.0 } ?: 12.0,
             exportedAt = obj.optLong("exportedAt", 0L)
         )
     } catch (_: Exception) {
@@ -352,7 +353,14 @@ fun readBackupZip(input: InputStream, tilesTargetDir: File?): String? {
                     if (relative.isNotEmpty() && !name.endsWith("/")) {
                         val target = File(tilesTargetDir, relative)
                         // A zip entry must never escape the target dir.
-                        if (target.canonicalPath.startsWith(tilesTargetDir.canonicalPath)) {
+                        // The trailing separator matters (v1.0.15
+                        // F4): without it, a sibling dir whose name
+                        // merely starts with the target dir's name
+                        // passes the check.
+                        if (target.canonicalPath.startsWith(
+                                tilesTargetDir.canonicalPath + File.separator
+                            )
+                        ) {
                             target.parentFile?.mkdirs()
                             target.outputStream().use { out -> zip.copyTo(out) }
                         }
