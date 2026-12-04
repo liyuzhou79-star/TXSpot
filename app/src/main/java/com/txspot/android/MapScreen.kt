@@ -296,6 +296,67 @@ fun MapScreen(
         }
     }
 
+    // The process may have been killed while a feed was
+    // running: bring the persisted feed back so the home
+    // screen never shows "not started" for a feed that is
+    // supposed to be running. A feed the user stopped
+    // leaves no record behind, so this never revives one.
+    //
+    // A body-level local function, not inline in the
+    // effects: the same attempt runs at startup
+    // (LaunchedEffect Unit) and again when resumeLast
+    // flips true later — a tap on the feed-died
+    // notification while the activity is already alive
+    // (v1.0.9 F1).
+    fun attemptResume() {
+        if (!resumeLast && MockService.isRunning) return
+        if (!MockService.isRunning) {
+            when (val outcome = resumeFeedDetailed(context)) {
+                is ResumeOutcome.Resumed -> {
+                    mocking = true
+                    mockingSince = outcome.startedAtMillis
+                    if (resumeLast) {
+                        onResumeLastConsumed()
+                        toast(R.string.feed_resumed)
+                    }
+                }
+                is ResumeOutcome.GatesClosed -> {
+                    // A gate closed after the feed died: the
+                    // record is kept, so show the guide card
+                    // instead of a bare toast — but only when
+                    // the user actually asked to restart. A
+                    // quiet auto-resume stays quiet.
+                    if (resumeLast) {
+                        onResumeLastConsumed()
+                        resumeGateFailure = outcome.gates
+                    }
+                }
+                ResumeOutcome.NothingToResume,
+                ResumeOutcome.Failed -> {
+                    if (resumeLast) {
+                        onResumeLastConsumed()
+                        toast(R.string.feed_resume_failed)
+                    }
+                    // Nothing came back: if a record survived, the
+                    // feed died in the background (or its gates
+                    // closed). Say so after a short grace, unless
+                    // the feed comes back on its own meanwhile.
+                    if (prefs.activeMock() != null ||
+                        prefs.activeRouteWalk() != null ||
+                        prefs.activeMarksWalk() != null
+                    ) {
+                        scheduleFeedDiedCheck()
+                    }
+                }
+            }
+        } else if (resumeLast) {
+            // Already running (it restarted on its own): the
+            // restart request is satisfied.
+            onResumeLastConsumed()
+            mocking = true
+        }
+    }
+
     // System back while editing a route or marks leaves the
     // edit mode instead of closing the app; the banner has a
     // Done button too, but back is the handier way out.
@@ -332,64 +393,8 @@ fun MapScreen(
         routeWalking = MockService.isRouteWalking
         marksWalking = MockService.isMarksWalking
         // The process may have been killed while a feed was
-        // running: bring the persisted feed back so the home
-        // screen never shows "not started" for a feed that is
-        // supposed to be running. A feed the user stopped
-        // leaves no record behind, so this never revives one.
-        //
-        // A local function, not inline in the effects: the
-        // same attempt runs at startup (LaunchedEffect
-        // Unit) and again when resumeLast flips true later
-        // — a tap on the feed-died notification while the
-        // activity is already alive (v1.0.9 F1).
-        fun attemptResume() {
-            if (!resumeLast && MockService.isRunning) return
-            if (!MockService.isRunning) {
-                when (val outcome = resumeFeedDetailed(context)) {
-                    is ResumeOutcome.Resumed -> {
-                        mocking = true
-                        mockingSince = outcome.startedAtMillis
-                        if (resumeLast) {
-                            onResumeLastConsumed()
-                            toast(R.string.feed_resumed)
-                        }
-                    }
-                    is ResumeOutcome.GatesClosed -> {
-                        // A gate closed after the feed died: the
-                        // record is kept, so show the guide card
-                        // instead of a bare toast — but only when
-                        // the user actually asked to restart. A
-                        // quiet auto-resume stays quiet.
-                        if (resumeLast) {
-                            onResumeLastConsumed()
-                            resumeGateFailure = outcome.gates
-                        }
-                    }
-                    ResumeOutcome.NothingToResume,
-                    ResumeOutcome.Failed -> {
-                        if (resumeLast) {
-                            onResumeLastConsumed()
-                            toast(R.string.feed_resume_failed)
-                        }
-                        // Nothing came back: if a record survived, the
-                        // feed died in the background (or its gates
-                        // closed). Say so after a short grace, unless
-                        // the feed comes back on its own meanwhile.
-                        if (prefs.activeMock() != null ||
-                            prefs.activeRouteWalk() != null ||
-                            prefs.activeMarksWalk() != null
-                        ) {
-                            scheduleFeedDiedCheck()
-                        }
-                    }
-                }
-            } else if (resumeLast) {
-                // Already running (it restarted on its own): the
-                // restart request is satisfied.
-                onResumeLastConsumed()
-                mocking = true
-            }
-        }
+        // running: bring the persisted feed back (the
+        // attemptResume function above).
         attemptResume()
     }
 

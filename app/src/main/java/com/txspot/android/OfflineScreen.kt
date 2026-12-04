@@ -547,11 +547,12 @@ private fun OfflineLevelDialog(
     // satellite off; at least one must stay checked.
     var standard by remember { mutableStateOf(true) }
     var satellite by remember { mutableStateOf(false) }
-    val layers: Set<String>
-        get() = buildSet {
-            if (standard) add(OFFLINE_LAYER_STANDARD)
-            if (satellite) add(OFFLINE_LAYER_SATELLITE)
-        }
+    // Recomputed on every recomposition, so the estimate
+    // follows the checkboxes as they change.
+    val layers: Set<String> = buildSet {
+        if (standard) add(OFFLINE_LAYER_STANDARD)
+        if (satellite) add(OFFLINE_LAYER_SATELLITE)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.offline_level_dialog_title)) },
