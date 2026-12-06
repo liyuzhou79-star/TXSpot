@@ -541,11 +541,11 @@
     <string name="audit_hard_media">Media: without it screenshots and recordings just go unnoticed; mocking still runs.</string>
     <string name="audit_system_note">The system only tells the app “denied” — it cannot tell whether you tapped Deny or the system did it for you, so this page only ever says “denied” and never pretends to know which.</string>
     <string name="audit_stats_title">Usage stats</string>
-    <string name="audit_stats_screenshot_title">Screenshots</string>
-    <string name="audit_stats_screenshot_line">%1$d in total</string>
+    <string name="audit_stats_screenshot_title">Screenshot reminders</string>
+    <string name="audit_stats_screenshot_line">Reminded %1$d times</string>
     <string name="audit_stats_screenshot_last">Latest: %1$s</string>
     <string name="audit_stats_screenshot_empty">No records yet</string>
-    <string name="audit_stats_screenshot_note">Only screenshots saved to the system screenshot folder are counted. In-app screenshots, screen recordings, adb screenshots, and screenshots taken while the app was not running are not counted; nothing is counted while the screenshot alert switch is off.</string>
+    <string name="audit_stats_screenshot_note">Each detected screenshot sends one reminder and counts once. Only screenshots saved to the system screenshot folder are counted. In-app screenshots, screen recordings, adb screenshots, and screenshots taken while the app was not running are not counted; nothing is counted while the screenshot alert switch is off. When the notification permission is off the reminder cannot pop up, but a detected screenshot is still counted once.</string>
     <string name="audit_stats_gps_title">GPS requests</string>
     <string name="audit_stats_gps_line">Delivered %1$d times</string>
     <string name="audit_stats_gps_last">Latest delivery: %1$s</string>
@@ -561,4 +561,24 @@
     <string name="audit_stats_mock_fail_not_selected">Not selected as mock app</string>
     <string name="audit_stats_mock_fail_permission">Location permission revoked</string>
     <string name="audit_stats_mock_fail_exception">Delivery threw an exception</string>
+    <!-- Shizuku gate (v1.0.34 F2): the audit page opens only with Shizuku. -->
+    <string name="audit_gate_what_title">What is this page?</string>
+    <string name="audit_gate_what_text">The permission audit page records which permissions TXSpot asked for, which requests were blocked, and how many mock deliveries succeeded or failed.\n\nWhen other apps request location, the system only tells apps with system privileges — a normally installed app cannot see it. That takes Shizuku’s adb identity. Install Shizuku, start its service, and authorize TXSpot to open the full page.</string>
+    <string name="audit_gate_state_not_installed">Shizuku is not installed</string>
+    <string name="audit_gate_state_unsupported">Shizuku is too old and not supported</string>
+    <string name="audit_gate_state_not_running">Shizuku is installed, but its service is not running</string>
+    <string name="audit_gate_state_not_running_note">On a phone without root, start it in Shizuku with wireless debugging pairing, or with one adb command from a computer; start it again after every reboot.</string>
+    <string name="audit_gate_state_not_authorized">Shizuku is running, but TXSpot is not authorized yet</string>
+    <string name="audit_gate_install">Install Shizuku</string>
+    <string name="audit_gate_update">Update Shizuku</string>
+    <string name="audit_gate_open_shizuku">Open Shizuku to start it</string>
+    <string name="audit_gate_pair">Request pairing</string>
+    <string name="audit_gate_pairing">Waiting for Shizuku…</string>
+    <string name="audit_gate_pair_again">Request again</string>
+    <string name="audit_gate_pair_denied">Pairing was denied last time. You can tap again to retry.</string>
+    <string name="audit_gate_open_to_authorize">Allow it inside Shizuku</string>
+    <string name="audit_gate_what_is">What is Shizuku?</string>
+    <string name="audit_gate_summary_title">Usage stats summary</string>
+    <string name="audit_gate_note">Shizuku needs no root. On a phone without root, start it with wireless debugging pairing or one adb command from a computer; start it again after every reboot.</string>
+    <string name="audit_gate_open_failed">Could not open it, please open it by hand</string>
 </resources>

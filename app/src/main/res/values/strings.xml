@@ -541,11 +541,11 @@
     <string name="audit_hard_media">媒体：没有它只是发现不了截屏和录屏，模拟照常跑。</string>
     <string name="audit_system_note">系统只告诉应用「被拒绝了」，分不清是你点的拒绝还是系统代拒，这里只写「被拒绝」，不假装分得清。</string>
     <string name="audit_stats_title">使用统计</string>
-    <string name="audit_stats_screenshot_title">截屏</string>
-    <string name="audit_stats_screenshot_line">共 %1$d 次</string>
+    <string name="audit_stats_screenshot_title">截屏提醒</string>
+    <string name="audit_stats_screenshot_line">已提醒 %1$d 次</string>
     <string name="audit_stats_screenshot_last">最近一次：%1$s</string>
     <string name="audit_stats_screenshot_empty">还没有记录</string>
-    <string name="audit_stats_screenshot_note">只统计存进系统截图文件夹的截屏；应用内截屏、录屏、adb 截屏和 App 没在运行时截的都记不到；截屏提醒开关关着的时候也不计。</string>
+    <string name="audit_stats_screenshot_note">每检测到一张截屏就发一次提醒、记一次。只统计存进系统截图文件夹的截屏；应用内截屏、录屏、adb 截屏和 App 没在运行时截的都记不到；截屏提醒开关关着的时候也不计。提醒权限关着时提醒弹不出来，但只要检测到就会记一次。</string>
     <string name="audit_stats_gps_title">GPS 申请记录</string>
     <string name="audit_stats_gps_line">已投递 %1$d 次</string>
     <string name="audit_stats_gps_last">最近一次投递：%1$s</string>
@@ -561,4 +561,24 @@
     <string name="audit_stats_mock_fail_not_selected">未选为模拟应用</string>
     <string name="audit_stats_mock_fail_permission">定位权限被撤</string>
     <string name="audit_stats_mock_fail_exception">投递抛异常</string>
+    <!-- Shizuku gate (v1.0.34 F2): the audit page opens only with Shizuku. -->
+    <string name="audit_gate_what_title">这是什么页面</string>
+    <string name="audit_gate_what_text">权限审计页记着 TXSpot 申请过哪些权限、哪些申请被拦下来了，还有伪造投递成功失败各几次。\n\n别的 App 什么时候申请了定位，系统只告诉有系统权限的应用，普通安装的 App 看不到——要靠 Shizuku 的 adb 身份才能看到。装上 Shizuku、启动服务、给 TXSpot 授权，就能进完整页面。</string>
+    <string name="audit_gate_state_not_installed">还没装 Shizuku</string>
+    <string name="audit_gate_state_unsupported">Shizuku 版本太旧，不支持</string>
+    <string name="audit_gate_state_not_running">Shizuku 装了，但服务没在运行</string>
+    <string name="audit_gate_state_not_running_note">没 root 的手机，在 Shizuku 里用无线调试配对启动，或者用电脑跑一条 adb 命令启动；重启手机后要重新启动一次。</string>
+    <string name="audit_gate_state_not_authorized">Shizuku 在运行，还没给 TXSpot 授权</string>
+    <string name="audit_gate_install">去安装 Shizuku</string>
+    <string name="audit_gate_update">去更新 Shizuku</string>
+    <string name="audit_gate_open_shizuku">打开 Shizuku 去启动</string>
+    <string name="audit_gate_pair">申请配对</string>
+    <string name="audit_gate_pairing">等 Shizuku 回复…</string>
+    <string name="audit_gate_pair_again">再申请一次</string>
+    <string name="audit_gate_pair_denied">上次配对被拒了，可以再点一次试试。</string>
+    <string name="audit_gate_open_to_authorize">去 Shizuku 里打开授权</string>
+    <string name="audit_gate_what_is">什么是 Shizuku？</string>
+    <string name="audit_gate_summary_title">使用统计摘要</string>
+    <string name="audit_gate_note">Shizuku 不用 root；没 root 的手机用无线调试配对或电脑 adb 命令启动，重启后要重新启动一次。</string>
+    <string name="audit_gate_open_failed">打不开，请手动打开</string>
 </resources>

@@ -74,6 +74,15 @@
          the system page; the app never asks for it by itself. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Shizuku gate (v1.0.34 F2): Android 11+ package
+         visibility. Without this, getPackageInfo for the
+         Shizuku app cannot see it even when it is installed,
+         and "installed but not running" would be misread as
+         "not installed". -->
+    <queries>
+        <package android:name="moe.shizuku.privileged.api" />
+    </queries>
+
     <application
         android:name=".TXSpotApp"
         android:allowBackup="true"
@@ -119,5 +128,19 @@
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+
+        <!-- Shizuku gate (v1.0.34 F2): the provider the
+             Shizuku API uses to discover the Shizuku binder.
+             Per the official Shizuku-API README. The
+             provider artifact may already declare it; if CI
+             reports a manifest-merge duplicate, drop this
+             block and keep only the dependency. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 </manifest>

@@ -19,10 +19,14 @@ val CHANGELOG: List<ChangelogEntry> = listOf(
         date = "2026-12-06",
         zh = listOf(
             "修了一个离线地图页状态不对的小毛病：只下载了亚洲一个洲，「全部下载」那一行却显示已下载、还打了绿勾，进度条却只走到七分之一。现在只有七个洲全下完，那一行才显示已下载；只下了一部分就老实写「部分下载」，文字和进度对得上了。",
-            "逐页扫查了一轮，除了上面这一处，没发现新的问题。"
+            "权限审计页（左上角盾牌）现在要靠 Shizuku 才能打开：没装、没启动、没授权时点开只会看到说明页，讲清这是什么页面、要靠什么才能激活，页上有个胶囊按钮，点一下就能申请配对；配对通过直接进完整页面。",
+            "审计页「使用统计」里截屏那张卡改叫「截屏提醒」，次数写成「已提醒 N 次」——这个数本来记的就是提醒次数，App 从来不拦截截屏，口径现在写明白了。",
+            "逐页扫查了一轮，除了上面这几处，没发现新的问题。"
         ),
         en = listOf(
             "Fixed a small offline-maps bug: after downloading only Asia, the \"Download all\" row showed as downloaded with a green check mark, while its progress bar sat at about one seventh. The row now only shows as downloaded once all seven continents are done; a partial download honestly says \"Partially downloaded\", so the text and the progress agree.",
+            "The permission audit page (the shield at the top left) now needs Shizuku to open: without Shizuku installed, running, and authorized, tapping it only shows an explanation page saying what the page is and what it needs to unlock, with a pill button that requests pairing in one tap; once pairing is approved the full page opens right away.",
+            "The screenshots card under \"Usage stats\" is now called \"Screenshot reminders\" and its count reads \"Reminded N times\" — that number always counted reminders, and the app never blocks screenshots, so the wording now says so.",
             "Swept every page once more; nothing else new turned up."
         )
     ),

@@ -88,6 +88,13 @@ dependencies {
     // Map: OpenStreetMap via osmdroid (no key, no account).
     // 6.1.20 is the latest release (Aug 2024).
     implementation("org.osmdroid:osmdroid-android:6.1.20")
+    // Audit-page Shizuku gate (v1.0.34 F2): the audit page
+    // opens only with Shizuku. MIT-licensed, Maven Central,
+    // 13.1.5 is the latest client artifact (Sep 2023).
+    // The provider artifact carries the ShizukuProvider
+    // content provider that discovers the Shizuku binder.
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")

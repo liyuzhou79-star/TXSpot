@@ -173,6 +173,16 @@ class MainActivity : FragmentActivity() {
                     "audit" -> AuditScreen(
                         onBack = { go("home") }
                     )
+                    // Shizuku gate (v1.0.34 F2): the shield
+                    // opens the explanation page until
+                    // Shizuku is installed, running and
+                    // authorized; the gate page walks into
+                    // the full audit page by itself once it
+                    // is.
+                    "auditGate" -> AuditGateScreen(
+                        onEnterAudit = { go("audit") },
+                        onBack = { go("home") }
+                    )
                     "routes" -> RouteScreen(
                         onBack = { go("home") },
                         onEditOnMap = {
@@ -202,7 +212,20 @@ class MainActivity : FragmentActivity() {
                         onOpenTimers = { go("timers") },
                         onOpenRoutes = { go("routes") },
                         onOpenMarks = { go("marks") },
-                        onOpenAudit = { go("audit") },
+                        onOpenAudit = {
+                            // Shizuku gate (v1.0.34 F2): an
+                            // authorized phone goes straight to
+                            // the audit page (no flash of the
+                            // gate page); anything else opens
+                            // the explanation page.
+                            if (readShizukuState(this@MainActivity) ==
+                                ShizukuGateState.AUTHORIZED
+                            ) {
+                                go("audit")
+                            } else {
+                                go("auditGate")
+                            }
+                        },
                         routeEditMode = routeEditMode,
                         onRouteEditModeChange = { routeEditMode = it },
                         marksEditMode = marksEditMode,
