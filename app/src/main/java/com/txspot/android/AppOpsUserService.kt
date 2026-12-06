@@ -94,7 +94,7 @@ class AppOpsUserService : IAppOpsService.Stub {
             )
             val op = managerClass.getField("OP_FINE_LOCATION").getInt(null)
             val result = method.invoke(appOps, intArrayOf(op)) as? List<*>
-            return parsePackages(result ?: emptyList())
+            return parsePackages(result ?: emptyList<Any?>())
         } catch (e: Exception) {
             unwrapSecurity(e)?.let { throw it }
         }
@@ -107,7 +107,7 @@ class AppOpsUserService : IAppOpsService.Stub {
             val result = method.invoke(
                 appOps, arrayOf(AppOpsManager.OPSTR_FINE_LOCATION)
             ) as? List<*>
-            return parsePackages(result ?: emptyList())
+            return parsePackages(result ?: emptyList<Any?>())
         } catch (e: Exception) {
             unwrapSecurity(e)?.let { throw it }
         }
