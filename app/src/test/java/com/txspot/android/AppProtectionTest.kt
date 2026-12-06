@@ -29,6 +29,25 @@ class AppProtectionTest {
     }
 
     @Test
+    fun pinFailureOutcomeCountsUp() {
+        val now = 1_000_000L
+        val first = pinFailureOutcome(now, 0)
+        assertEquals(1, first.failures)
+        assertEquals(0L, first.lockoutUntilMillis)
+        val fourth = pinFailureOutcome(now, 3)
+        assertEquals(4, fourth.failures)
+        assertEquals(0L, fourth.lockoutUntilMillis)
+    }
+
+    @Test
+    fun pinFailureOutcomeLocksOutAtFive() {
+        val now = 1_000_000L
+        val fifth = pinFailureOutcome(now, 4)
+        assertEquals(0, fifth.failures)
+        assertEquals(now + 30_000L, fifth.lockoutUntilMillis)
+    }
+
+    @Test
     fun lockoutAfterFiveFailures() {
         val now = 1_000_000L
         assertEquals(now + 30_000L, lockoutUntilForFailures(now, 5))

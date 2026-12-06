@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.49",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了一个应用锁的小毛病：改密码、关锁时输错旧密码，以前不记次数、可以无限试；现在和锁屏一样，错 5 次就锁 30 秒，两边共用一个计数。",
+            "修了一个改密码的小毛病：新密码的盐和哈希以前分开写，万一正好死在两次写入之间，就再也没有密码能开锁了；现在一次写完，不会剩半截状态。",
+            "逐页扫查了一轮：保护页与应用锁都对了一遍——密码、指纹、禁截屏、录屏提醒、输错锁定、忘记密码，除了上面这两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed an app-lock bug: entering the wrong old PIN while changing the password or turning the lock off used to count nothing, so it could be tried forever; now it locks for 30 seconds after 5 wrong tries, sharing one counter with the lock screen.",
+            "Fixed a password-change bug: the new PIN's salt and hash used to be written separately, so a crash between the two writes left no PIN able to unlock the app; now they are written together and can never be left half-done.",
+            "Went through every page once more: the protection page and the app lock — PIN, fingerprint, screenshot blocking, recording reminders, wrong-PIN lockout, forgotten PIN — came out clean apart from the two fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.48",
         date = "2026-12-06",
         zh = listOf(

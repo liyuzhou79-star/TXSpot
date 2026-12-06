@@ -732,6 +732,28 @@ class Prefs(context: Context) {
         get() = prefs.getString("pin_salt", "") ?: ""
         set(value) = prefs.edit().putString("pin_salt", value).apply()
 
+    /**
+     * Write a new PIN's salt + hash in one edit (v1.0.49
+     * F2): two separate applies left a window where a new
+     * salt sat next to the old hash, and then no PIN at
+     * all would verify. One apply lands together or not
+     * at all.
+     */
+    fun setPin(salt: String, hash: String) {
+        prefs.edit().putString("pin_salt", salt).putString("pin_hash", hash).apply()
+    }
+
+    /**
+     * Clear the PIN and switch the lock off in one edit
+     * (v1.0.49 F2): clearing the hash first and the
+     * switch second left "lock on, no hash", which no PIN
+     * can open.
+     */
+    fun clearPin() {
+        prefs.edit().putString("pin_hash", "").putString("pin_salt", "")
+            .putBoolean("lock_enabled", false).putBoolean("biometric_enabled", false).apply()
+    }
+
     /** The lock is on at all (a PIN is set and enabled). */
     var lockEnabled: Boolean
         get() = prefs.getBoolean("lock_enabled", false)

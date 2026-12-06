@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.delay
 
 /**
  * App protection page (v1.0.8 F9): app lock (PIN +
@@ -373,6 +375,32 @@ private fun PinDialog(
     var field by rememberSaveable { mutableStateOf("") }
     var firstNew by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+    // Wrong-old-PIN lockout (v1.0.49 F1): the same counter
+    // and 30-second lockout as the lock screen — the
+    // dialog used to count nothing. Countdown mirrors
+    // LockScreen: recompute from prefs every second.
+    var lockoutLeft by remember { mutableStateOf(0) }
+    LaunchedEffect(lockoutLeft) {
+        if (lockoutLeft > 0) {
+            delay(1000)
+            val left = ((prefs.lockoutUntilMillis - System.currentTimeMillis()) / 1000)
+                .toInt().coerceAtLeast(0)
+            lockoutLeft = left
+            if (left > 0) {
+                error = context.getString(R.string.protection_lockout, left)
+            } else {
+                prefs.failedAttempts = 0
+                error = null
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        lockoutLeft = ((prefs.lockoutUntilMillis - System.currentTimeMillis()) / 1000)
+            .toInt().coerceAtLeast(0)
+        if (lockoutLeft > 0) {
+            error = context.getString(R.string.protection_lockout, lockoutLeft)
+        }
+    }
 
     val titleRes = when {
         mode == PinDialogMode.SET -> R.string.protection_set_pin
@@ -388,12 +416,12 @@ private fun PinDialog(
     fun submit() {
         when (step) {
             0 -> {
+                if (lockoutLeft > 0) return
                 if (verifyPin(field, prefs.pinSalt, prefs.pinHash)) {
+                    prefs.failedAttempts = 0
+                    prefs.lockoutUntilMillis = 0
                     if (mode == PinDialogMode.VERIFY_OFF) {
-                        prefs.pinHash = ""
-                        prefs.pinSalt = ""
-                        prefs.lockEnabled = false
-                        prefs.biometricEnabled = false
+                        prefs.clearPin()
                         onDone()
                     } else {
                         field = ""
@@ -401,8 +429,23 @@ private fun PinDialog(
                         step = 1
                     }
                 } else {
+                    // Same failure counting as the lock
+                    // screen (v1.0.49 F1): five wrong in a
+                    // row locks the dialog for 30 seconds.
+                    val now = System.currentTimeMillis()
+                    val outcome = pinFailureOutcome(now, prefs.failedAttempts)
+                    prefs.failedAttempts = outcome.failures
+                    field = ""
                     error = context.getString(R.string.protection_pin_wrong)
                     hapticAlert(context)
+                    val until = outcome.lockoutUntilMillis
+                    if (until > 0) {
+                        prefs.lockoutUntilMillis = until
+                        lockoutLeft = ((until - now) / 1000).toInt().coerceAtLeast(0)
+                        error = context.getString(
+                            R.string.protection_lockout, lockoutLeft
+                        )
+                    }
                 }
             }
             1 -> {
@@ -421,8 +464,7 @@ private fun PinDialog(
                     return
                 }
                 val salt = generatePinSalt()
-                prefs.pinSalt = salt
-                prefs.pinHash = hashPin(field, salt)
+                prefs.setPin(salt, hashPin(field, salt))
                 prefs.lockEnabled = true
                 onDone()
             }
@@ -457,7 +499,7 @@ private fun PinDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { submit() }) {
+            TextButton(onClick = { submit() }, enabled = lockoutLeft <= 0) {
                 Text(stringResource(R.string.confirm))
             }
         },

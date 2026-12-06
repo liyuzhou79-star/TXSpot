@@ -33,6 +33,22 @@ fun verifyPin(pin: String, salt: String, hash: String): Boolean {
     return hashPin(pin, salt) == hash
 }
 
+/**
+ * One wrong-PIN attempt against the shared failure counter.
+ * The lock screen and the protection page's PIN dialog use
+ * the same counter (v1.0.49 F1): the dialog used to count
+ * nothing at all, so the 5-wrong lockout only guarded one
+ * of the two doors into the same PIN. At the 5th failure
+ * the stored count resets to 0 and the lockout runs.
+ */
+data class PinFailureOutcome(val failures: Int, val lockoutUntilMillis: Long)
+
+fun pinFailureOutcome(nowMillis: Long, failuresSoFar: Int): PinFailureOutcome {
+    val failures = failuresSoFar + 1
+    val until = lockoutUntilForFailures(nowMillis, failures)
+    return PinFailureOutcome(if (until > 0) 0 else failures, until)
+}
+
 /** True while the lockout from too many wrong PINs is still running. */
 fun isLockoutActive(nowMillis: Long, lockoutUntilMillis: Long): Boolean =
     lockoutUntilMillis > nowMillis

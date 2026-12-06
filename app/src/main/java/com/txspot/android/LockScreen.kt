@@ -139,8 +139,9 @@ fun LockScreen(onUnlocked: () -> Unit) {
             entered = ""
             onUnlocked()
         } else {
-            val failures = prefs.failedAttempts + 1
-            prefs.failedAttempts = failures
+            val now = System.currentTimeMillis()
+            val outcome = pinFailureOutcome(now, prefs.failedAttempts)
+            prefs.failedAttempts = outcome.failures
             entered = ""
             error = true
             hapticAlert(context)
@@ -151,11 +152,10 @@ fun LockScreen(onUnlocked: () -> Unit) {
                 shakeX.animateTo(-10f, tween(60))
                 shakeX.animateTo(0f, tween(60))
             }
-            val until = lockoutUntilForFailures(System.currentTimeMillis(), failures)
+            val until = outcome.lockoutUntilMillis
             if (until > 0) {
                 prefs.lockoutUntilMillis = until
-                prefs.failedAttempts = 0
-                lockoutLeft = ((until - System.currentTimeMillis()) / 1000)
+                lockoutLeft = ((until - now) / 1000)
                     .toInt().coerceAtLeast(0)
             }
         }
