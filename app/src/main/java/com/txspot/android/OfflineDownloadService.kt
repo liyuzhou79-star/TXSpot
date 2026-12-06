@@ -353,13 +353,24 @@ class OfflineDownloadService : Service() {
         var lastNotify = 0L
         for (id in packageIds) {
             if (cancelled.get()) break
-            val tiles = offlineTileIndices(this, id, level)
+            // The custom region is read once per package
+            // and snapshotted into the row (v1.0.47 F3):
+            // if the user redraws the region mid-download,
+            // the tiles and the delete both still refer to
+            // what was actually downloaded.
+            val customPoints = if (id == OFFLINE_PACKAGE_CUSTOM) {
+                prefs.offlineCustomRegion()
+            } else {
+                null
+            }
+            val regionJson = customPoints?.let { offlineRegionJson(it) } ?: ""
+            val tiles = offlineTileIndices(this, id, level, customPoints)
             // One job per (tile, layer): the two workers
             // pull from the same atomic counter.
             val total = offlineTileLayerTotal(tiles.size.toLong(), layers)
             setState(
                 prefs, id, OfflinePackageStatus.DOWNLOADING,
-                level.name, 0, total, 0, layers
+                level.name, 0, total, 0, layers, regionJson
             )
             val next = AtomicInteger(0)
             val done = AtomicLong(0)
@@ -403,6 +414,17 @@ class OfflineDownloadService : Service() {
                         } else {
                             failed.incrementAndGet()
                             failedAll.incrementAndGet()
+                            // A failed attempt can leave a
+                            // half-written file behind (osmdroid
+                            // writes straight to the final path,
+                            // no temp file), and loadTile trusts
+                            // mere existence — without this delete
+                            // the next resume would count the
+                            // broken tile as done forever (v1.0.47 F2).
+                            try {
+                                managers[layerIndex].deleteTile(tileIndex)
+                            } catch (_: Exception) {
+                            }
                             if (consecutiveFailed.incrementAndGet() >=
                                 CONSECUTIVE_FAILURE_LIMIT
                             ) {
@@ -416,7 +438,7 @@ class OfflineDownloadService : Service() {
                             setState(
                                 prefs, id, OfflinePackageStatus.DOWNLOADING,
                                 level.name, d, total,
-                                d * OFFLINE_BYTES_PER_TILE, layers
+                                d * OFFLINE_BYTES_PER_TILE, layers, regionJson
                             )
                             // Progress is work attempted, not
                             // tiles downloaded: failed tiles
@@ -442,23 +464,19 @@ class OfflineDownloadService : Service() {
             attemptPool.shutdownNow()
             val d = done.get()
             val f = failed.get()
-            if (cancelled.get() || abortPackage.get()) {
-                // Keep the partial progress: the next tap
-                // resumes from the tiles already on disk.
-                // An aborted package failed the same way:
-                // the tile server did not answer.
-                setState(
-                    prefs, id, OfflinePackageStatus.FAILED,
-                    level.name, d, total, d * OFFLINE_BYTES_PER_TILE, layers
-                )
-            } else {
-                setState(
-                    prefs, id,
-                    if (f > 0 && d == 0L) OfflinePackageStatus.FAILED
-                    else OfflinePackageStatus.DOWNLOADED,
-                    level.name, d, total, d * OFFLINE_BYTES_PER_TILE, layers
-                )
-            }
+            // Any failed tile means the package is not fully
+            // downloaded (v1.0.47 F1): the old code wrote
+            // DOWNLOADED whenever at least one tile
+            // succeeded, so the row showed a green check
+            // while the bar sat below 100%. Cancelled and
+            // aborted jobs keep their partial progress so
+            // the next tap resumes from the tiles already
+            // on disk.
+            setState(
+                prefs, id,
+                offlineDownloadFinalStatus(cancelled.get(), abortPackage.get(), f),
+                level.name, d, total, d * OFFLINE_BYTES_PER_TILE, layers, regionJson
+            )
         }
         executor = null
         if (cancelled.get()) {
@@ -478,7 +496,13 @@ class OfflineDownloadService : Service() {
         val level = runCatching { OfflineLevel.valueOf(state?.level ?: "") }
             .getOrNull() ?: OfflineLevel.MEDIUM
         val layers = offlineLayersSet(state?.layers ?: "")
-        val tiles = offlineTileIndices(this, packageId, level)
+        // Delete exactly what was downloaded (v1.0.47 F3):
+        // the row carries the region snapshot from download
+        // time; only rows written before v1.0.47 have none,
+        // and those fall back to the current region.
+        val snapshotPoints = state?.region?.takeIf { it.isNotEmpty() }
+            ?.let { offlineRegionPoints(it) }
+        val tiles = offlineTileIndices(this, packageId, level, snapshotPoints)
         layers.forEach { layer ->
             val manager = offlineCacheManager(this, tileSourceForLayer(layer))
             tiles.forEach { index ->
@@ -494,7 +518,7 @@ class OfflineDownloadService : Service() {
                     it.copy(
                         status = OfflinePackageStatus.NOT_DOWNLOADED,
                         level = "", downloadedTiles = 0, totalTiles = 0,
-                        downloadedBytes = 0
+                        downloadedBytes = 0, region = ""
                     )
                 } else {
                     it
@@ -513,13 +537,18 @@ class OfflineDownloadService : Service() {
         downloadedTiles: Long,
         totalTiles: Long,
         downloadedBytes: Long,
-        layers: Set<String>
+        layers: Set<String>,
+        // Custom region snapshot (v1.0.47 F3). setState
+        // rebuilds the whole row, so every call for a
+        // custom package must carry it or the snapshot
+        // is lost on the first progress tick.
+        region: String = ""
     ) {
         val states = prefs.offlineStates().toMutableList()
         val index = states.indexOfFirst { it.id == id }
         val row = OfflinePackageState(
             id, status, level, downloadedTiles, totalTiles, downloadedBytes,
-            offlineLayersString(layers)
+            offlineLayersString(layers), region
         )
         if (index >= 0) states[index] = row else states.add(row)
         prefs.saveOfflineStates(states)
@@ -653,7 +682,17 @@ fun offlineCacheManager(
     )
     Configuration.getInstance().userAgentValue = "TXSpot/${BuildConfig.VERSION_NAME}"
     Configuration.getInstance().osmdroidBasePath = File(context.filesDir, "osmdroid")
-    Configuration.getInstance().tileFileSystemCacheMaxBytes = 4L * 1024 * 1024 * 1024
+    // Cache cap and trim line (v1.0.47 F4): osmdroid's
+    // trim line defaults to 500 MB, so setting only the
+    // 4 GB cap let a big download cross the cap and get
+    // silently cut to 500 MB, oldest tiles first, while
+    // the row still said DOWNLOADED. The biggest
+    // downloadable content (HIGH, all continents, both
+    // layers) is ~7.4 GB, so the cap sits well above it;
+    // a truly full disk still fails tile by tile and
+    // lands as FAILED, not a lie.
+    Configuration.getInstance().tileFileSystemCacheMaxBytes = 16L * 1024 * 1024 * 1024
+    Configuration.getInstance().tileFileSystemCacheTrimBytes = 15L * 1024 * 1024 * 1024
     return CacheManager(source, TileWriter(), 0, 19)
 }
 
@@ -672,10 +711,15 @@ fun tileSourceForLayer(layer: String): OnlineTileSourceBase =
 fun offlineTileIndices(
     context: Context,
     packageId: String,
-    level: OfflineLevel
+    level: OfflineLevel,
+    // The custom region read at download start (v1.0.47
+    // F3): passing it in keeps the tiles and the row's
+    // snapshot on the same region even if the user
+    // redraws it mid-download. Null reads it fresh.
+    customPoints: List<LocationPoint>? = null
 ): List<Long> {
     if (packageId == OFFLINE_PACKAGE_CUSTOM) {
-        val points = Prefs(context).offlineCustomRegion()
+        val points = customPoints ?: Prefs(context).offlineCustomRegion()
         if (points.size < 3) return emptyList()
         return offlinePolygonTileIndices(points, level.zoomMin, level.zoomMax)
     }

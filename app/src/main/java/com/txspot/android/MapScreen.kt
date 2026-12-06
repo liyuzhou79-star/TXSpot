@@ -1412,8 +1412,13 @@ fun MapScreen(
                     Configuration.getInstance().userAgentValue = "TXSpot/${BuildConfig.VERSION_NAME}"
                     Configuration.getInstance().osmdroidBasePath =
                         File(ctx.filesDir, "osmdroid")
+                    // Cache cap and trim line (v1.0.47 F4):
+                    // the trim line defaults to 500 MB — see
+                    // offlineCacheManager for why both are set.
                     Configuration.getInstance().tileFileSystemCacheMaxBytes =
-                        4L * 1024 * 1024 * 1024
+                        16L * 1024 * 1024 * 1024
+                    Configuration.getInstance().tileFileSystemCacheTrimBytes =
+                        15L * 1024 * 1024 * 1024
                     val mapView = MapView(ctx).apply {
                         setTileSource(tileSourceFor(tileLayer))
                         setMultiTouchControls(true)

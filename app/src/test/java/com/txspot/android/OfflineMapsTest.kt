@@ -236,6 +236,44 @@ class OfflineMapsTest {
         assertEquals(emptyList<OfflinePackageState>(), decodeOfflineStates(""))
     }
 
+    // Final download status (v1.0.47 F1): any failed tile
+    // means the package is not fully downloaded, even
+    // when most tiles landed.
+    @Test
+    fun downloadFinalStatus() {
+        assertEquals(OfflinePackageStatus.DOWNLOADED, offlineDownloadFinalStatus(false, false, 0))
+        assertEquals(OfflinePackageStatus.FAILED, offlineDownloadFinalStatus(false, false, 1))
+        assertEquals(OfflinePackageStatus.FAILED, offlineDownloadFinalStatus(false, false, 5))
+        assertEquals(OfflinePackageStatus.FAILED, offlineDownloadFinalStatus(true, false, 0))
+        assertEquals(OfflinePackageStatus.FAILED, offlineDownloadFinalStatus(false, true, 0))
+        assertEquals(OfflinePackageStatus.FAILED, offlineDownloadFinalStatus(true, true, 3))
+    }
+
+    // Custom region snapshot (v1.0.47 F3): the row carries
+    // the polygon the tiles were downloaded for.
+    @Test
+    fun regionSnapshotRoundTrip() {
+        val points = listOf(
+            LocationPoint(39.9, 116.4),
+            LocationPoint(39.8, 116.5),
+            LocationPoint(39.9, 116.6)
+        )
+        assertEquals(points, offlineRegionPoints(offlineRegionJson(points)))
+        assertEquals(emptyList<LocationPoint>(), offlineRegionPoints("not json"))
+        assertEquals(emptyList<LocationPoint>(), offlineRegionPoints(""))
+        val state = OfflinePackageState(
+            "custom", OfflinePackageStatus.DOWNLOADED, "MEDIUM", 10, 20, 30,
+            "standard", offlineRegionJson(points)
+        )
+        assertEquals(listOf(state), decodeOfflineStates(encodeOfflineStates(listOf(state))))
+        // Rows written before v1.0.47 have no region key.
+        val old = decodeOfflineStates(
+            "[{\"id\":\"custom\",\"status\":\"DOWNLOADED\",\"level\":\"MEDIUM\",\"tiles\":10,\"total\":20,\"bytes\":30}]"
+        )
+        assertEquals(1, old.size)
+        assertEquals("", old[0].region)
+    }
+
     // The "all at once" row's status (v1.0.34 F1): rows
     // are created on demand, so a single downloaded
     // continent must not light the whole row green.

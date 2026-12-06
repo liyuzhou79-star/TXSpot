@@ -368,7 +368,12 @@ data class OfflinePackageState(
     val totalTiles: Long,
     val downloadedBytes: Long,
     /** "standard" / "satellite" / "standard,satellite" (v1.0.9 F12). */
-    val layers: String = OFFLINE_LAYER_STANDARD
+    val layers: String = OFFLINE_LAYER_STANDARD,
+    /** Custom region snapshot (v1.0.47 F3): the hand-drawn
+     * polygon the tiles were downloaded for, as a JSON
+     * point array — the same shape Prefs stores it in.
+     * "" when never downloaded, or for continents. */
+    val region: String = ""
 )
 
 fun encodeOfflineStates(states: List<OfflinePackageState>): String {
@@ -383,6 +388,7 @@ fun encodeOfflineStates(states: List<OfflinePackageState>): String {
                 put("total", s.totalTiles)
                 put("bytes", s.downloadedBytes)
                 put("layers", s.layers)
+                put("region", s.region)
             }
         )
     }
@@ -405,13 +411,61 @@ fun decodeOfflineStates(json: String): List<OfflinePackageState> {
                 downloadedBytes = o.optLong("bytes", 0L),
                 // Rows written before v1.0.9 have no layers
                 // key: they were standard-map only.
-                layers = o.optString("layers", OFFLINE_LAYER_STANDARD)
+                layers = o.optString("layers", OFFLINE_LAYER_STANDARD),
+                // Rows written before v1.0.47 have no region
+                // key: they carry no snapshot.
+                region = o.optString("region", "")
             )
         }.filter { it.id.isNotEmpty() }
     } catch (_: Exception) {
         emptyList()
     }
 }
+
+/**
+ * Final status of one finished download (v1.0.47 F1).
+ * Any failed tile means the package is NOT fully
+ * downloaded, even when most tiles landed — the old
+ * code wrote DOWNLOADED whenever at least one tile
+ * succeeded, so the row showed a green check while
+ * the bar sat below 100% and the map had blank tiles.
+ * Cancelled and aborted jobs keep their partial
+ * progress and land here as FAILED too.
+ */
+fun offlineDownloadFinalStatus(
+    cancelled: Boolean,
+    aborted: Boolean,
+    failed: Long
+): OfflinePackageStatus =
+    if (cancelled || aborted || failed > 0L) OfflinePackageStatus.FAILED
+    else OfflinePackageStatus.DOWNLOADED
+
+/**
+ * Custom region snapshot JSON (v1.0.47 F3): the same
+ * [{"lat":..,"lon":..}] shape Prefs stores the
+ * hand-drawn region in, so a delete can remove exactly
+ * the tiles that were downloaded even after the user
+ * redrew the region.
+ */
+fun offlineRegionJson(points: List<LocationPoint>): String =
+    JSONArray().apply {
+        points.forEach { point ->
+            put(JSONObject().apply {
+                put("lat", point.latitude)
+                put("lon", point.longitude)
+            })
+        }
+    }.toString()
+
+/** Parse a region snapshot back to points; bad JSON is an empty region, never a crash. */
+fun offlineRegionPoints(json: String): List<LocationPoint> =
+    decodePointsArray(
+        try {
+            JSONArray(json)
+        } catch (_: Exception) {
+            null
+        }
+    )
 
 /**
  * The "all at once" row's status (v1.0.34 F1). Continent

@@ -15,6 +15,24 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.47",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了一个离线地图的小毛病：下载时有一部分瓦片失败了，行上却照样打绿勾「已下载」；现在只要有瓦片没下到，那行就显示「已下 X（未下完）」，再点一次下载就能断点续上，不用从头来。",
+            "修了一个坏瓦片的小毛病：下载失败的那张瓦片可能在手机上留了半截文件，以前断点续下会把它当成已下载、永远不重下；现在失败的瓦片会先删掉再重下，地图上不会一直留一块坏格子。",
+            "修了一个自定义区域的小毛病：下载完自定义区域、再重画一个区域后点删除，删的是新区、旧区的瓦片却留在手机上；现在删除按下载时那个区域删，删得准。",
+            "修了一个大包下载的小毛病：高清＋双图层全洲下载要 7GB 多，以前缓存上限 4GB、剪裁线却默认只有 500MB，下载中途会被悄悄剪回 500MB、行上还写已下载；现在上限提到 16GB，大包能完整落盘。",
+            "逐页扫查了一轮：离线地图下载与缓存都对了一遍——七洲下载的进度、断点续传、断网重试、删包后缓存清理、存储空间、瓦片损坏重下，除了上面这四处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed an offline map bug: when some tiles failed to download, the row still showed a green 'Downloaded' check; now any missing tile makes the row say 'Partly done', and one more tap resumes the download instead of starting over.",
+            "Fixed a broken-tile bug: a failed tile could leave a half-written file on the phone, and resuming used to count it as done forever; now a failed tile is removed first so it downloads clean, and no broken square stays on the map.",
+            "Fixed a custom region bug: after downloading a hand-drawn region and drawing a new one, deleting removed the new region's tiles and left the old ones behind; now deletion removes exactly the region that was downloaded.",
+            "Fixed a big-download bug: a high-quality, both-layers, all-continents download is over 7 GB, but the cache cap was 4 GB with a 500 MB trim line, so the download was silently cut back to 500 MB mid-job while the row still said downloaded; the cap is now 16 GB so big packs land whole.",
+            "Went through every page once more: offline map downloads and the tile cache all checked — progress of the seven continents, resuming, retrying after the network drops, cache cleanup after deleting a pack, storage space, and re-downloading damaged tiles — nothing else new found."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.46",
         date = "2026-12-06",
         zh = listOf(
