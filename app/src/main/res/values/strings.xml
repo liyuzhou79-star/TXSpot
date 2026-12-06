@@ -380,6 +380,9 @@
     <string name="float_ball_permission_granted">悬浮窗权限：已开启</string>
     <string name="float_ball_permission_missing">悬浮窗权限：未开启</string>
     <string name="float_ball_error_no_permission">悬浮窗权限没开</string>
+    <string name="float_ball_error_not_shown">WindowNotShown: 悬浮窗加进去了但一直没有显示出来，系统可能把它拦住了</string>
+    <string name="audit_ball_composed">界面已合成</string>
+    <string name="audit_ball_not_composed">界面没合成</string>
     <string name="float_ball_banner_title">悬浮窗没能显示</string>
     <string name="float_ball_banner_dismiss">知道了</string>
     <string name="float_ball_open_permission">去开启悬浮窗权限</string>

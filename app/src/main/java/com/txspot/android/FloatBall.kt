@@ -392,7 +392,7 @@ class FloatBallManager(
             )
         ) {
             failBallWithMessage(
-                "WindowNotShown: 悬浮窗加进去了但一直没有显示出来，系统可能把它拦住了"
+                service.getString(R.string.float_ball_error_not_shown)
             )
         }
     }
@@ -541,7 +541,7 @@ class FloatBallManager(
             if (power != null && !power.isInteractive) return@launch
             if (shownView.width == 0 || shownView.height == 0) {
                 failBallWithMessage(
-                    "WindowNotShown: 悬浮窗加进去了但一直没有显示出来，系统可能把它拦住了"
+                    service.getString(R.string.float_ball_error_not_shown)
                 )
             }
         }
@@ -580,7 +580,10 @@ class FloatBallManager(
         val composed = prefs.floatBallComposedAtMillis > 0L
         prefs.recordPermissionGateEvent(
             AUDIT_GATE_OVERLAY_BLOCKED, AUDIT_TRIGGER_BALL,
-            message + if (composed) " · 界面已合成" else " · 界面没合成"
+            message + " · " + service.getString(
+                if (composed) R.string.audit_ball_composed
+                else R.string.audit_ball_not_composed
+            )
         )
     }
 

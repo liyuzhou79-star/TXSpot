@@ -103,6 +103,21 @@ class FloatBallTest {
     }
 
     @Test
+    fun vendorHint_localizedNotShown_keepsWindowNotShownPrefix() {
+        // The not-shown reason is a localized string now
+        // (v1.0.42 F1), but it must still start with the
+        // "WindowNotShown" tag: the vendor-hint check keys
+        // off that prefix, and the English text has to
+        // trigger it too.
+        assertTrue(
+            shouldShowBallVendorHint(
+                "WindowNotShown: The overlay was added but never showed up — the system may have blocked it",
+                "samsung", ""
+            )
+        )
+    }
+
+    @Test
     fun notShown_screenOff_neverFails() {
         assertFalse(shouldFailBallNotShown(100_000L, 90_000L, false, 0, 0))
     }

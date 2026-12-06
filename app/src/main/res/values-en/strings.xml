@@ -380,6 +380,9 @@
     <string name="float_ball_permission_granted">Overlay permission: granted</string>
     <string name="float_ball_permission_missing">Overlay permission: not granted</string>
     <string name="float_ball_error_no_permission">Overlay permission is not granted</string>
+    <string name="float_ball_error_not_shown">WindowNotShown: The overlay was added but never showed up — the system may have blocked it</string>
+    <string name="audit_ball_composed">Content did compose</string>
+    <string name="audit_ball_not_composed">Content never composed</string>
     <string name="float_ball_banner_title">The floating ball could not be shown</string>
     <string name="float_ball_banner_dismiss">Got it</string>
     <string name="float_ball_open_permission">Open overlay permission settings</string>

@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.42",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了一个英文界面下还显示中文的小毛病：悬浮球没能飘出来时，设置里写的失败原因和审计页里那行「界面已合成／没合成」，以前是写死的中文，切英文也还是中文；现在跟着语言走，英文界面下也显示英文。",
+            "逐页扫查了一轮：字符串表、更新日志、离线瓦片和备份的文件格式都对了一遍，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed a small language slip: when the floating ball failed to show, the failure reason in Settings and the \"did compose\" note on the audit page were hard-coded Chinese, so they stayed Chinese even in the English interface — they follow the language now.",
+            "Went through every page once more: string tables, changelog, offline tile and backup file formats all checked — nothing else new found."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.41",
         date = "2026-12-06",
         zh = listOf(
