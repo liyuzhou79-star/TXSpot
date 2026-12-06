@@ -281,9 +281,11 @@ class BootReceiver : BroadcastReceiver() {
         // next reboot or edit. Both actions are on Android 8+'s
         // exempt list for manifest receivers, so this wakes the
         // app even when it is not running. Re-arming only — no
-        // resume, no notification.
+        // resume, no notification. (ACTION_TIME_CHANGED is the
+        // SDK constant for the "android.intent.action.TIME_SET"
+        // broadcast; there is no ACTION_TIME_SET constant.)
         if (intent?.action == Intent.ACTION_TIMEZONE_CHANGED ||
-            intent?.action == Intent.ACTION_TIME_SET
+            intent?.action == Intent.ACTION_TIME_CHANGED
         ) {
             try {
                 TimerScheduler.scheduleAll(context)
