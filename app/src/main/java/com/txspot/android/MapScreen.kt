@@ -522,7 +522,7 @@ fun MapScreen(
                 point = seed.currentPoint
             }
         }
-        seed
+        return seed
     }
 
     // The process may have been killed while a feed was
