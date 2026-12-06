@@ -256,7 +256,7 @@ fun SettingsScreen(
     var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
     var interval by remember { mutableStateOf(prefs.intervalSeconds) }
     var hapticsEnabled by remember { mutableStateOf(prefs.hapticsEnabled) }
-    var disguiseHelpTopic by remember { mutableStateOf<String?>(null) }
+    var disguiseHelpTopic by rememberSaveable { mutableStateOf<String?>(null) }
     var defaultAutoStop by remember { mutableStateOf(prefs.defaultAutoStopMinutes) }
     var timerCount by remember { mutableStateOf(prefs.timers().size) }
     var autoResume by remember { mutableStateOf(prefs.autoResumeOnBoot) }
@@ -2169,7 +2169,7 @@ private fun DisguiseHelpDialog(topic: String, onDismiss: () -> Unit) {
  */
 @Composable
 fun ChangelogCard(entry: ChangelogEntry, expandedByDefault: Boolean) {
-    var expanded by remember { mutableStateOf(expandedByDefault) }
+    var expanded by rememberSaveable { mutableStateOf(expandedByDefault) }
     val isZh = java.util.Locale.getDefault().language.startsWith("zh")
     val bullets = if (isZh) entry.zh else entry.en
     Card(

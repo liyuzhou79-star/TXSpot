@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.50",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了一个伪装页的小毛病：点「?」看帮助说明时转一下手机，弹窗就没了；现在转屏后弹窗还在，还是刚才那一项。",
+            "修了一个更新记录的小毛病：点开一条旧版本的记录再转手机，卡片就收回去了；现在转屏后还是展开的。",
+            "逐页扫查了一轮：设置页的二级页都对了一遍——伪装、备份、后台常驻、关于、检查更新，除了上面这两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed a disguise-page bug: rotating the phone while a \"?\" help dialog was open closed it; now the dialog stays on the same topic after a rotation.",
+            "Fixed a changelog bug: expanding an older version's notes and rotating the phone collapsed the card; now it stays expanded.",
+            "Went through every page once more: every settings sub-page — disguise, backup, background, about, update check — came out clean apart from the two fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.49",
         date = "2026-12-06",
         zh = listOf(
