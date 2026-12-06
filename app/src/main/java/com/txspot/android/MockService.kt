@@ -824,6 +824,15 @@ class MockService : Service() {
         // the dwell; the fed position is still right.)
         val turnedAtEnd = disguise.endMode == END_PINGPONG && !state.reversed && nextReversed
         val turnedAtStart = disguise.endMode == END_PINGPONG && state.reversed && !nextReversed
+        // In loop mode a step that wraps past the end lands
+        // back near the start, so the crossed-mark check
+        // (which needs new > old) never fires — without this
+        // the last mark would never get its dwell, and the
+        // first mark would never get one again after the first
+        // lap, while jump mode sits on every mark (v1.0.46 F2).
+        val wrappedEndpoint = loopWrapArrivalMark(
+            disguise.endMode, state.distanceMeters, next, total, points.size
+        )
         val crossed = if (markDistances != null) {
             if (state.reversed) {
                 crossedMarkIndexReversed(state.distanceMeters, next, markDistances)
@@ -838,13 +847,17 @@ class MockService : Service() {
         val endpoint = when {
             turnedAtEnd -> points.size - 1
             turnedAtStart -> 0
+            wrappedEndpoint >= 0 -> wrappedEndpoint
             else -> -1
         }
         if ((crossed >= 0 || endpoint >= 0) && disguise.dwellSeconds > 0) {
             // Reached a mark: sit on it for the dwell seconds.
             val stopIndex = if (endpoint >= 0) endpoint else crossed
             val atStop = if (endpoint >= 0) {
-                if (turnedAtEnd) total else 0.0
+                // The last mark sits at the end of the path, the
+                // first mark at 0 — ping-pong turns and the loop
+                // wrap both land on one of the two ends.
+                if (endpoint == points.size - 1) total else 0.0
             } else if (markDistances != null) {
                 markDistances[crossed]
             } else {

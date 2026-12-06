@@ -138,6 +138,39 @@ class MarksTest {
     }
 
     @Test
+    fun loopWrapArrivalMark_noWrap_returnsMinusOne() {
+        // A forward step that stays inside the path arrives
+        // at no end mark; a step that goes nowhere does not
+        // wrap either.
+        assertEquals(-1, loopWrapArrivalMark(END_LOOP, 100.0, 150.0, 300.0, 3))
+        assertEquals(-1, loopWrapArrivalMark(END_LOOP, 100.0, 100.0, 300.0, 3))
+    }
+
+    @Test
+    fun loopWrapArrivalMark_wrap_returnsLastMark() {
+        // The step crossed the end of the path and landed
+        // back near the start: it arrived at the last mark,
+        // so that mark gets its dwell like every other mark.
+        assertEquals(2, loopWrapArrivalMark(END_LOOP, 290.0, 10.0, 300.0, 3))
+    }
+
+    @Test
+    fun loopWrapArrivalMark_alreadySittingOnLastMark_returnsFirstMark() {
+        // The walk was already sitting on the last mark
+        // (distance == total, left there by that mark's own
+        // dwell): the step leaves the last mark and arrives
+        // at the first one, not at the last mark again.
+        assertEquals(0, loopWrapArrivalMark(END_LOOP, 300.0, 10.0, 300.0, 3))
+    }
+
+    @Test
+    fun loopWrapArrivalMark_nonLoopOrSingleMark_returnsMinusOne() {
+        assertEquals(-1, loopWrapArrivalMark(END_STOP, 290.0, 10.0, 300.0, 3))
+        assertEquals(-1, loopWrapArrivalMark(END_PINGPONG, 290.0, 10.0, 300.0, 3))
+        assertEquals(-1, loopWrapArrivalMark(END_LOOP, 0.0, 0.0, 0.0, 1))
+    }
+
+    @Test
     fun disguise_defaults_areBalanced_notExtreme() {
         val d = DisguiseSettings()
         assertTrue(d.jitterEnabled)

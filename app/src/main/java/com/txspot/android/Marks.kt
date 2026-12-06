@@ -446,6 +446,33 @@ fun nextJumpIndex(
 }
 
 /**
+ * The mark a smooth walk sits on when a step wraps past the
+ * end of a loop-mode walk, or -1 when the step does not wrap
+ * (v1.0.46 F2).
+ *
+ * The crossed-mark check needs the new distance to be larger
+ * than the old one, so a step that wraps (new < old) never
+ * reports the last mark — it would never get its dwell, and
+ * the first mark would never get one again after the first
+ * lap, while jump mode sits on every mark. Treat the wrap as
+ * arriving at the last mark — unless the walk was already
+ * sitting on it (distance == total, left there by the last
+ * mark's own dwell), in which case the step leaves the last
+ * mark and arrives at the first one.
+ */
+fun loopWrapArrivalMark(
+    endMode: String,
+    oldDistance: Double,
+    nextDistance: Double,
+    total: Double,
+    count: Int
+): Int {
+    if (endMode != END_LOOP || count < 2) return -1
+    if (nextDistance >= oldDistance) return -1
+    return if (oldDistance >= total) 0 else count - 1
+}
+
+/**
  * Radius of a corner arc, in meters: 30, or a quarter of
  * the shorter leg, whichever is smaller — so a short leg
  * never gets its arc cut past the next corner.

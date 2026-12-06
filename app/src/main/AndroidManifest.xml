@@ -126,6 +126,12 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <!-- v1.0.46 F1: a timezone change or a hand-set clock
+                     moves the wall clock under the RTC alarms, so the
+                     timers have to be re-armed. Both actions are on
+                     Android 8+'s exempt list for manifest receivers. -->
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
             </intent-filter>
         </receiver>
 

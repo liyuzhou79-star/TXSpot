@@ -142,6 +142,33 @@ fun postTimerNotification(
     }
 }
 
+/**
+ * Switch off one-off timers whose fire time already passed
+ * (v1.0.46 F1b). AlarmManager drops a missed RTC alarm and
+ * scheduleOne() will not re-arm it, so the switch would stay
+ * on in the list while the timer can never fire again — the
+ * same "spent" state the receiver gives a one-off after it
+ * fires. Daily timers roll to tomorrow and are never expired.
+ * Only the boot / timezone / clock-set receiver calls this:
+ * scheduleAll() itself must not, or a timer switched on in
+ * the UI would turn itself off under the "switched on" toast.
+ */
+fun disableExpiredOneOffTimers(context: Context) {
+    val prefs = Prefs(context)
+    val now = System.currentTimeMillis()
+    val timers = prefs.timers()
+    var changed = false
+    val updated = timers.map { timer ->
+        if (!timer.repeatDaily && timer.enabled && nextFireMillis(timer, now) < 0) {
+            changed = true
+            timer.copy(enabled = false)
+        } else {
+            timer
+        }
+    }
+    if (changed) prefs.saveTimers(updated)
+}
+
 class TimerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         try {
@@ -248,11 +275,39 @@ class TimerReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        // A timezone change or a hand-set clock moves the wall
+        // clock under the RTC alarms (v1.0.46 F1): a daily 08:30
+        // timer would ring at the wrong local time until the
+        // next reboot or edit. Both actions are on Android 8+'s
+        // exempt list for manifest receivers, so this wakes the
+        // app even when it is not running. Re-arming only — no
+        // resume, no notification.
+        if (intent?.action == Intent.ACTION_TIMEZONE_CHANGED ||
+            intent?.action == Intent.ACTION_TIME_SET
+        ) {
+            try {
+                TimerScheduler.scheduleAll(context)
+            } catch (_: Exception) {
+            }
+            try {
+                disableExpiredOneOffTimers(context)
+            } catch (_: Exception) {
+            }
+            return
+        }
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED &&
             intent?.action != "android.intent.action.QUICKBOOT_POWERON"
         ) return
         try {
             TimerScheduler.scheduleAll(context)
+        } catch (_: Exception) {
+        }
+        // A one-off timer whose fire time passed while the phone
+        // was off will never fire, but its switch would stay on
+        // (v1.0.46 F1b): switch it off, the same "spent" state
+        // the receiver gives a one-off after it fires.
+        try {
+            disableExpiredOneOffTimers(context)
         } catch (_: Exception) {
         }
         // Auto-resume after a reboot: pick the feed back up in

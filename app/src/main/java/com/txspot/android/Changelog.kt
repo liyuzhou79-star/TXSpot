@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.46",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了一个定时闹钟的小毛病：时区改了、系统时钟改了，定时还在按旧时间响；现在时区一变、时钟一改就立刻重排，响在对的本地时间。关机错过的一次定时，开关也不会再亮着假装还活着。",
+            "修了一个标点走路的小毛病：平滑模式＋循环走标点，最后一站永远不停留、直接绕回；现在每圈最后一站和第一站都像其他站一样停够停留时间。",
+            "逐页扫查了一轮：定时与路线走路的边界都对了一遍——闹钟在重启／时区变了／夏令时后准不准、路线走完最后一站停不停、倒退回第一站怎么收尾、速度 0 或极大会不会炸、标点停留和自动停止叠加，除了上面这两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed a timer alarm bug: change the timezone or set the clock by hand and the timer still rang on the old time; now it re-arms at once when the timezone or clock changes, and rings at the right local time. A one-off timer missed while the phone was off no longer stays switched on pretending to be alive.",
+            "Fixed a marks walk bug: smooth mode with loop never sat on the last mark — it wrapped straight past; now the last mark of every lap and the first mark of the next lap both sit out their dwell like every other mark.",
+            "Went through every page once more: the edges of timers and route walking all checked — whether alarms stay right after a reboot, a timezone or daylight-saving change, whether a route stops at its last stop, how walking back to the first stop ends, whether a speed of 0 or a huge value breaks anything, how mark dwell and auto-stop overlap — nothing else new found."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.45",
         date = "2026-12-06",
         zh = listOf(
