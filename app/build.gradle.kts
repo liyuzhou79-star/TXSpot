@@ -59,6 +59,11 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // v1.0.35: AGP 8 made aidl default to false; without
+        // this the .aidl files are silently ignored and no
+        // Stub is generated (IAppOpsService for the Shizuku
+        // UserService).
+        aidl = true
     }
     packaging {
         resources {
