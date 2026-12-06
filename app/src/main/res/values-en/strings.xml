@@ -7,6 +7,8 @@
     <string name="search_hint">Search a place, street or city, or type latitude,longitude</string>
     <string name="searching">Searching…</string>
     <string name="search_no_result">Nothing found, try another word</string>
+    <string name="search_coordinate">Coordinates you typed</string>
+    <string name="search_failed">Could not reach the search server — check your connection and try again</string>
     <string name="latitude">Latitude</string>
     <string name="longitude">Longitude</string>
     <string name="start_mock">Start mocking</string>

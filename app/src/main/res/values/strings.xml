@@ -7,6 +7,8 @@
     <string name="search_hint">搜地名、街道、城市，或输纬度,经度</string>
     <string name="searching">正在搜…</string>
     <string name="search_no_result">没找到，换个词试试</string>
+    <string name="search_coordinate">输入的坐标</string>
+    <string name="search_failed">没连上搜索服务器，检查一下网络再试</string>
     <string name="latitude">纬度</string>
     <string name="longitude">经度</string>
     <string name="start_mock">开始模拟</string>

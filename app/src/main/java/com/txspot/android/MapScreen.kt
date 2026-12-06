@@ -113,6 +113,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
@@ -413,6 +416,11 @@ fun MapScreen(
     }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
+    // Whether the last search failed (no network, server
+    // error): shown as its own line, not "nothing found"
+    // (v1.0.45 F3). Saveable so the line survives a
+    // rotation together with the empty result list.
+    var searchFailed by rememberSaveable { mutableStateOf(false) }
     var showCoordinateDialog by rememberSaveable { mutableStateOf(false) }
     var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
     var favorites by remember { mutableStateOf(prefs.favorites()) }
@@ -1415,6 +1423,22 @@ fun MapScreen(
                             GeoPoint(point.latitude, point.longitude)
                         )
                     }
+                    // Remember the zoom the user is looking at
+                    // (v1.0.45 F1): the factory above restores
+                    // prefs.lastZoom, but nothing ever wrote it —
+                    // every restart fell back to 12. Pinch, the
+                    // +/− buttons and the follow lock's zoom all
+                    // fire a zoom event, so one listener catches
+                    // every way the zoom changes. (The initial
+                    // setZoom runs before this listener is
+                    // registered, so it does not write itself.)
+                    mapView.addMapListener(object : MapListener {
+                        override fun onScroll(event: ScrollEvent): Boolean = false
+                        override fun onZoom(event: ZoomEvent): Boolean {
+                            prefs.lastZoom = event.zoomLevel
+                            return false
+                        }
+                    })
                     val events = MapEventsOverlay(object : MapEventsReceiver {
                         override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
                             if (offlinePickMode) {
@@ -1668,11 +1692,31 @@ fun MapScreen(
                                 // this the "searching…" line stays
                                 // up forever after clearing the box.
                                 searching = false
+                                searchFailed = false
                             } else {
                                 searching = true
                                 searchJob = scope.launch {
                                     delay(400)
-                                    searchResults = searchPlaces(value)
+                                    // The hint promises "or type
+                                    // latitude,longitude": a
+                                    // coordinate jumps straight
+                                    // there, no network needed
+                                    // (v1.0.45 F2).
+                                    val coordinate = parseCoordinateQuery(value)
+                                    if (coordinate != null) {
+                                        searchResults = listOf(
+                                            SearchResult(
+                                                formatPoint(coordinate),
+                                                context.getString(R.string.search_coordinate),
+                                                coordinate
+                                            )
+                                        )
+                                        searchFailed = false
+                                    } else {
+                                        val results = searchPlaces(value)
+                                        searchResults = results ?: emptyList()
+                                        searchFailed = results == null
+                                    }
                                     searching = false
                                 }
                             }
@@ -1692,6 +1736,7 @@ fun MapScreen(
                                 searchActive = false
                                 searchQuery = ""
                                 searchResults = emptyList()
+                                searchFailed = false
                             }) {
                                 Icon(Icons.Filled.Close, contentDescription = null)
                             }
@@ -1741,6 +1786,12 @@ fun MapScreen(
                                 }
                             }
                         }
+                    } else if (searchFailed) {
+                        Text(
+                            text = stringResource(R.string.search_failed),
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     } else if (searchQuery.isNotBlank() && !searching) {
                         Text(
                             text = stringResource(R.string.search_no_result),

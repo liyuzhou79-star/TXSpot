@@ -15,6 +15,22 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.45",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了一个缩放级别重启就丢了的小毛病：捏合放到 17、杀掉重进又回到 12；现在记住你上次看到的缩放，打开就是那个大小。",
+            "修了一个搜索框的小毛病：提示写着「或输纬度,经度」，输了坐标却搜不到；现在直接输坐标就跳到那个点，不用联网。",
+            "改了一个搜索提示：没网的时候也说「没找到」，分不清是词不对还是网断了；现在没连上搜索服务器会单独说一声。",
+            "逐页扫查了一轮：地图与定位输入都对了一遍——长按选点、搜索跳点、坐标弹窗、收藏点／路线点／标点进地图、跟随锁定、缩放与图层切换，除了上面这几处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed a zoom level that reset on restart: pinch to 17, kill the app, reopen — back at 12; now it remembers the zoom you were looking at.",
+            "Fixed the search box: the hint says \"or type latitude,longitude\", but typing coordinates found nothing; now typing coordinates jumps straight to that point, no network needed.",
+            "Fixed a search message: with no network it also said \"nothing found\", so you couldn't tell a bad word from a dead connection; now a failed search says so on its own.",
+            "Went through every page once more: map and location input all checked — long-press to pick a point, search to jump, the coordinate dialog, favorites / route stops / marks onto the map, follow lock, zoom and layer switching — nothing else new found."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.44",
         date = "2026-12-06",
         zh = listOf(

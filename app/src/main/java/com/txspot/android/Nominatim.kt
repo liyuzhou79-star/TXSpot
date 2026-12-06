@@ -40,17 +40,39 @@ fun parseSearchResults(json: String): List<SearchResult> {
     return out
 }
 
-/** Search place names. Returns an empty list on any failure. */
-suspend fun searchPlaces(query: String): List<SearchResult> = withContext(Dispatchers.IO) {
+/**
+ * "lat,lon" typed in the search box. The search hint promises it
+ * ("...or type latitude,longitude"), so it is parsed here before
+ * the name search: two doubles separated by a comma (half- or
+ * full-width), inside the real ranges. Anything else returns null
+ * and the caller falls through to the place search. Pure,
+ * unit-tested.
+ */
+fun parseCoordinateQuery(query: String): LocationPoint? {
+    val parts = query.trim().split(",", "，")
+    if (parts.size != 2) return null
+    val lat = parts[0].trim().toDoubleOrNull() ?: return null
+    val lon = parts[1].trim().toDoubleOrNull() ?: return null
+    val point = LocationPoint(lat, lon)
+    return if (isValidPoint(point)) point else null
+}
+
+/**
+ * Search place names. Null on any failure (no network, server
+ * error, bad JSON) — the caller must show "could not reach the
+ * server", not "nothing found". An empty list means the search
+ * worked and really found nothing.
+ */
+suspend fun searchPlaces(query: String): List<SearchResult>? = withContext(Dispatchers.IO) {
     try {
         val connection = URL(buildSearchUrl(query)).openConnection() as HttpURLConnection
         connection.setRequestProperty("User-Agent", "TXSpot/${BuildConfig.VERSION_NAME}")
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
-        if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext emptyList()
+        if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext null
         val body = connection.inputStream.bufferedReader().use { it.readText() }
         parseSearchResults(body)
     } catch (_: Exception) {
-        emptyList()
+        null
     }
 }
