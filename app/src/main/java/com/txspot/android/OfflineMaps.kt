@@ -412,3 +412,26 @@ fun decodeOfflineStates(json: String): List<OfflinePackageState> {
         emptyList()
     }
 }
+
+/**
+ * The "all at once" row's status (v1.0.34 F1). Continent
+ * rows are created on demand — setState only adds a row
+ * when that package starts downloading — so "the rows
+ * that exist are all downloaded" must not read as "all
+ * seven are downloaded": one downloaded continent used
+ * to light the whole row green with a check mark while
+ * its progress bar sat at ~1/7. DOWNLOADED only when
+ * all seven continent rows exist and are DOWNLOADED.
+ * Pure, unit-tested.
+ */
+fun allOfflinePackageStatus(states: List<OfflinePackageState>): OfflinePackageStatus {
+    val continentStates = states.filter { it.id in OFFLINE_CONTINENTS.map { c -> c.id } }
+    return when {
+        continentStates.any { it.status == OfflinePackageStatus.DOWNLOADING } ->
+            OfflinePackageStatus.DOWNLOADING
+        continentStates.size == OFFLINE_CONTINENTS.size &&
+            continentStates.all { it.status == OfflinePackageStatus.DOWNLOADED } ->
+            OfflinePackageStatus.DOWNLOADED
+        else -> OfflinePackageStatus.NOT_DOWNLOADED
+    }
+}

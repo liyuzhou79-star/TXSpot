@@ -232,19 +232,14 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     }
 
     // All at once: the progress is the sum of the seven.
+    // The status comes from allOfflinePackageStatus
+    // (v1.0.34 F1): the old inline check read "the rows
+    // that exist are all downloaded" as "all seven are
+    // downloaded", so one downloaded continent lit the
+    // whole row green while its bar sat at ~1/7.
     val allState = OfflinePackageState(
         id = OFFLINE_PACKAGE_ALL,
-        status = when {
-            states.filter { it.id in OFFLINE_CONTINENTS.map { c -> c.id } }
-                .any { it.status == OfflinePackageStatus.DOWNLOADING } ->
-                OfflinePackageStatus.DOWNLOADING
-            states.filter { it.id in OFFLINE_CONTINENTS.map { c -> c.id } }
-                .isNotEmpty() &&
-                states.filter { it.id in OFFLINE_CONTINENTS.map { c -> c.id } }
-                    .all { it.status == OfflinePackageStatus.DOWNLOADED } ->
-                OfflinePackageStatus.DOWNLOADED
-            else -> OfflinePackageStatus.NOT_DOWNLOADED
-        },
+        status = allOfflinePackageStatus(states),
         level = "",
         downloadedTiles = states.filter {
             it.id in OFFLINE_CONTINENTS.map { c -> c.id }

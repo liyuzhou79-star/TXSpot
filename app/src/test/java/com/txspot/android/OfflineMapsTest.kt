@@ -235,4 +235,65 @@ class OfflineMapsTest {
         assertEquals(emptyList<OfflinePackageState>(), decodeOfflineStates("not json"))
         assertEquals(emptyList<OfflinePackageState>(), decodeOfflineStates(""))
     }
+
+    // The "all at once" row's status (v1.0.34 F1): rows
+    // are created on demand, so a single downloaded
+    // continent must not light the whole row green.
+    private fun row(id: String, status: OfflinePackageStatus) =
+        OfflinePackageState(id, status, "MEDIUM", 10, 20, 30)
+
+    private fun allSeven(status: OfflinePackageStatus) =
+        OFFLINE_CONTINENTS.map { row(it.id, status) }
+
+    @Test
+    fun allStatusEmptyIsNotDownloaded() {
+        assertEquals(
+            OfflinePackageStatus.NOT_DOWNLOADED,
+            allOfflinePackageStatus(emptyList())
+        )
+    }
+
+    @Test
+    fun allStatusOneContinentDownloadedIsNotDownloaded() {
+        assertEquals(
+            OfflinePackageStatus.NOT_DOWNLOADED,
+            allOfflinePackageStatus(listOf(row("asia", OfflinePackageStatus.DOWNLOADED)))
+        )
+    }
+
+    @Test
+    fun allStatusSevenDownloadedIsDownloaded() {
+        assertEquals(
+            OfflinePackageStatus.DOWNLOADED,
+            allOfflinePackageStatus(allSeven(OfflinePackageStatus.DOWNLOADED))
+        )
+    }
+
+    @Test
+    fun allStatusSevenWithOneFailedIsNotDownloaded() {
+        val states = allSeven(OfflinePackageStatus.DOWNLOADED).toMutableList()
+        states[3] = row("south_america", OfflinePackageStatus.FAILED)
+        assertEquals(
+            OfflinePackageStatus.NOT_DOWNLOADED,
+            allOfflinePackageStatus(states)
+        )
+    }
+
+    @Test
+    fun allStatusSevenWithOneDownloadingIsDownloading() {
+        val states = allSeven(OfflinePackageStatus.DOWNLOADED).toMutableList()
+        states[0] = row("asia", OfflinePackageStatus.DOWNLOADING)
+        assertEquals(
+            OfflinePackageStatus.DOWNLOADING,
+            allOfflinePackageStatus(states)
+        )
+    }
+
+    @Test
+    fun allStatusOneDownloadingIsDownloading() {
+        assertEquals(
+            OfflinePackageStatus.DOWNLOADING,
+            allOfflinePackageStatus(listOf(row("asia", OfflinePackageStatus.DOWNLOADING)))
+        )
+    }
 }

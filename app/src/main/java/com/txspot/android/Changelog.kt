@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.34",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了一个离线地图页状态不对的小毛病：只下载了亚洲一个洲，「全部下载」那一行却显示已下载、还打了绿勾，进度条却只走到七分之一。现在只有七个洲全下完，那一行才显示已下载；只下了一部分就老实写「部分下载」，文字和进度对得上了。",
+            "逐页扫查了一轮，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed a small offline-maps bug: after downloading only Asia, the \"Download all\" row showed as downloaded with a green check mark, while its progress bar sat at about one seventh. The row now only shows as downloaded once all seven continents are done; a partial download honestly says \"Partially downloaded\", so the text and the progress agree.",
+            "Swept every page once more; nothing else new turned up."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.33",
         date = "2026-12-06",
         zh = listOf(
