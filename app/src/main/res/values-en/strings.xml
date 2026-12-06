@@ -282,6 +282,8 @@
     <string name="feed_died_restart">Restart last setup</string>
     <string name="feed_died_dismiss">Not important</string>
     <string name="feed_resumed">Reconnected with your last setup</string>
+    <string name="last_connected">Last connected</string>
+    <string name="last_connected_restart">Reconnect</string>
     <string name="feed_resume_failed">Could not reconnect. Please start it manually.</string>
     <string name="feed_resume_gate_title">Could not reconnect</string>
     <string name="feed_resume_gate_mock_body">The mock location app was unselected: TXSpot is no longer the mock location app in Developer options, so no location can be fed. Pick TXSpot there again and it will reconnect.</string>

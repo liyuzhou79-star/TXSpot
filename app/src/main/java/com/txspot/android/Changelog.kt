@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.32",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了一个重进 App 默认显示不对的小毛病：伪造断掉之后再进 App，主界面显示的总是收藏里第一条，而不是上一次连接的记录。现在重进默认就是上一次连接的那条，底部展开栏里还能一点重开，不用再去收藏里翻找。",
+            "逐页扫查了一轮，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed a small re-entry bug: after a feed died, reopening the app always showed the first favorite instead of the record that was last connected. Re-entry now lands on the last connected record, and the expanded bottom sheet offers a one-tap reconnect — no more digging through favorites.",
+            "Swept every page once more; nothing else new turned up."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.31",
         date = "2026-12-05",
         zh = listOf(

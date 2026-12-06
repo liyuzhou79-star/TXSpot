@@ -282,6 +282,8 @@
     <string name="feed_died_restart">重启上一个配置</string>
     <string name="feed_died_dismiss">无关紧要</string>
     <string name="feed_resumed">已按上次的配置重新连接</string>
+    <string name="last_connected">上次连接</string>
+    <string name="last_connected_restart">再连一次</string>
     <string name="feed_resume_failed">重新连接失败，请手动开始</string>
     <string name="feed_resume_gate_title">重新连接失败</string>
     <string name="feed_resume_gate_mock_body">模拟应用被取消选择了：开发者选项里现在不是 TXSpot，喂点发不出去。去开发者选项里重新选上 TXSpot 就能连回来。</string>

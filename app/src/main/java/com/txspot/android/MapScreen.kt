@@ -345,6 +345,11 @@ fun MapScreen(
     var showCoordinateDialog by rememberSaveable { mutableStateOf(false) }
     var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
     var favorites by remember { mutableStateOf(prefs.favorites()) }
+    // The last connected record (v1.0.32 F1): read at
+    // startup, refreshed whenever a feed ends, so the
+    // bottom sheet's "last connected" row never shows a
+    // record from before the feed that just ran.
+    var lastConnected by remember { mutableStateOf(prefs.lastConnected()) }
     var showNameDialog by rememberSaveable { mutableStateOf(false) }
     // Save the whole running walk as a walk config.
     var showWalkNameDialog by rememberSaveable { mutableStateOf(false) }
@@ -481,10 +486,10 @@ fun MapScreen(
     // never the last hand-used point. Only the display is
     // seeded here; mocking itself is decided by
     // attemptResume / the polling branch below.
-    fun applyRunningSeed() {
+    fun applyRunningSeed(): RunningDisplaySeed? {
         val seed = runningDisplaySeed(
             prefs.activeMock(), prefs.activeRouteWalk(), prefs.activeMarksWalk()
-        ) ?: return
+        ) ?: return null
         mockingSince = seed.startedAtMillis
         when (seed.kind) {
             RunningDisplayKind.ROUTE -> {
@@ -517,6 +522,7 @@ fun MapScreen(
                 point = seed.currentPoint
             }
         }
+        seed
     }
 
     // The process may have been killed while a feed was
@@ -627,7 +633,25 @@ fun MapScreen(
         // record first (v1.0.21 F5), so the screen shows
         // the feed that is actually running while the
         // service is still starting.
-        applyRunningSeed()
+        val runningSeed = applyRunningSeed()
+        // Last connected (v1.0.32 F1): no feed is running
+        // and the last one died or was stopped — show its
+        // point instead of a stale last point, so re-entry
+        // lands on the record that was connected, not the
+        // first favorite. A running feed (seeded above)
+        // always wins.
+        if (runningSeed == null) {
+            lastConnected = prefs.lastConnected()
+            lastConnected?.let { record ->
+                point = record.displayPoint()
+                mapViewRef?.controller?.animateTo(
+                    GeoPoint(
+                        record.displayPoint().latitude,
+                        record.displayPoint().longitude
+                    )
+                )
+            }
+        }
         // The process may have been killed while a feed was
         // running: bring the persisted feed back (the
         // attemptResume function above).
@@ -730,6 +754,7 @@ fun MapScreen(
                     marksWalkReversed = false
                     prefs.saveLastPoint(point)
                     mocking = MockService.isRunning
+                    lastConnected = prefs.lastConnected()
                     scheduleFeedDiedCheck()
                 } else if (MockService.isRouteWalking) {
                     routeSeenWalking = true
@@ -771,6 +796,7 @@ fun MapScreen(
                     routeWalkReversed = false
                     prefs.saveLastPoint(point)
                     mocking = MockService.isRunning
+                    lastConnected = prefs.lastConnected()
                     scheduleFeedDiedCheck()
                 } else if (shouldClearStaleMocking(
                     MockService.isRunning,
@@ -790,6 +816,7 @@ fun MapScreen(
                     // effect, whose else branch clears the
                     // counters.
                     mocking = false
+                    lastConnected = prefs.lastConnected()
                     scheduleFeedDiedCheck()
                 }
                 delay(1_000)
@@ -816,6 +843,11 @@ fun MapScreen(
             // and adopting that would flash "mocking" back on.
             while (true) {
                 delay(2_000)
+                // Keep the "last connected" row fresh while
+                // idle (v1.0.32 F1): a timer stop or an
+                // outside stop changes the record behind
+                // this screen's back.
+                lastConnected = prefs.lastConnected()
                 if (MockService.isRunning) {
                     val startedAt = prefs.activeMock()?.startedAtMillis
                         ?: prefs.activeRouteWalk()?.startedAt
@@ -891,7 +923,7 @@ fun MapScreen(
         // a reboot first: otherwise the default below is
         // skipped and the new feed dies on its first tick.
         prefs.autoStopAtMillis = sanitizeAutoStopMillis(prefs.autoStopAtMillis, now)
-        MockService.start(context, mockPoint)
+        MockService.start(context, mockPoint, name = name)
         mocking = true
         mockingSince = now
         if (prefs.autoStopAtMillis == 0L && prefs.defaultAutoStopMinutes > 0) {
@@ -1107,9 +1139,38 @@ fun MapScreen(
         beginMarksWalk(PendingMarksWalk(points, disguise, name))
     }
 
+    // Restart the last connected record (v1.0.32 F1):
+    // one tap, no digging through favorites. The three
+    // start functions below are the same ones the Start
+    // button and the favorites page use, so the mock-app
+    // and location gates and the battery guide all still
+    // apply.
+    fun restartLastConnected() {
+        val record = lastConnected ?: return
+        when (record.kind) {
+            LAST_CONNECTED_ROUTE -> {
+                if (record.points.size < MIN_ROUTE_STOPS) return
+                startRouteWalk(
+                    record.points, record.speedMps, record.endMode,
+                    record.name ?: formatPoint(record.displayPoint())
+                )
+            }
+            LAST_CONNECTED_MARKS -> {
+                startMarksWalk(
+                    record.points, record.disguise,
+                    record.name ?: formatPoint(record.displayPoint())
+                )
+            }
+            else -> {
+                startMocking(record.displayPoint(), record.name)
+            }
+        }
+    }
+
     fun stopMocking() {
         MockService.stop(context)
         mocking = false
+        lastConnected = prefs.lastConnected()
         prefs.autoStopAtMillis = 0L
         hapticHeavy(context)
     }
@@ -2180,6 +2241,8 @@ fun MapScreen(
                                 routeWalking = routeWalking,
                                 currentFavorite = currentFavorite,
                                 mocking = mocking,
+                                lastConnected = lastConnected,
+                                onRestartLastConnected = { restartLastConnected() },
                                 onCoordinateDialog = { showCoordinateDialog = true },
                                 onToggleFavorite = { toggleFavoriteCurrent() },
                                 onOpenFavorites = onOpenFavorites,
@@ -2577,6 +2640,8 @@ private fun HomeBottomExpanded(
     routeWalking: Boolean,
     currentFavorite: SavedPlace?,
     mocking: Boolean,
+    lastConnected: LastConnectedRecord?,
+    onRestartLastConnected: () -> Unit,
     onCoordinateDialog: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenFavorites: () -> Unit,
@@ -2614,6 +2679,37 @@ private fun HomeBottomExpanded(
                     text = String.format(java.util.Locale.US, "%.6f", point.longitude),
                     style = MaterialTheme.typography.titleLarge
                 )
+            }
+        }
+        // Last connected (v1.0.32 F1): the record the last
+        // feed was connected to — one tap restarts it, no
+        // digging through favorites. Only when idle; while
+        // a feed runs the sheet shows the running feed.
+        if (!mocking && lastConnected != null) {
+            PressOutlinedButton(
+                onClick = onRestartLastConnected,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+            ) {
+                Icon(Icons.Filled.History, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.last_connected),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = lastConnected.name
+                            ?: formatPoint(lastConnected.displayPoint()),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.last_connected_restart))
             }
         }
         Row(

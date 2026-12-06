@@ -51,6 +51,8 @@ class MockService : Service() {
         const val EXTRA_MARKS_DISTANCE = "marks_distance"
         const val EXTRA_MARKS_DWELL_UNTIL = "marks_dwell_until"
         const val EXTRA_STARTED_AT = "started_at"
+        /** Name of a single-point feed, when the UI knows one (v1.0.32 F1). */
+        const val EXTRA_POINT_NAME = "point_name"
 
         private const val CHANNEL_ID = "mocking"
         private const val NOTIFICATION_ID = 1
@@ -142,12 +144,18 @@ class MockService : Service() {
         var marksCornerArc = false
             private set
 
-        fun start(context: Context, point: LocationPoint, startedAtMillis: Long = System.currentTimeMillis()) {
+        fun start(
+            context: Context,
+            point: LocationPoint,
+            startedAtMillis: Long = System.currentTimeMillis(),
+            name: String? = null
+        ) {
             val intent = Intent(context, MockService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_LAT, point.latitude)
                 putExtra(EXTRA_LON, point.longitude)
                 putExtra(EXTRA_STARTED_AT, startedAtMillis)
+                if (name != null) putExtra(EXTRA_POINT_NAME, name)
             }
             context.startForegroundService(intent)
         }
@@ -907,7 +915,11 @@ class MockService : Service() {
      * come through here, so the persisted record and the
      * notification can never drift apart.
      */
-    private fun startPointInternal(newPoint: LocationPoint, startedAt: Long) {
+    private fun startPointInternal(
+        newPoint: LocationPoint,
+        startedAt: Long,
+        name: String? = null
+    ) {
         // A stale, already-past auto-stop time (left behind
         // by a reboot, see sanitizeAutoStopMillis) must never
         // be carried into a fresh feed: the first feed tick
@@ -926,6 +938,15 @@ class MockService : Service() {
         Prefs(this).saveActiveMock(
             ActiveMock(point.latitude, point.longitude, startedAt, lastSavedAutoStop)
         )
+        // Last connected (v1.0.32 F1): remember what was
+        // connected to, so a feed that dies later can be
+        // shown again and restarted with one tap. A restart
+        // of the same point keeps the name it was started
+        // with; a move to another point takes the new name.
+        Prefs(this).saveLastConnected(
+            mergeLastConnectedPoint(Prefs(this).lastConnected(), point, name)
+        )
+        Prefs(this).saveLastPoint(point)
         // startForeground() throws SecurityException without a
         // location permission (Android 12+). The UI asks first,
         // but if it ever gets here without one, fail soft: the
@@ -982,6 +1003,21 @@ class MockService : Service() {
                 speed, endMode, reversed, startedAt
             )
         )
+        // Last connected (v1.0.32 F1): same idea as the
+        // single point — the record survives the feed
+        // dying, so re-entry can show it and restart it.
+        Prefs(this).saveLastConnected(
+            LastConnectedRecord(
+                kind = LAST_CONNECTED_ROUTE,
+                name = name.takeIf { it.isNotEmpty() },
+                id = routeId,
+                points = stops,
+                speedMps = speed,
+                endMode = endMode,
+                disguise = DisguiseSettings()
+            )
+        )
+        Prefs(this).saveLastPoint(stops.first())
         startForeground(NOTIFICATION_ID, buildNotification())
         MockManager.start(this, point)
         setRouteStatics(true, name, stops, point, routeDistance, routeTotal, speed)
@@ -1047,6 +1083,21 @@ class MockService : Service() {
         clearRouteState()
         Prefs(this).saveActiveMock(null)
         Prefs(this).saveActiveMarksWalk(state)
+        // Last connected (v1.0.32 F1): same idea as the
+        // single point — the record survives the feed
+        // dying, so re-entry can show it and restart it.
+        Prefs(this).saveLastConnected(
+            LastConnectedRecord(
+                kind = LAST_CONNECTED_MARKS,
+                name = name.takeIf { it.isNotEmpty() },
+                id = templateId,
+                points = points,
+                speedMps = disguise.speedMps,
+                endMode = disguise.endMode,
+                disguise = disguise
+            )
+        )
+        Prefs(this).saveLastPoint(points.first())
         startForeground(NOTIFICATION_ID, buildNotification())
         MockManager.start(this, point)
         setMarksStatics(
@@ -1072,7 +1123,8 @@ class MockService : Service() {
                     val lon = intent.getDoubleExtra(EXTRA_LON, Prefs.DEFAULT_LONGITUDE)
                     startPointInternal(
                         LocationPoint(lat, lon),
-                        intent.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis())
+                        intent.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis()),
+                        intent.getStringExtra(EXTRA_POINT_NAME)
                     )
                 }
                 ACTION_START_ROUTE -> {

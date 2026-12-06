@@ -183,6 +183,25 @@ class Prefs(context: Context) {
     }
 
     /**
+     * The last record a feed was connected to (v1.0.32
+     * F1): kind, name, id and points. Written on every
+     * start, never cleared on stop — a feed that died in
+     * the background leaves this behind, so the home
+     * screen can show it again and restart it with one
+     * tap instead of falling back to a stale last point.
+     */
+    var lastConnectedJson: String?
+        get() = prefs.getString("last_connected_json", null)
+        set(value) = prefs.edit().putString("last_connected_json", value).apply()
+
+    fun lastConnected(): LastConnectedRecord? =
+        lastConnectedJson?.let { LastConnectedRecord.fromJson(it) }
+
+    fun saveLastConnected(record: LastConnectedRecord?) {
+        lastConnectedJson = record?.toJson()
+    }
+
+    /**
      * Resume the pre-reboot feed after a reboot. On by
      * default; the settings page can switch it off.
      */

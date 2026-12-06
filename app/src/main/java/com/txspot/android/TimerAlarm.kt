@@ -202,7 +202,7 @@ class TimerReceiver : BroadcastReceiver() {
                         prefs.autoStopAtMillis = System.currentTimeMillis() +
                             prefs.defaultAutoStopMinutes * 60_000L
                     }
-                    MockService.start(context, timer.point)
+                    MockService.start(context, timer.point, name = timer.name)
                     postTimerNotification(
                         context,
                         context.getString(R.string.timer_fired_start_title),
