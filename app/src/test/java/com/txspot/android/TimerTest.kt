@@ -103,6 +103,16 @@ class TimerTest {
     }
 
     @Test
+    fun decode_nonObjectRow_isSkipped() {
+        // v1.0.48 F4: a stray value in the array used to throw
+        // and wipe the whole timer list.
+        val good = encodeMockTimers(listOf(timerAt(8, 30, true)))
+        val decoded = decodeMockTimers(good.dropLast(1) + ",42]")
+        assertEquals(1, decoded.size)
+        assertEquals(8, decoded[0].hour)
+    }
+
+    @Test
     fun addTimer_fullAt20_returnsNull() {
         val full = (1..20).map { timerAt(8, 0, true).copy(id = "id$it") }
         assertNull(addMockTimer(full, timerAt(9, 0, true)))

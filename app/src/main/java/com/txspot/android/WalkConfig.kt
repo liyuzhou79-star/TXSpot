@@ -125,7 +125,10 @@ fun decodeWalkConfigs(json: String): List<WalkConfig> {
         val array = JSONArray(json)
         val out = ArrayList<WalkConfig>()
         for (i in 0 until array.length()) {
-            walkConfigFromJson(array.getJSONObject(i))?.let { out.add(it) }
+            // v1.0.48 F4: a non-object row used to throw here
+            // and wipe the whole list; skip it instead.
+            val obj = array.optJSONObject(i) ?: continue
+            walkConfigFromJson(obj)?.let { out.add(it) }
         }
         out
     } catch (_: Exception) {

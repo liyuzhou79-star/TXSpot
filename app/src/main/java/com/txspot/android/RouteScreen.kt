@@ -314,14 +314,19 @@ fun RouteScreen(
             customSpeedError = true
             return
         }
-        val updated = addWalkConfig(
-            walkConfigs,
-            newWalkConfig(
-                name, KIND_ROUTE, draftStops,
-                routeDisguise(speed, endMode),
-                System.currentTimeMillis()
-            )
+        val config = newWalkConfig(
+            name, KIND_ROUTE, draftStops,
+            routeDisguise(speed, endMode),
+            System.currentTimeMillis()
         )
+        // Same guard as the map's "save current walk":
+        // re-saving the same draft must not duplicate it
+        // in the favorites route tab (v1.0.48 F2).
+        if (walkConfigs.any { it.kind == config.kind && sameWalkPoints(it.points, config.points) }) {
+            toast(R.string.fav_walk_already)
+            return
+        }
+        val updated = addWalkConfig(walkConfigs, config)
         if (updated == null) {
             toast(R.string.walk_config_full)
             return

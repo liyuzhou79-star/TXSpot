@@ -37,6 +37,17 @@ class WalkConfigTest {
     }
 
     @Test
+    fun nonObjectRow_isSkipped_restSurvive() {
+        // v1.0.48 F4: a stray value in the array used to throw
+        // and wipe the whole walk-config list.
+        val config = newWalkConfig("上班路", KIND_MARKS, threePoints, disguise, 1000L)
+        val good = encodeWalkConfigs(listOf(config))
+        val decoded = decodeWalkConfigs(good.dropLast(1) + ",42]")
+        assertEquals(1, decoded.size)
+        assertEquals("上班路", decoded[0].name)
+    }
+
+    @Test
     fun add_fullAt20_refuses() {
         val full = (1..20).map {
             newWalkConfig("W$it", KIND_ROUTE, threePoints, disguise, it.toLong())

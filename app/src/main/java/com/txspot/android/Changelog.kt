@@ -15,6 +15,24 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.48",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了一个历史记录的小毛病：收藏的点改了名字，历史里还留着旧名字；现在改名后再用一次，历史就跟着显示新名字，地图上直接点开始也不会把好名字冲成一串坐标。",
+            "修了一个收藏路线的小毛病：路线页和标点页里，同一段走路不改内容连点两次保存，会存成两条一模一样的；现在第二次保存会提示「已经收藏过了」，不再重复存。",
+            "修了一个备份导入的小毛病：备份里同一个地点改了名字，选「全部覆盖」导入时新名字会被悄悄丢掉；现在覆盖就按备份里的新名字来，选保留才留旧名字。",
+            "修了一个数据的小毛病：收藏、历史、路线、标点模板、定时器这几张表里，万一混进一行坏数据，以前整张表都会丢；现在只跳过坏的那一行，好的都在。",
+            "逐页扫查了一轮：收藏与历史都对了一遍——收藏点／路线／标点的增删改查、置顶、改名、历史的写入与清理、备份导入的收藏部分，除了上面这四处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed a history bug: after renaming a favorite, history still showed the old name; now using it once more updates history to the new name, and starting straight from the map never replaces a good name with a string of coordinates.",
+            "Fixed a saved-walk bug: on the route and marks pages, saving the same walk twice without changing it created two identical entries; now the second save says it is already saved instead of duplicating it.",
+            "Fixed a backup-import bug: when the same place had a new name in a backup, importing with 'overwrite all' silently dropped the new name; now overwrite takes the backup's name, and only 'keep' leaves the old one.",
+            "Fixed a data bug: if one damaged row slipped into the favorites, history, routes, marks templates or timers lists, the whole list used to be lost; now only the bad row is skipped and the good ones stay.",
+            "Went through every page once more: favorites and history all checked — adding, editing and deleting favorite points, routes and marks, pinning, renaming, writing and clearing history, and the favorites part of backup import — nothing else new found."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.47",
         date = "2026-12-06",
         zh = listOf(

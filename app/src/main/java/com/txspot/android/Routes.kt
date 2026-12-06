@@ -492,7 +492,10 @@ fun decodeSavedRoutes(json: String): List<SavedRoute> {
         val array = JSONArray(json)
         val out = ArrayList<SavedRoute>()
         for (i in 0 until array.length()) {
-            savedRouteFromJson(array.getJSONObject(i))?.let { out.add(it) }
+            // v1.0.48 F4: a non-object row used to throw here
+            // and wipe the whole list; skip it instead.
+            val obj = array.optJSONObject(i) ?: continue
+            savedRouteFromJson(obj)?.let { out.add(it) }
         }
         out
     } catch (_: Exception) {

@@ -128,7 +128,10 @@ fun decodeMockTimers(json: String): List<MockTimer> {
         val array = JSONArray(json)
         val out = ArrayList<MockTimer>()
         for (i in 0 until array.length()) {
-            mockTimerFromJson(array.getJSONObject(i))?.let { out.add(it) }
+            // v1.0.48 F4: a non-object row used to throw here
+            // and wipe the whole list; skip it instead.
+            val obj = array.optJSONObject(i) ?: continue
+            mockTimerFromJson(obj)?.let { out.add(it) }
         }
         out
     } catch (_: Exception) {

@@ -273,6 +273,17 @@ class RouteTest {
     }
 
     @Test
+    fun savedRoute_nonObjectRow_isSkipped() {
+        // v1.0.48 F4: a stray value in the array used to throw
+        // and wipe the whole saved-route list.
+        val route = newSavedRoute("Test", threeStops, 1000L)
+        val good = encodeSavedRoutes(listOf(route))
+        val decoded = decodeSavedRoutes(good.dropLast(1) + ",\"oops\"]")
+        assertEquals(1, decoded.size)
+        assertEquals("Test", decoded[0].name)
+    }
+
+    @Test
     fun savedRoute_full_returnsNull() {
         val full = (1..20).map { newSavedRoute("R$it", threeStops, it.toLong()) }
         assertNull(addSavedRoute(full, newSavedRoute("One more", threeStops, 99L)))

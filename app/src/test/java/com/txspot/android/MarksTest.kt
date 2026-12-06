@@ -300,6 +300,17 @@ class MarksTest {
     }
 
     @Test
+    fun template_nonObjectRow_isSkipped() {
+        // v1.0.48 F4: a stray value in the array used to throw
+        // and wipe the whole marks-template list.
+        val template = newMarksTemplate("上班路", threeMarks, disguise, 1000L)
+        val good = encodeMarksTemplates(listOf(template))
+        val decoded = decodeMarksTemplates(good.dropLast(1) + ",42]")
+        assertEquals(1, decoded.size)
+        assertEquals("上班路", decoded[0].name)
+    }
+
+    @Test
     fun template_add_fullAt20_refuses() {
         val full = List(MAX_TEMPLATES) {
             newMarksTemplate("t$it", threeMarks, disguise, it.toLong())

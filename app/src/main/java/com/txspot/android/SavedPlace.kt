@@ -74,7 +74,10 @@ fun decodeSavedPlaces(json: String): List<SavedPlace> {
         val array = JSONArray(json)
         val out = ArrayList<SavedPlace>()
         for (i in 0 until array.length()) {
-            savedPlaceFromJson(array.getJSONObject(i))?.let { out.add(it) }
+            // v1.0.48 F4: a non-object row used to throw here
+            // and wipe the whole list; skip it instead.
+            val obj = array.optJSONObject(i) ?: continue
+            savedPlaceFromJson(obj)?.let { out.add(it) }
         }
         out
     } catch (_: Exception) {
@@ -137,13 +140,38 @@ fun sortFavoritesByPin(favorites: List<SavedPlace>): List<SavedPlace> =
     favorites.sortedWith(compareBy({ !it.pinned }, { it.pinnedAtMillis }))
 
 /**
+ * True when [name] is just the "lat, lon" fallback label
+ * [recordUse] builds for a bare map pin (v1.0.48 F1).
+ * A real place name never parses as two doubles in
+ * coordinate ranges, so this tells the two apart.
+ */
+fun isCoordinateLabel(name: String): Boolean {
+    val parts = name.split(",")
+    if (parts.size != 2) return false
+    val lat = parts[0].trim().toDoubleOrNull() ?: return false
+    val lon = parts[1].trim().toDoubleOrNull() ?: return false
+    return lat in -90.0..90.0 && lon in -180.0..180.0
+}
+
+/**
  * Record a used point in history. A repeat of the same place
- * keeps its original name and id, only refreshes lastUsedAt
+ * keeps one entry and its id, only refreshes lastUsedAt
  * and moves to the front. Newest first, capped at 20.
+ * The name follows the fresh one — a favorite renamed
+ * from "家" to "公司" shows as "公司" (v1.0.48 F1) —
+ * except when the fresh name is only the coordinate
+ * fallback label of a bare map pin: then the old name
+ * stays, so starting from the map never clobbers a
+ * good name with "39.904200, 116.407400".
  */
 fun recordHistory(history: List<SavedPlace>, place: SavedPlace, now: Long): List<SavedPlace> {
     val existing = history.firstOrNull { samePlace(it.point, place.point) }
-    val updated = (existing ?: place).copy(lastUsedAt = now)
+    val name = if (existing != null && isCoordinateLabel(place.name)) {
+        existing.name
+    } else {
+        place.name
+    }
+    val updated = (existing ?: place).copy(lastUsedAt = now, name = name)
     val rest = history.filterNot { samePlace(it.point, place.point) }
     return (listOf(updated) + rest).take(MAX_HISTORY)
 }

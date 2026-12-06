@@ -109,6 +109,24 @@ class BackupTest {
     }
 
     @Test
+    fun merge_samePlaceDifferentName_overwriteRenames_skipKeeps() {
+        // v1.0.48 F3: the same place under a new name in the
+        // backup used to be silently dropped even on overwrite.
+        val existing = sampleData()
+        val incoming = sampleData().copy(
+            favorites = listOf(place.copy(id = "id-b", name = "公司"))
+        )
+        val (overwritten, countsOver) = mergeBackup(existing, incoming, true)
+        assertEquals(1, overwritten.favorites.size)
+        assertEquals("公司", overwritten.favorites[0].name)
+        assertEquals(1, countsOver.favorites)
+        val (skipped, countsSkip) = mergeBackup(existing, incoming, false)
+        assertEquals(1, skipped.favorites.size)
+        assertEquals("家", skipped.favorites[0].name)
+        assertEquals(0, countsSkip.favorites)
+    }
+
+    @Test
     fun merge_history_deduplicatesByPlace() {
         val existing = sampleData()
         val incoming = sampleData().copy(

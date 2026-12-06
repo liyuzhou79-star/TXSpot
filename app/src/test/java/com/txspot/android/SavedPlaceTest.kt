@@ -37,13 +37,54 @@ class SavedPlaceTest {
     }
 
     @Test
-    fun `reusing the same point keeps one entry and refreshes the time`() {
+    fun `reusing the same point keeps one entry, refreshes the time and takes the new name`() {
+        // v1.0.48 F1: a favorite renamed from "家" to "公司"
+        // must not keep showing the old name in history.
         val first = recordHistory(emptyList(), place("家", 39.9042, 116.4074), 2_000L)
         val second = recordHistory(first, place("公司", 39.9042, 116.4074), 9_000L)
         assertEquals(1, second.size)
         assertEquals(9_000L, second.first().lastUsedAt)
         assertEquals("id-家", second.first().id)
+        assertEquals("公司", second.first().name)
+    }
+
+    @Test
+    fun `reusing the same point with a coordinate label keeps the old name`() {
+        // v1.0.48 F1: starting from a bare map pin builds a
+        // "lat, lon" fallback name — it must not clobber a
+        // good name already in history.
+        val first = recordHistory(emptyList(), place("家", 39.9042, 116.4074), 2_000L)
+        val second = recordHistory(
+            first, place("39.904200, 116.407400", 39.9042, 116.4074), 9_000L
+        )
+        assertEquals(1, second.size)
+        assertEquals(9_000L, second.first().lastUsedAt)
         assertEquals("家", second.first().name)
+    }
+
+    @Test
+    fun `coordinate label detection`() {
+        assertTrue(isCoordinateLabel("39.904200, 116.407400"))
+        assertTrue(isCoordinateLabel("39.9042,116.4074"))
+        assertTrue(isCoordinateLabel("-90.0, -180.0"))
+        assertFalse(isCoordinateLabel("家"))
+        assertFalse(isCoordinateLabel("39.9042"))
+        assertFalse(isCoordinateLabel("91.0, 116.4"))
+        assertFalse(isCoordinateLabel("39.9042, 181.0"))
+        assertFalse(isCoordinateLabel("abc, def"))
+        assertFalse(isCoordinateLabel("39.9042, 116.4074, 1.0"))
+    }
+
+    @Test
+    fun `a non-object row is skipped, the good rows survive`() {
+        // v1.0.48 F4: one stray value in the array used to
+        // throw and wipe the whole favorites/history list.
+        val decoded = decodeSavedPlaces(
+            "[{\"id\":\"a\",\"name\":\"家\",\"lat\":1.0,\"lon\":2.0,\"createdAt\":1000}," +
+                "42," +
+                "{\"id\":\"b\",\"name\":\"公司\",\"lat\":3.0,\"lon\":4.0,\"createdAt\":2000}]"
+        )
+        assertEquals(listOf("a", "b"), decoded.map { it.id })
     }
 
     @Test

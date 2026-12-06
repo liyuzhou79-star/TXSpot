@@ -12,8 +12,8 @@ android {
         applicationId = "com.txspot.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 56
-        versionName = "1.0.47"
+        versionCode = 57
+        versionName = "1.0.48"
         // Step 1 scaffold: only the two languages the app ships.
         resConfigs("en", "zh")
     }

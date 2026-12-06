@@ -246,10 +246,21 @@ fun mergeBackup(
     var timersApplied = 0
 
     // Favorites: same place is already there, even under a
-    // different name — never duplicate a place.
+    // different name — never duplicate a place. When the
+    // user picked overwrite, the imported row wins and
+    // replaces the old one (v1.0.48 F3: the renamed import
+    // used to be silently dropped here); when they picked
+    // keep, the existing row stays untouched.
     var favorites = existing.favorites.toMutableList()
     for (item in incoming.favorites) {
-        if (favorites.any { samePlace(it.point, item.point) }) continue
+        val placeIndex = favorites.indexOfFirst { samePlace(it.point, item.point) }
+        if (placeIndex >= 0) {
+            if (overwrite) {
+                favorites[placeIndex] = item
+                favoritesApplied++
+            }
+            continue
+        }
         val index = if (item.name.isBlank()) -1
         else favorites.indexOfFirst { it.name == item.name }
         if (index >= 0) {
