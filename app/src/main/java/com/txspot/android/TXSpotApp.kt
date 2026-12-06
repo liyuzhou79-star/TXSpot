@@ -38,10 +38,6 @@ class TXSpotApp : Application() {
         private const val RECENT_MILLIS = 60_000L
     }
 
-    /** Media row already warned about, so one save warns once. */
-    @Volatile
-    private var lastNotifiedKey: String? = null
-
     override fun onCreate() {
         super.onCreate()
         createScreenWatchChannel()
@@ -100,11 +96,15 @@ class TXSpotApp : Application() {
                 val addedMillis = addedSeconds * 1000L
                 if (System.currentTimeMillis() - addedMillis > RECENT_MILLIS) return
                 val key = "${base}_$id"
-                if (key == lastNotifiedKey) return
+                // One save warns once (v1.0.44 F3): the key
+                // lives in prefs, not in memory, so a restart
+                // inside the 60-second window cannot warn
+                // about the same file twice.
+                if (key == Prefs(this).screenWatchLastNotifiedKey) return
                 val screenshot = isScreenshotName(name, path)
                 val recording = !screenshot && isScreenRecordingName(name, path)
                 if (!screenshot && !recording) return
-                lastNotifiedKey = key
+                Prefs(this).screenWatchLastNotifiedKey = key
                 // Usage stats (v1.0.33 F3): count the
                 // screenshot before warning about it.
                 // Recordings are not counted here — a

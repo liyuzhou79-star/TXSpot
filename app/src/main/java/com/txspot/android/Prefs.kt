@@ -575,6 +575,21 @@ class Prefs(context: Context) {
         )
     }
 
+    /**
+     * The media key of the last screenshot / recording
+     * already warned about (v1.0.44 F3). The in-memory
+     * dedupe in TXSpotApp used to die with the process,
+     * so the same file could warn again after a restart
+     * while it is still within the 60-second window —
+     * even though the count next to it was already
+     * persisted. Same key shape as the counted key
+     * ("<uri>_<row id>"), so a screenshot and a
+     * recording can never collide.
+     */
+    var screenWatchLastNotifiedKey: String
+        get() = prefs.getString("screen_watch_last_notified_key", "") ?: ""
+        set(value) = prefs.edit().putString("screen_watch_last_notified_key", value).apply()
+
     var auditMockFeedStatsJson: String
         get() = prefs.getString("audit_mock_feed_json", "{}") ?: "{}"
         set(value) = prefs.edit().putString("audit_mock_feed_json", value).apply()

@@ -15,6 +15,22 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.44",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了一个通知 15 秒就没了的小毛病：模拟位置应用被改掉、定位权限被收回，模拟被停掉后那条「模拟已停止」只在通知栏留 15 秒，在别的 App 里根本看不到；现在它一直留着，点开就回主界面。",
+            "修了一个截屏提醒的小毛病：同一张截屏，App 重启后 60 秒内可能再提醒一次；现在一次保存只提醒一次。",
+            "改了一个通知里「你」「您」混用的小毛病：模拟被清掉后台后那条提醒，正文里「你的」和「您只需要」混在一句里，现在统一了。",
+            "逐页扫查了一轮：通知与后台行为都对了一遍——常驻通知、定时通知、截屏提醒、离线下载通知、看门狗停模拟的通知，除了上面这几处，没发现新的问题."
+        ),
+        en = listOf(
+            "Fixed a notification that vanished after 15 seconds: when the mock location app was changed or the location permission was taken away, the \"Mocking stopped\" notice disappeared from the shade before you could see it — it stays until you open it now.",
+            "Fixed a screenshot reminder that could warn about the same screenshot twice if the app restarted within a minute — one save warns once now.",
+            "Fixed a mixed \"you\" in the feed-died notice: the Chinese text mixed two forms of address in one sentence — now consistent.",
+            "Went through every page once more: notifications and background behaviour all checked — the persistent notification, timer alerts, screenshot reminders, download notices and the watchdog stop — nothing else new found."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.43",
         date = "2026-12-06",
         zh = listOf(

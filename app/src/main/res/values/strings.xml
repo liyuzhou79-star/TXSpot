@@ -276,7 +276,7 @@
     <string name="disguise_help_corner_arc_body">推荐：市区拐弯多的路线开着；直线路关掉。\n\n用量：圆弧半径自动取 30 米和两条边最短边 25% 里更小的那个，边太短自动缩。\n\n好处和弊端：开着拐弯平滑、像真人走路；关掉路线就是直线折线，简单直接。\n\n注意：只对平滑移动生效，跳转模式没有拐角。</string>
     <string name="walk_add_locked">正在走路线／多标点，先停止再换地方</string>
     <string name="feed_died_title">TXSpot · %1$s</string>
-    <string name="feed_died_body">你的GPS连接伪装似乎被系统清除了后台，您只需要点击此处，重新连接上一个伪装配置</string>
+    <string name="feed_died_body">你的GPS连接伪装似乎被系统清除了后台，你只需要点击此处，重新连接上一个伪装配置</string>
     <string name="feed_died_minutes_ago">%1$d分钟前</string>
     <string name="feed_died_just_now">刚刚</string>
     <string name="feed_died_restart">重启上一个配置</string>

@@ -106,8 +106,21 @@ private fun ensureTimerChannel(context: Context): NotificationManager {
     return manager
 }
 
-/** One short notification on the "timers" channel. */
-fun postTimerNotification(context: Context, title: String, text: String) {
+/**
+ * One short notification on the "timers" channel.
+ * Most callers want the 15-second auto-dismiss (a timer
+ * ping is transient). The watchdog stop passes null: a
+ * feed that died without being asked to is not transient
+ * — the user may be in another app and only check the
+ * phone minutes later, and this is the one place that
+ * says why it stopped (v1.0.44 F1).
+ */
+fun postTimerNotification(
+    context: Context,
+    title: String,
+    text: String,
+    timeoutAfterMillis: Long? = 15_000L
+) {
     try {
         val manager = ensureTimerChannel(context)
         val openIntent = PendingIntent.getActivity(
@@ -115,15 +128,16 @@ fun postTimerNotification(context: Context, title: String, text: String) {
             Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val notification = NotificationCompat.Builder(context, TIMER_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, TIMER_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(openIntent)
             .setAutoCancel(true)
-            .setTimeoutAfter(15_000)
-            .build()
-        manager.notify(TIMER_NOTIFICATION_ID, notification)
+        if (timeoutAfterMillis != null) {
+            builder.setTimeoutAfter(timeoutAfterMillis)
+        }
+        manager.notify(TIMER_NOTIFICATION_ID, builder.build())
     } catch (_: Exception) {
     }
 }
