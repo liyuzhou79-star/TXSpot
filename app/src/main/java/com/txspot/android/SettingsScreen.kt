@@ -237,7 +237,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
 
-    var sub by remember(openDisguise, openOffline) {
+    // The sub-page survives a rotation (v1.0.39 F1):
+    // a plain keyed remember re-derived it from the
+    // entry params and threw the user back to the main
+    // list. The params only change when navigating
+    // into Settings, never while the page is open, so
+    // nothing re-derives it afterwards.
+    var sub by rememberSaveable {
         mutableStateOf(
             when {
                 openDisguise -> SUB_DISGUISE
@@ -307,6 +313,11 @@ fun SettingsScreen(
     // and the export "include tiles" tick used to vanish
     // mid-confirm.
     var updateChecking by remember { mutableStateOf(false) }
+    // A check killed by a rotation must not vanish
+    // silently (v1.0.39 F2): the pending flag survives
+    // the turn, and the effect below re-runs the check
+    // in the new composition.
+    var updateCheckPending by rememberSaveable { mutableStateOf(false) }
     var updateDialog by rememberSaveable(stateSaver = latestReleaseSaver) {
         mutableStateOf<LatestRelease?>(null)
     }
@@ -623,6 +634,7 @@ fun SettingsScreen(
     fun checkUpdate() {
         if (updateChecking) return
         updateChecking = true
+        updateCheckPending = true
         ioScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) { fetchLatestRelease() }
@@ -682,11 +694,22 @@ fun SettingsScreen(
             } finally {
                 // Reset even when the check is cancelled
                 // mid-flight (leaving Settings while it runs):
-                // without this the flag sticks and later taps
+                // without this the flags stick and later taps
                 // silently do nothing.
                 updateChecking = false
+                updateCheckPending = false
             }
         }
+    }
+
+    // A check killed by a rotation must not vanish
+    // silently (v1.0.39 F2): the pending flag survives
+    // the turn, and this effect re-runs the check in
+    // the new composition. Placed after checkUpdate:
+    // a local function must be declared before any
+    // lambda that calls it.
+    LaunchedEffect(updateCheckPending) {
+        if (updateCheckPending && !updateChecking) checkUpdate()
     }
 
     // System back: a sub-page goes back to the settings list,

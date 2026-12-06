@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.39",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了转屏丢东西的四个问题：设置里进了二级页再转手机，不会再被扔回设置主页；点「检查更新」后转手机，检查会自己重跑一遍、结果不会悄悄没了；离线地图删包后转手机，行会照常刷成未下载；清缓存转到一半，清理会自己跑完，不会只删一半还写着已下载。"
+        ),
+        en = listOf(
+            "Fixed four things lost on rotation: opening a Settings sub-page and turning the screen no longer throws you back to the Settings list; tapping \"Check for updates\" and turning the screen re-runs the check instead of silently dropping it; deleting an offline pack and turning the screen still refreshes the row to not-downloaded; clearing the cache and turning the screen mid-wipe lets the wipe finish instead of leaving half the tiles behind while the rows still claim they are downloaded."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.38",
         date = "2026-12-06",
         zh = listOf(

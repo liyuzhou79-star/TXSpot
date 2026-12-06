@@ -72,13 +72,16 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     // opening this page freezes while the tree is scanned
     // (v1.0.16 F1).
     var cacheMb by remember { mutableStateOf(formatCacheMb(0)) }
-    /** A cache wipe is running (v1.0.16 F1): the button stays disabled until it lands. */
-    var clearingCache by remember { mutableStateOf(false) }
+    /** A cache wipe is running (v1.0.16 F1): the button stays disabled until it lands. Survives a rotation (v1.0.39 F4): the wipe runs from the effect below, so a turn mid-wipe re-runs it to completion instead of silently dropping a half-wiped tree. */
+    var clearingCache by rememberSaveable { mutableStateOf(false) }
     // A delete runs async in the service and only writes
     // its state at the end (v1.0.12 S2): refresh the rows
     // until this time after a delete confirm, or the row
     // keeps saying "downloaded" until the user leaves.
-    var deleteRefreshUntilMillis by remember { mutableStateOf(0L) }
+    // Survives a rotation (v1.0.39 F3): the timestamp is
+    // absolute, so the remaining window still applies
+    // after the turn instead of dropping to zero.
+    var deleteRefreshUntilMillis by rememberSaveable { mutableStateOf(0L) }
     var expandedId by remember { mutableStateOf<String?>(null) }
     var levelDialogFor by rememberSaveable { mutableStateOf<String?>(null) }
     // The delete confirm survives a rotation (v1.0.37
@@ -316,6 +319,30 @@ fun OfflineContent(onPickRegion: () -> Unit) {
         Spacer(Modifier.height(12.dp))
     }
 
+    // A cache wipe is slow on a full cache (v1.0.16
+    // F1): a rotation mid-wipe cancels the old job,
+    // leaving a half-wiped tree while the states still
+    // claim the packs are there. The wipe runs from
+    // this effect, so a rotation re-runs it to
+    // completion instead of silently dropping it —
+    // deleting twice is safe (deleteRecursively is
+    // idempotent), and the empty-states write lands
+    // either way. Placed after the helper functions
+    // above: a local function must be declared before
+    // any lambda that calls it.
+    LaunchedEffect(clearingCache) {
+        if (!clearingCache) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            osmdroidCacheDir(context).listFiles()
+                ?.forEach { it.deleteRecursively() }
+        }
+        prefs.saveOfflineStates(emptyList())
+        refreshStates()
+        refreshCache()
+        toast(R.string.cache_cleared)
+        clearingCache = false
+    }
+
     Button(
         onClick = onPickRegion,
         modifier = Modifier.fillMaxWidth()
@@ -328,25 +355,15 @@ fun OfflineContent(onPickRegion: () -> Unit) {
             // Wiping the cache also wipes the downloaded
             // packs, so their states go back to "not
             // downloaded" together — a cleared cache must
-            // never claim a pack is still there. Deleting
-            // the whole tree can take seconds on a full
-            // cache, so it runs off the main thread
-            // (v1.0.16 F1): the button stays disabled
-            // until it lands, so a second tap cannot
-            // start a second wipe.
+            // never claim a pack is still there. The wipe
+            // itself runs from the LaunchedEffect above
+            // (v1.0.39 F4): the button only raises the
+            // flag, so a rotation mid-wipe re-runs it to
+            // completion instead of silently dropping it.
+            // The button stays disabled until it lands,
+            // so a second tap cannot start a second wipe.
             if (clearingCache) return@OutlinedButton
             clearingCache = true
-            scope.launch(Dispatchers.IO) {
-                osmdroidCacheDir(context).listFiles()
-                    ?.forEach { it.deleteRecursively() }
-                withContext(Dispatchers.Main) {
-                    prefs.saveOfflineStates(emptyList())
-                    refreshStates()
-                    refreshCache()
-                    toast(R.string.cache_cleared)
-                    clearingCache = false
-                }
-            }
         },
         // A running download would have the tiles pulled
         // out from under it (v1.0.9 F6).
