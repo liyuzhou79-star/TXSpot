@@ -54,6 +54,32 @@ data class BackupConflict(
     val name: String
 )
 
+/** Encode one import conflict list for saved state (v1.0.37 F1). */
+fun encodeBackupConflicts(conflicts: List<BackupConflict>): String {
+    val arr = JSONArray()
+    conflicts.forEach { conflict ->
+        arr.put(
+            JSONObject().apply {
+                put("kind", conflict.kind)
+                put("name", conflict.name)
+            }
+        )
+    }
+    return arr.toString()
+}
+
+/** Decode; a broken row is skipped, a broken list is empty. */
+fun decodeBackupConflicts(json: String): List<BackupConflict> =
+    runCatching {
+        val arr = JSONArray(json)
+        (0 until arr.length()).mapNotNull { i ->
+            val obj = arr.optJSONObject(i) ?: return@mapNotNull null
+            val kind = obj.optString("kind")
+            val name = obj.optString("name")
+            if (kind.isEmpty() || name.isEmpty()) null else BackupConflict(kind, name)
+        }
+    }.getOrDefault(emptyList())
+
 /** How many items of each kind the import actually applied. */
 data class BackupImportCounts(
     val favorites: Int = 0,

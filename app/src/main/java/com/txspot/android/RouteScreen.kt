@@ -166,10 +166,12 @@ fun RouteScreen(
     var routeName by rememberSaveable {
         mutableStateOf(context.getString(R.string.route_default_name, walkConfigs.size + 1))
     }
-    var showClearConfirm by remember { mutableStateOf(false) }
+    var showClearConfirm by rememberSaveable { mutableStateOf(false) }
     // Starting while any feed runs, waiting on the
-    // GPS-may-pause confirm (v1.0.6 F3).
-    var showInterruptConfirm by remember { mutableStateOf(false) }
+    // GPS-may-pause confirm (v1.0.6 F3). Both survive a
+    // rotation (v1.0.37 F1): the dialog used to vanish
+    // mid-confirm.
+    var showInterruptConfirm by rememberSaveable { mutableStateOf(false) }
     var mockSelected by remember { mutableStateOf(MockManager.isMockAppSelected(context)) }
     // Re-read the mock-app switch on every resume
     // (v1.0.23 F3): the old code only read it once in

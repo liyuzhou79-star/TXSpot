@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.37",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了转屏丢对话框的问题：以前横竖屏一切换，正在确认的弹窗（清空、开始前确认、忘记 PIN、删除离线包、更新、导入备份）会直接消失，现在转过来还在；搜索框里的词和下面的结果也不会再对不上，恢复失败的指引卡、地图跟随也不会再丢。",
+            "导入备份时点了确认，数据和离线地图瓦片都会一起进来，不会再悄悄只导数据、漏掉瓦片。"
+        ),
+        en = listOf(
+            "Fixed dialogs lost on rotation: confirmation dialogs (clear, start confirmations, forgot PIN, delete offline pack, update, import backup) used to vanish when the screen turned — now they stay. The search box and its results no longer disagree, and the resume-failed guide card and map follow no longer drop either.",
+            "Confirming a backup import now brings both the data and the offline map tiles — tiles no longer silently skipped."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.36",
         date = "2026-12-06",
         zh = listOf(

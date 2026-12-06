@@ -201,4 +201,29 @@ class BackupTest {
         assertEquals(12.0, parseBackupJson(badHigh)!!.lastZoom, 0.001)
         assertEquals(15.5, parseBackupJson(good)!!.lastZoom, 0.001)
     }
+
+    @Test
+    fun encodeDecodeBackupConflicts_roundTrip() {
+        // v1.0.37 F1: the import conflict dialog survives
+        // a rotation, conflicts and all.
+        val conflicts = listOf(
+            BackupConflict("favorite", "家"),
+            BackupConflict("timer", "上班")
+        )
+        val decoded = decodeBackupConflicts(encodeBackupConflicts(conflicts))
+        assertEquals(conflicts, decoded)
+        assertEquals(emptyList<BackupConflict>(), decodeBackupConflicts("[]"))
+        assertEquals(emptyList<BackupConflict>(), decodeBackupConflicts("not json"))
+    }
+
+    @Test
+    fun decodeBackupConflicts_brokenRows_skipped() {
+        val decoded = decodeBackupConflicts(
+            "[{\"kind\":\"favorite\",\"name\":\"家\"}," +
+                "{\"kind\":\"\",\"name\":\"x\"}," +
+                "{\"kind\":\"timer\"}," +
+                "42]"
+        )
+        assertEquals(listOf(BackupConflict("favorite", "家")), decoded)
+    }
 }

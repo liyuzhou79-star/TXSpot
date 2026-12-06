@@ -109,8 +109,11 @@ fun FavoritesScreen(
     var renamingWalkId by rememberSaveable { mutableStateOf<String?>(null) }
     val renaming = favorites.firstOrNull { it.id == renamingId }
     val renamingWalk = walkConfigs.firstOrNull { it.id == renamingWalkId }
-    // An action waiting on the "GPS may pause" confirm dialog.
-    var pendingInterruptAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // A walk start waiting on the "GPS may pause" confirm
+    // dialog, held as the walk config id (v1.0.37 F1): a
+    // lambda cannot survive a rotation, so the dialog used
+    // to vanish mid-confirm and the tap was lost.
+    var pendingStartWalkId by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun toast(res: Int) {
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
@@ -125,12 +128,25 @@ fun FavoritesScreen(
         }
     }
 
+    /** Start one saved walk: mark it used, then hand it to the home screen. */
+    fun startWalkConfig(config: WalkConfig) {
+        val now = System.currentTimeMillis()
+        walkConfigs = markWalkConfigUsed(walkConfigs, config.id, now)
+        prefs.saveWalkConfigs(walkConfigs)
+        onStartWalk(
+            PendingWalk(
+                config.kind, config.name,
+                config.points, config.disguise
+            )
+        )
+    }
+
     /** Run now, or after the user confirms the GPS may pause. */
-    fun runOrConfirm(action: () -> Unit) {
+    fun runOrConfirm(config: WalkConfig) {
         if (MockService.isRunning) {
-            pendingInterruptAction = action
+            pendingStartWalkId = config.id
         } else {
-            action()
+            startWalkConfig(config)
         }
     }
 
@@ -341,19 +357,7 @@ fun FavoritesScreen(
                                         else R.string.fav_pinned
                                     )
                                 },
-                                onStart = {
-                                    runOrConfirm {
-                                        val now = System.currentTimeMillis()
-                                        walkConfigs = markWalkConfigUsed(walkConfigs, config.id, now)
-                                        prefs.saveWalkConfigs(walkConfigs)
-                                        onStartWalk(
-                                            PendingWalk(
-                                                config.kind, config.name,
-                                                config.points, config.disguise
-                                            )
-                                        )
-                                    }
-                                },
+                                onStart = { runOrConfirm(config) },
                                 onLoad = {
                                     onLoadWalk(
                                         PendingWalk(
@@ -402,21 +406,22 @@ fun FavoritesScreen(
         )
     }
 
-    pendingInterruptAction?.let { action ->
+    val pendingStartWalk = walkConfigs.firstOrNull { it.id == pendingStartWalkId }
+    pendingStartWalk?.let { config ->
         AlertDialog(
-            onDismissRequest = { pendingInterruptAction = null },
+            onDismissRequest = { pendingStartWalkId = null },
             title = { Text(stringResource(R.string.fav_interrupt_title)) },
             text = { Text(stringResource(R.string.fav_interrupt_body)) },
             confirmButton = {
                 TextButton(onClick = {
-                    pendingInterruptAction = null
-                    action()
+                    pendingStartWalkId = null
+                    startWalkConfig(config)
                 }) {
                     Text(stringResource(R.string.confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingInterruptAction = null }) {
+                TextButton(onClick = { pendingStartWalkId = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             }
@@ -433,7 +438,9 @@ fun HistoryScreen(
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var history by remember { mutableStateOf(prefs.history()) }
-    var showClearConfirm by remember { mutableStateOf(false) }
+    // Clear confirm survives a rotation (v1.0.37 F1):
+    // the dialog used to vanish mid-confirm.
+    var showClearConfirm by rememberSaveable { mutableStateOf(false) }
 
     fun toast(res: Int) {
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()

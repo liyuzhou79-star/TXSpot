@@ -81,7 +81,9 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     var deleteRefreshUntilMillis by remember { mutableStateOf(0L) }
     var expandedId by remember { mutableStateOf<String?>(null) }
     var levelDialogFor by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleteConfirmFor by remember { mutableStateOf<String?>(null) }
+    // The delete confirm survives a rotation (v1.0.37
+    // F1): it used to vanish mid-confirm.
+    var deleteConfirmFor by rememberSaveable { mutableStateOf<String?>(null) }
     var customRegion by remember { mutableStateOf(prefs.offlineCustomRegion()) }
 
     fun refreshStates() {

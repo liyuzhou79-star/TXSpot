@@ -82,6 +82,44 @@ fun parseLatestRelease(json: String): LatestRelease? {
 }
 
 /**
+ * Value-form save for the update dialog (v1.0.37 F1):
+ * the dialog only renders two things from the failure —
+ * rate-limited or not — so the code keeps just that
+ * distinction, not the whole failure object.
+ */
+fun encodeLatestRelease(release: LatestRelease): String =
+    JSONObject().apply {
+        put("tag", release.tag)
+        put("name", release.name)
+        put("body", release.body)
+        put("htmlUrl", release.htmlUrl)
+        when (release.notesFailure) {
+            is UpdateCheckFailure.RateLimited -> put("failure", "rate_limited")
+            null -> {}
+            else -> put("failure", "other")
+        }
+    }.toString()
+
+/** Null when the record is not a release at all. */
+fun decodeLatestRelease(json: String): LatestRelease? =
+    runCatching {
+        val obj = JSONObject(json)
+        val tag = obj.optString("tag")
+        if (tag.isEmpty()) return null
+        LatestRelease(
+            tag = tag,
+            name = obj.optString("name", tag),
+            body = obj.optString("body", ""),
+            htmlUrl = obj.optString("htmlUrl", ""),
+            notesFailure = when (obj.optString("failure")) {
+                "rate_limited" -> UpdateCheckFailure.RateLimited()
+                "other" -> UpdateCheckFailure.BadResponse()
+                else -> null
+            }
+        )
+    }.getOrNull()
+
+/**
  * Pure: pull the release tag out of a /releases/latest
  * redirect Location
  * ("https://github.com/<owner>/<repo>/releases/tag/v1.0.8").

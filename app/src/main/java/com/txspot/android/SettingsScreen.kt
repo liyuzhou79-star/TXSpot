@@ -90,6 +90,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
@@ -192,6 +193,37 @@ private const val SUB_PROTECTION = "protection"
  * option to pick, so their sub-pages show the action and the
  * info instead of capsules.
  */
+/**
+ * Value saver (Saver<LatestRelease, String>, v1.0.37 F1):
+ * the update dialog survives a rotation — the dialog only
+ * renders the rate-limited distinction, so the saver keeps
+ * just that (see encodeLatestRelease).
+ */
+private val latestReleaseSaver = Saver<LatestRelease?, String>(
+    save = { it?.let { encodeLatestRelease(it) } },
+    restore = { decodeLatestRelease(it) }
+)
+
+/**
+ * Value saver (Saver<BackupData, String>, v1.0.37 F1):
+ * the import conflict dialog survives a rotation with the
+ * file it is asking about.
+ */
+private val backupDataSaver = Saver<BackupData?, String>(
+    save = { it?.let { buildBackupJson(it) } },
+    restore = { parseBackupJson(it) }
+)
+
+/**
+ * Value saver (Saver<List<BackupConflict>, String>,
+ * v1.0.37 F1): the conflict list survives a rotation with
+ * the dialog that lists it.
+ */
+private val backupConflictsSaver = Saver<List<BackupConflict>?, String>(
+    save = { it?.let { encodeBackupConflicts(it) } },
+    restore = { decodeBackupConflicts(it) }
+)
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun SettingsScreen(
@@ -270,19 +302,32 @@ fun SettingsScreen(
         mutableStateOf(offlineSummaryText(context, prefs))
     }
     // Update check (GitHub Releases) and backup page state.
+    // The dialogs and their choices survive a rotation
+    // (v1.0.37 F1): the update dialog, the conflict dialog
+    // and the export "include tiles" tick used to vanish
+    // mid-confirm.
     var updateChecking by remember { mutableStateOf(false) }
-    var updateDialog by remember { mutableStateOf<LatestRelease?>(null) }
-    var backupIncludeCache by remember { mutableStateOf(false) }
+    var updateDialog by rememberSaveable(stateSaver = latestReleaseSaver) {
+        mutableStateOf<LatestRelease?>(null)
+    }
+    var backupIncludeCache by rememberSaveable { mutableStateOf(false) }
     var backupDataBytes by remember { mutableStateOf(0L) }
     var backupCacheBytes by remember { mutableStateOf(0L) }
-    var backupConflicts by remember { mutableStateOf<List<BackupConflict>?>(null) }
-    var pendingImport by remember { mutableStateOf<BackupData?>(null) }
+    var backupConflicts by rememberSaveable(stateSaver = backupConflictsSaver) {
+        mutableStateOf<List<BackupConflict>?>(null)
+    }
+    var pendingImport by rememberSaveable(stateSaver = backupDataSaver) {
+        mutableStateOf<BackupData?>(null)
+    }
     // Tiles staged from an imported backup, waiting for the
     // user to confirm the import. Nothing is written to the
     // live cache until applyImport runs — cancelling the
     // conflict dialog must leave the cache untouched
-    // (v1.0.7 F1).
-    var pendingTilesDir by remember { mutableStateOf<File?>(null) }
+    // (v1.0.7 F1). Held as a path string (v1.0.37 F1): a
+    // File cannot survive a rotation, and losing it meant
+    // confirming the import brought the data but silently
+    // skipped the tiles.
+    var pendingTilesPath by rememberSaveable { mutableStateOf<String?>(null) }
     val ioScope = rememberCoroutineScope()
 
     /**
@@ -417,8 +462,8 @@ fun SettingsScreen(
      * filesystem boundary.
      */
     fun applyPendingTiles() {
-        val staged = pendingTilesDir ?: return
-        pendingTilesDir = null
+        val staged = pendingTilesPath?.let { File(it) } ?: return
+        pendingTilesPath = null
         ioScope.launch(Dispatchers.IO) {
             try {
                 if (staged.exists() && staged.listFiles()?.isNotEmpty() == true) {
@@ -459,8 +504,8 @@ fun SettingsScreen(
 
     /** Drop staged tiles without applying them (import cancelled). */
     fun discardPendingTiles() {
-        val staged = pendingTilesDir ?: return
-        pendingTilesDir = null
+        val staged = pendingTilesPath?.let { File(it) } ?: return
+        pendingTilesPath = null
         // Deleting staged tiles can also be hundreds of
         // MB — off the main thread too (v1.0.15 F3).
         ioScope.launch(Dispatchers.IO) {
@@ -525,7 +570,7 @@ fun SettingsScreen(
                 if (staged == null) tmp.deleteRecursively()
                 val conflicts = findConflicts(collectBackupData(prefs), incoming)
                 withContext(Dispatchers.Main) {
-                    pendingTilesDir = staged
+                    pendingTilesPath = staged?.absolutePath
                     if (conflicts.isEmpty()) {
                         applyImport(incoming, overwrite = true)
                     } else {

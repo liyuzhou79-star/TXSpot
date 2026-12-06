@@ -72,7 +72,9 @@ fun LockScreen(onUnlocked: () -> Unit) {
     var entered by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf(false) }
     var lockoutLeft by remember { mutableStateOf(0) }
-    var showForgot by remember { mutableStateOf(false) }
+    // The forgot-PIN dialog survives a rotation (v1.0.37
+    // F1): it used to vanish mid-confirm.
+    var showForgot by rememberSaveable { mutableStateOf(false) }
     val shakeX = remember { Animatable(0f) }
 
     // Countdown while the pad is locked out.

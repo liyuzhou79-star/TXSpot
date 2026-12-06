@@ -115,4 +115,44 @@ class UpdateCheckTest {
         assertNull(githubErrorMessage("not json"))
         assertFalse(isRateLimitMessage(null))
     }
+
+    @Test
+    fun encodeDecodeLatestRelease_roundTrip_keepsRateLimited() {
+        // v1.0.37 F1: the update dialog survives a rotation,
+        // and the dialog only renders rate-limited or not.
+        val release = LatestRelease(
+            tag = "v1.0.37",
+            name = "1.0.37",
+            body = "",
+            htmlUrl = "https://github.com/liyuzhou79-star/TXSpot/releases/tag/v1.0.37",
+            notesFailure = UpdateCheckFailure.RateLimited()
+        )
+        val decoded = decodeLatestRelease(encodeLatestRelease(release))
+        assertEquals("v1.0.37", decoded?.tag)
+        assertEquals("1.0.37", decoded?.name)
+        assertEquals("", decoded?.body)
+        assertTrue(decoded?.htmlUrl?.endsWith("/v1.0.37") == true)
+        assertTrue(decoded?.notesFailure is UpdateCheckFailure.RateLimited)
+    }
+
+    @Test
+    fun encodeDecodeLatestRelease_otherFailure_fallsBackToUnavailable() {
+        val release = LatestRelease(
+            tag = "v1.0.37",
+            name = "1.0.37",
+            body = "notes",
+            htmlUrl = "https://example.invalid/x",
+            notesFailure = UpdateCheckFailure.Timeout()
+        )
+        val decoded = decodeLatestRelease(encodeLatestRelease(release))
+        assertEquals("notes", decoded?.body)
+        assertTrue(decoded?.notesFailure is UpdateCheckFailure.BadResponse)
+    }
+
+    @Test
+    fun decodeLatestRelease_broken_returnsNull() {
+        assertNull(decodeLatestRelease("not json"))
+        assertNull(decodeLatestRelease("{}"))
+        assertNull(decodeLatestRelease("{\"name\":\"x\"}"))
+    }
 }

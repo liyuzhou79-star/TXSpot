@@ -109,6 +109,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
@@ -299,6 +300,71 @@ private val pendingMarksWalkSaver = Saver<PendingMarksWalk?, String>(
     }
 )
 
+/**
+ * Value saver (Saver<List<SearchResult>, String>, v1.0.37 F1):
+ * the search box text already survived a rotation, but the
+ * results list did not — the query stayed and the page
+ * wrongly said "no results". A broken record restores empty.
+ */
+private val searchResultsSaver = Saver<List<SearchResult>, String>(
+    save = { results ->
+        JSONArray().apply {
+            results.forEach { result ->
+                put(
+                    JSONObject().apply {
+                        put("name", result.name)
+                        put("detail", result.detail)
+                        put("lat", result.point.latitude)
+                        put("lon", result.point.longitude)
+                    }
+                )
+            }
+        }.toString()
+    },
+    restore = { json ->
+        runCatching {
+            val arr = JSONArray(json)
+            (0 until arr.length()).mapNotNull { i ->
+                val obj = arr.optJSONObject(i) ?: return@mapNotNull null
+                val point = LocationPoint(
+                    obj.optDouble("lat"), obj.optDouble("lon")
+                )
+                if (!isValidPoint(point)) return@mapNotNull null
+                SearchResult(
+                    name = obj.optString("name"),
+                    detail = obj.optString("detail"),
+                    point = point
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+)
+
+/**
+ * Value saver (Saver<ClosedResumeGates?, String>, v1.0.37 F1):
+ * the resume-failed guide card used to vanish on rotation,
+ * taking its retry buttons with it.
+ */
+private val closedResumeGatesSaver = Saver<ClosedResumeGates?, String>(
+    save = { gates ->
+        gates?.let {
+            JSONObject().apply {
+                put("mock", it.mockMissing)
+                put("location", it.locationMissing)
+            }.toString()
+        }
+    },
+    restore = { json ->
+        runCatching {
+            val obj = JSONObject(json)
+            ClosedResumeGates(
+                mockMissing = obj.optBoolean("mock"),
+                locationMissing = obj.optBoolean("location")
+            )
+        }.getOrNull()
+    }
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(
@@ -339,7 +405,12 @@ fun MapScreen(
     var mockSelected by remember { mutableStateOf(MockManager.isMockAppSelected(context)) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    var searchResults by remember { mutableStateOf<List<SearchResult>>(emptyList()) }
+    // The results survive a rotation with the query
+    // (v1.0.37 F1): the box kept its text but the list
+    // vanished, so the page wrongly said "no results".
+    var searchResults by rememberSaveable(stateSaver = searchResultsSaver) {
+        mutableStateOf<List<SearchResult>>(emptyList())
+    }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
     var showCoordinateDialog by rememberSaveable { mutableStateOf(false) }
@@ -354,7 +425,9 @@ fun MapScreen(
     // Save the whole running walk as a walk config.
     var showWalkNameDialog by rememberSaveable { mutableStateOf(false) }
     // Follow lock: the map center follows the pin.
-    var followLocked by remember { mutableStateOf(false) }
+    // Map follow survives a rotation (v1.0.37 F1): it used
+    // to unlock and stop following the pin on turn.
+    var followLocked by rememberSaveable { mutableStateOf(false) }
     // Ball-failure banner (v1.0.13 F5): why the ball
     // did not show, refreshed on the 1-second tick
     // while a feed is running; the banner only shows
@@ -388,12 +461,17 @@ fun MapScreen(
     // First-start battery-whitelist guide, shown once.
     var showBatteryGuide by rememberSaveable { mutableStateOf(false) }
     // "Start in order" from the marks banner, waiting on
-    // the GPS-may-pause confirm (v1.0.6 F3).
-    var showMarksInterruptConfirm by remember { mutableStateOf(false) }
+    // the GPS-may-pause confirm (v1.0.6 F3). Survives a
+    // rotation (v1.0.37 F1): the dialog used to vanish
+    // mid-confirm.
+    var showMarksInterruptConfirm by rememberSaveable { mutableStateOf(false) }
     // The resume-failed guide card (v1.0.6): which gates
     // were closed when a "restart last setup" failed,
-    // null = no card.
-    var resumeGateFailure by remember { mutableStateOf<ClosedResumeGates?>(null) }
+    // null = no card. Survives a rotation (v1.0.37 F1):
+    // the card and its retry buttons used to vanish.
+    var resumeGateFailure by rememberSaveable(stateSaver = closedResumeGatesSaver) {
+        mutableStateOf<ClosedResumeGates?>(null)
+    }
     // A permission request launched from that card: a grant
     // retries the resume on its own.
     var pendingResumeRetry by rememberSaveable { mutableStateOf(false) }
