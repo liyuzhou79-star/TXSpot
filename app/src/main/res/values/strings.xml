@@ -540,4 +540,25 @@
     <string name="audit_hard_battery">电池白名单：没有它后台可能被系统杀掉，模拟可能中途停。</string>
     <string name="audit_hard_media">媒体：没有它只是发现不了截屏和录屏，模拟照常跑。</string>
     <string name="audit_system_note">系统只告诉应用「被拒绝了」，分不清是你点的拒绝还是系统代拒，这里只写「被拒绝」，不假装分得清。</string>
+    <string name="audit_stats_title">使用统计</string>
+    <string name="audit_stats_screenshot_title">截屏</string>
+    <string name="audit_stats_screenshot_line">共 %1$d 次</string>
+    <string name="audit_stats_screenshot_last">最近一次：%1$s</string>
+    <string name="audit_stats_screenshot_empty">还没有记录</string>
+    <string name="audit_stats_screenshot_note">只统计存进系统截图文件夹的截屏；应用内截屏、录屏、adb 截屏和 App 没在运行时截的都记不到；截屏提醒开关关着的时候也不计。</string>
+    <string name="audit_stats_gps_title">GPS 申请记录</string>
+    <string name="audit_stats_gps_line">已投递 %1$d 次</string>
+    <string name="audit_stats_gps_last">最近一次投递：%1$s</string>
+    <string name="audit_stats_gps_empty">还没有投递</string>
+    <string name="audit_stats_gps_note">别的 App 申请定位的记录看不到：系统只把这份记录交给有系统权限的应用，普通安装的 App 拿不到。这里只记本 App 自己投递的次数和最近一次投递时间。</string>
+    <string name="audit_stats_mock_title">伪造投递</string>
+    <string name="audit_stats_mock_success">成功 %1$d 次</string>
+    <string name="audit_stats_mock_partial">部分成功 %1$d 次</string>
+    <string name="audit_stats_mock_failed">失败 %1$d 次</string>
+    <string name="audit_stats_mock_last_fail">最近一次失败：%1$s · %2$s</string>
+    <string name="audit_stats_mock_none">还没有失败</string>
+    <string name="audit_stats_mock_note">成功＝三个位置源（GPS／网络／fused）都接住了这一次投递；失败原因分未选为模拟应用／定位权限被撤／投递抛异常三类。</string>
+    <string name="audit_stats_mock_fail_not_selected">未选为模拟应用</string>
+    <string name="audit_stats_mock_fail_permission">定位权限被撤</string>
+    <string name="audit_stats_mock_fail_exception">投递抛异常</string>
 </resources>

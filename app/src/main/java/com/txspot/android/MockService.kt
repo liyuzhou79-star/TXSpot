@@ -429,7 +429,7 @@ class MockService : Service() {
             paused = false
             pausedTotalMillis += System.currentTimeMillis() - pausedSinceMillis
             pausedSinceMillis = 0L
-            MockManager.start(this, point)
+            recordMockFeedResult(MockManager.start(this, point))
             lastTickElapsed = SystemClock.elapsedRealtime()
         } else {
             paused = true
@@ -537,7 +537,7 @@ class MockService : Service() {
             } else if (stops != null) {
                 stepRoute(stops)
             } else {
-                MockManager.setLocation(this@MockService, point)
+                feed(point)
                 val minutes = feedMinutes(feedStartedAtMillis, System.currentTimeMillis())
                 if (minutes != lastNotifiedMinute) {
                     lastNotifiedMinute = minutes
@@ -554,6 +554,22 @@ class MockService : Service() {
     }
 
     /**
+     * One feed tick, counted (v1.0.33 F3): every point
+     * fed goes through here, so the audit page's
+     * delivery counts can never drift from what was
+     * actually fed. Behaviour is unchanged — a provider
+     * that throws is still skipped, never rethrown.
+     */
+    private fun feed(point: LocationPoint) {
+        recordMockFeedResult(MockManager.setLocation(this@MockService, point))
+    }
+
+    /** Record one feed outcome in the audit stats. */
+    private fun recordMockFeedResult(result: MockFeedResult) {
+        Prefs(this).recordMockFeed(result)
+    }
+
+    /**
      * A gate closed under a running feed: stop, clear the
      * persisted record so nothing resumes it later, and tell
      * the user why in plain words — a notification (the app
@@ -565,6 +581,11 @@ class MockService : Service() {
         Prefs(this).recordPermissionGateEvent(
             if (noMock) AUDIT_GATE_MOCK_MISSING else AUDIT_GATE_LOCATION_MISSING,
             AUDIT_TRIGGER_RESUME
+        )
+        // Usage stats (v1.0.33 F3): one failure, not one
+        // per tick — the watchdog already stopped the feed.
+        Prefs(this).recordMockFeedFailure(
+            if (noMock) MOCK_FAIL_NOT_SELECTED else MOCK_FAIL_PERMISSION
         )
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
@@ -622,14 +643,14 @@ class MockService : Service() {
             // Reached the last stop and not looping: feed
             // the final stop once, then finish with a note.
             point = stops.last()
-            MockManager.setLocation(this@MockService, point)
+            feed(point)
             setRouteStatics(true, routeNameStr, stops, point, routeTotal, routeTotal, routeSpeed)
             finishRoute()
             return
         }
         routeDistance = next
         point = pointAlongRoute(stops, routeDistance) ?: stops.last()
-        MockManager.setLocation(this@MockService, point)
+        feed(point)
         setRouteStatics(true, routeNameStr, stops, point, routeDistance, routeTotal, routeSpeed)
         persistWalkProgress(nowElapsed)
         updateNotification()
@@ -688,7 +709,7 @@ class MockService : Service() {
         // feed stops altogether.
         if (points.size < 2) {
             point = fed(points[0])
-            MockManager.setLocation(this@MockService, point)
+            feed(point)
             setMarksStatics(true, state.name, points, point, 0, 0.0, 0.0, state.legSpeedMps, disguise.moveMode, state.reversed, disguise.cornerArc)
             persistMarksProgress(nowElapsed)
             updateNotification()
@@ -703,7 +724,7 @@ class MockService : Service() {
                 // 10 seconds of travel (the dt clamp).
                 lastTickElapsed = nowElapsed
                 point = fed(points[state.index])
-                MockManager.setLocation(this@MockService, point)
+                feed(point)
                 setMarksStatics(true, state.name, points, point, state.index, state.distanceMeters, total, state.legSpeedMps, MOVE_JUMP, state.reversed, disguise.cornerArc)
                 updateNotification()
                 handler.postDelayed(feedTask, 1000L)
@@ -712,7 +733,7 @@ class MockService : Service() {
             val nextJump = nextJumpIndex(state.index, points.size, state.reversed, disguise.endMode)
             if (nextJump == null) {
                 point = fed(points.last())
-                MockManager.setLocation(this@MockService, point)
+                feed(point)
                 setMarksStatics(true, state.name, points, point, points.size - 1, total, total, state.legSpeedMps, MOVE_JUMP, state.reversed, disguise.cornerArc)
                 finishMarks()
                 return
@@ -723,7 +744,7 @@ class MockService : Service() {
             val next = state.copy(index = nextIndex, dwellUntilMillis = dwellUntil, reversed = nextReversed)
             marksWalk = next
             point = fed(points[nextIndex])
-            MockManager.setLocation(this@MockService, point)
+            feed(point)
             setMarksStatics(true, state.name, points, point, nextIndex, state.distanceMeters, total, state.legSpeedMps, MOVE_JUMP, nextReversed, disguise.cornerArc)
             persistMarksProgress(nowElapsed)
             updateNotification()
@@ -737,7 +758,7 @@ class MockService : Service() {
             // lastTickElapsed makes the restart jump.
             lastTickElapsed = nowElapsed
             point = fed(points[state.index])
-            MockManager.setLocation(this@MockService, point)
+            feed(point)
             setMarksStatics(true, state.name, points, point, state.index, state.distanceMeters, total, state.legSpeedMps, MOVE_SMOOTH, state.reversed, disguise.cornerArc)
             updateNotification()
             handler.postDelayed(feedTask, 1000L)
@@ -764,7 +785,7 @@ class MockService : Service() {
         }
         if (next == null) {
             point = fed(points.last())
-            MockManager.setLocation(this@MockService, point)
+            feed(point)
             setMarksStatics(true, state.name, points, point, points.size - 1, total, total, state.legSpeedMps, MOVE_SMOOTH, state.reversed, disguise.cornerArc)
             finishMarks()
             return
@@ -814,7 +835,7 @@ class MockService : Service() {
             )
             marksWalk = updated
             point = fed(points[stopIndex])
-            MockManager.setLocation(this@MockService, point)
+            feed(point)
             setMarksStatics(true, state.name, points, point, stopIndex, atStop, total, legSpeed, MOVE_SMOOTH, nextReversed, disguise.cornerArc)
             persistMarksProgress(nowElapsed)
             updateNotification()
@@ -845,7 +866,7 @@ class MockService : Service() {
         )
         marksWalk = updated
         point = fed(pointAlongRoute(pathPoints, next) ?: points.last())
-        MockManager.setLocation(this@MockService, point)
+        feed(point)
         setMarksStatics(true, state.name, points, point, headingFor, next, total, legSpeed, MOVE_SMOOTH, nextReversed, disguise.cornerArc)
         persistMarksProgress(nowElapsed)
         updateNotification()
@@ -952,7 +973,7 @@ class MockService : Service() {
         // but if it ever gets here without one, fail soft: the
         // outer try/catch stops the service, no crash.
         startForeground(NOTIFICATION_ID, buildNotification())
-        MockManager.start(this, point)
+        recordMockFeedResult(MockManager.start(this, point))
         isRunning = true
         Prefs(this).feedWasRunning = true
         handler.removeCallbacks(feedTask)
@@ -1019,7 +1040,7 @@ class MockService : Service() {
         )
         Prefs(this).saveLastPoint(stops.first())
         startForeground(NOTIFICATION_ID, buildNotification())
-        MockManager.start(this, point)
+        recordMockFeedResult(MockManager.start(this, point))
         setRouteStatics(true, name, stops, point, routeDistance, routeTotal, speed)
         isRunning = true
         Prefs(this).feedWasRunning = true
@@ -1099,7 +1120,7 @@ class MockService : Service() {
         )
         Prefs(this).saveLastPoint(points.first())
         startForeground(NOTIFICATION_ID, buildNotification())
-        MockManager.start(this, point)
+        recordMockFeedResult(MockManager.start(this, point))
         setMarksStatics(
             true, name, points, point, state.index,
             state.distanceMeters, total, legSpeed, disguise.moveMode,

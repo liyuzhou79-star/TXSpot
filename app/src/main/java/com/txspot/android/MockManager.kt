@@ -49,7 +49,7 @@ object MockManager {
     }
 
     @SuppressLint("MissingPermission")
-    fun start(context: Context, point: LocationPoint) {
+    fun start(context: Context, point: LocationPoint): MockFeedResult {
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         for (name in providerNames()) {
             try {
@@ -59,12 +59,14 @@ object MockManager {
                 // One provider failing must not kill the others.
             }
         }
-        setLocation(context, point)
+        return setLocation(context, point)
     }
 
     @SuppressLint("MissingPermission")
-    fun setLocation(context: Context, point: LocationPoint) {
+    fun setLocation(context: Context, point: LocationPoint): MockFeedResult {
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val ok = mutableListOf<String>()
+        val failed = mutableMapOf<String, String>()
         for (name in providerNames()) {
             try {
                 val location = Location(name).apply {
@@ -77,10 +79,15 @@ object MockManager {
                     elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
                 }
                 manager.setTestProviderLocation(name, location)
-            } catch (_: Exception) {
+                ok.add(name)
+            } catch (e: Exception) {
                 // A provider that is not set up is skipped.
+                // Only the exception class is kept (v1.0.33
+                // F3): no message, no stack, no coordinates.
+                failed[name] = e.javaClass.simpleName
             }
         }
+        return MockFeedResult(ok, failed)
     }
 
     fun stop(context: Context) {

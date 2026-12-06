@@ -16,7 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -57,7 +60,11 @@ import java.util.Locale
  *  2. Blocked — every time a gate closed on the user,
  *     newest first, at most 50, with what they were
  *     doing when it happened.
- *  3. Permissions you cannot work around — the two hard
+ *  3. Usage stats (v1.0.33 F3) — screenshots counted,
+ *     mock deliveries succeeded / partial / failed.
+ *     Counts only; nothing here blocks or stops
+ *     anything. Counting started with v1.0.33.
+ *  4. Permissions you cannot work around — the two hard
  *     gates (location permission, mock-app selection)
  *     with a red lock, and the five degradable ones
  *     with a grey info icon.
@@ -74,10 +81,14 @@ fun AuditScreen(onBack: () -> Unit) {
 
     var records by remember { mutableStateOf(prefs.permissionAudit()) }
     var events by remember { mutableStateOf(prefs.permissionGateEvents()) }
+    var screenshotStats by remember { mutableStateOf(prefs.screenshotStats()) }
+    var mockFeedStats by remember { mutableStateOf(prefs.mockFeedStats()) }
 
     fun refresh() {
         records = prefs.permissionAudit()
         events = prefs.permissionGateEvents()
+        screenshotStats = prefs.screenshotStats()
+        mockFeedStats = prefs.mockFeedStats()
     }
 
     // The user can leave for the system settings page and
@@ -167,7 +178,18 @@ fun AuditScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                 }
 
-                // ---- 3. Permissions you cannot work around ----
+                // ---- 3. Usage stats (v1.0.33 F3) ----
+                item {
+                    AuditSectionTitle(stringResource(R.string.audit_stats_title))
+                    AuditStatsScreenshotCard(screenshotStats)
+                    Spacer(Modifier.height(8.dp))
+                    AuditStatsGpsCard(mockFeedStats)
+                    Spacer(Modifier.height(8.dp))
+                    AuditStatsMockCard(mockFeedStats)
+                    Spacer(Modifier.height(8.dp))
+                }
+
+                // ---- 4. Permissions you cannot work around ----
                 item {
                     AuditSectionTitle(stringResource(R.string.audit_hard_title))
                     AuditHardRow(
@@ -346,6 +368,167 @@ private fun AuditGateCard(event: AuditGateEvent) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun auditMockFailName(kind: String): String = when (kind) {
+    MOCK_FAIL_NOT_SELECTED -> stringResource(R.string.audit_stats_mock_fail_not_selected)
+    MOCK_FAIL_PERMISSION -> stringResource(R.string.audit_stats_mock_fail_permission)
+    MOCK_FAIL_EXCEPTION -> stringResource(R.string.audit_stats_mock_fail_exception)
+    else -> kind
+}
+
+/**
+ * One usage-stats card: same Card + Row + grey icon
+ * shape as the permission cards, so the section reads
+ * as part of the audit page, not a new design.
+ */
+@Composable
+private fun AuditStatsCardShell(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    note: String,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(top = 2.dp, end = 12.dp)
+                    .size(24.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(Modifier.height(4.dp))
+                content()
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuditStatsScreenshotCard(stats: ScreenshotStats) {
+    AuditStatsCardShell(
+        icon = Icons.Filled.PhotoCamera,
+        title = stringResource(R.string.audit_stats_screenshot_title),
+        note = stringResource(R.string.audit_stats_screenshot_note)
+    ) {
+        if (stats.count == 0) {
+            Text(
+                text = stringResource(R.string.audit_stats_screenshot_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.audit_stats_screenshot_line, stats.count),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            if (stats.lastAtMillis > 0L) {
+                Text(
+                    text = stringResource(
+                        R.string.audit_stats_screenshot_last,
+                        auditTimeText(stats.lastAtMillis)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuditStatsGpsCard(stats: MockFeedStats) {
+    // AppOps fallback (v1.0.33 F3): other apps' GPS
+    // requests are unreadable without system privilege,
+    // so this card shows this app's own deliveries
+    // instead — and says so in the note below.
+    val total = mockFeedTotal(stats)
+    AuditStatsCardShell(
+        icon = Icons.Filled.LocationOn,
+        title = stringResource(R.string.audit_stats_gps_title),
+        note = stringResource(R.string.audit_stats_gps_note)
+    ) {
+        if (total == 0) {
+            Text(
+                text = stringResource(R.string.audit_stats_gps_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.audit_stats_gps_line, total),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            if (stats.lastFeedAtMillis > 0L) {
+                Text(
+                    text = stringResource(
+                        R.string.audit_stats_gps_last,
+                        auditTimeText(stats.lastFeedAtMillis)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuditStatsMockCard(stats: MockFeedStats) {
+    AuditStatsCardShell(
+        icon = Icons.Filled.MyLocation,
+        title = stringResource(R.string.audit_stats_mock_title),
+        note = stringResource(R.string.audit_stats_mock_note)
+    ) {
+        Text(
+            text = stringResource(R.string.audit_stats_mock_success, stats.success),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
+            text = stringResource(R.string.audit_stats_mock_partial, stats.partial),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
+            text = stringResource(R.string.audit_stats_mock_failed, stats.failed),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        if (stats.failed == 0) {
+            Text(
+                text = stringResource(R.string.audit_stats_mock_none),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else if (stats.lastFailureAtMillis > 0L) {
+            Text(
+                text = stringResource(
+                    R.string.audit_stats_mock_last_fail,
+                    auditMockFailName(stats.lastFailureKind),
+                    auditTimeText(stats.lastFailureAtMillis)
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.33",
+        date = "2026-12-06",
+        zh = listOf(
+            "权限审计页多了「使用统计」一节：截屏记了几次、伪造投递成功／失败各几次，一眼看得到。老实话也写在页面上了：别的 App 申请定位的记录，系统不给普通 App 看，这里只记本 App 自己投递的次数，不瞎编。",
+            "计数从这一版开始，旧版本没有记录，不补数。"
+        ),
+        en = listOf(
+            "The permission audit page gained a \"Usage stats\" section: how many screenshots were taken, and how many mock deliveries succeeded or failed, at a glance. The honest limits are written on the page too: the system does not show other apps' location requests to a normally installed app, so only this app's own deliveries are counted — nothing is made up.",
+            "Counting starts with this version; older builds have no records, and nothing is backfilled."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.32",
         date = "2026-12-06",
         zh = listOf(

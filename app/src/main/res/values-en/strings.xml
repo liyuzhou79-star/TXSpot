@@ -540,4 +540,25 @@
     <string name="audit_hard_battery">Battery whitelist: without it the system may kill the app in the background and stop mocking midway.</string>
     <string name="audit_hard_media">Media: without it screenshots and recordings just go unnoticed; mocking still runs.</string>
     <string name="audit_system_note">The system only tells the app “denied” — it cannot tell whether you tapped Deny or the system did it for you, so this page only ever says “denied” and never pretends to know which.</string>
+    <string name="audit_stats_title">Usage stats</string>
+    <string name="audit_stats_screenshot_title">Screenshots</string>
+    <string name="audit_stats_screenshot_line">%1$d in total</string>
+    <string name="audit_stats_screenshot_last">Latest: %1$s</string>
+    <string name="audit_stats_screenshot_empty">No records yet</string>
+    <string name="audit_stats_screenshot_note">Only screenshots saved to the system screenshot folder are counted. In-app screenshots, screen recordings, adb screenshots, and screenshots taken while the app was not running are not counted; nothing is counted while the screenshot alert switch is off.</string>
+    <string name="audit_stats_gps_title">GPS requests</string>
+    <string name="audit_stats_gps_line">Delivered %1$d times</string>
+    <string name="audit_stats_gps_last">Latest delivery: %1$s</string>
+    <string name="audit_stats_gps_empty">Nothing delivered yet</string>
+    <string name="audit_stats_gps_note">Other apps and their location requests cannot be seen here: the system only shares that record with system-privileged apps, which a normally installed app is not. Only deliveries made by this app and the latest delivery time are counted here.</string>
+    <string name="audit_stats_mock_title">Mock deliveries</string>
+    <string name="audit_stats_mock_success">Succeeded %1$d times</string>
+    <string name="audit_stats_mock_partial">Partially succeeded %1$d times</string>
+    <string name="audit_stats_mock_failed">Failed %1$d times</string>
+    <string name="audit_stats_mock_last_fail">Latest failure: %1$s · %2$s</string>
+    <string name="audit_stats_mock_none">No failures yet</string>
+    <string name="audit_stats_mock_note">Success means all three location sources (GPS / network / fused) accepted the delivery; failures fall into three kinds: not selected as mock app, location permission revoked, or delivery threw an exception.</string>
+    <string name="audit_stats_mock_fail_not_selected">Not selected as mock app</string>
+    <string name="audit_stats_mock_fail_permission">Location permission revoked</string>
+    <string name="audit_stats_mock_fail_exception">Delivery threw an exception</string>
 </resources>

@@ -542,6 +542,61 @@ class Prefs(context: Context) {
         )
     }
 
+    // ---- Audit usage stats (v1.0.33 F3) ----
+    // Counts start with this version: nothing is
+    // backfilled, and 0 means "no records yet", not
+    // "nothing ever happened before this version".
+
+    var auditScreenshotStatsJson: String
+        get() = prefs.getString("audit_screenshot_stats_json", "{}") ?: "{}"
+        set(value) = prefs.edit().putString("audit_screenshot_stats_json", value).apply()
+
+    fun screenshotStats(): ScreenshotStats =
+        decodeScreenshotStats(auditScreenshotStatsJson)
+
+    /**
+     * The media key of the last screenshot already
+     * counted. The in-memory dedupe in TXSpotApp dies
+     * with the process; without this, the same screenshot
+     * would be counted again after a restart while it is
+     * still within the 60-second window.
+     */
+    var auditScreenshotCountedKey: String
+        get() = prefs.getString("audit_screenshot_counted_key", "") ?: ""
+        set(value) = prefs.edit().putString("audit_screenshot_counted_key", value).apply()
+
+    /** Count one screenshot, unless this key was counted already. */
+    fun recordScreenshotIfNew(key: String, atMillis: Long) {
+        if (key == auditScreenshotCountedKey) return
+        auditScreenshotCountedKey = key
+        auditScreenshotStatsJson = encodeScreenshotStats(
+            recordScreenshot(screenshotStats(), atMillis)
+        )
+    }
+
+    var auditMockFeedStatsJson: String
+        get() = prefs.getString("audit_mock_feed_json", "{}") ?: "{}"
+        set(value) = prefs.edit().putString("audit_mock_feed_json", value).apply()
+
+    fun mockFeedStats(): MockFeedStats =
+        decodeMockFeedStats(auditMockFeedStatsJson)
+
+    /** Record one feed tick's outcome. */
+    fun recordMockFeed(result: MockFeedResult) {
+        auditMockFeedStatsJson = encodeMockFeedStats(
+            recordMockFeed(mockFeedStats(), result, System.currentTimeMillis())
+        )
+    }
+
+    /** Record one watchdog failure (a gate closed mid-feed). */
+    fun recordMockFeedFailure(kind: String) {
+        auditMockFeedStatsJson = encodeMockFeedStats(
+            recordMockFeedFailure(
+                mockFeedStats(), kind, System.currentTimeMillis()
+            )
+        )
+    }
+
     /** The hand-drawn custom region, as a JSON point array. */
     var offlineCustomRegionJson: String?
         get() = prefs.getString("offline_custom_region_json", null)

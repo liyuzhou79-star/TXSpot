@@ -105,6 +105,16 @@ class TXSpotApp : Application() {
                 val recording = !screenshot && isScreenRecordingName(name, path)
                 if (!screenshot && !recording) return
                 lastNotifiedKey = key
+                // Usage stats (v1.0.33 F3): count the
+                // screenshot before warning about it.
+                // Recordings are not counted here — a
+                // recording is not a screenshot. The
+                // counted key is persisted, so a restart
+                // inside the 60-second window cannot count
+                // the same file twice.
+                if (screenshot) {
+                    Prefs(this).recordScreenshotIfNew(key, addedMillis)
+                }
                 postScreenWatchNotification(screenshot, addedMillis)
             }
         } catch (_: Exception) {
