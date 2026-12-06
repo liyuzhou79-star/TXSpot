@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -172,8 +173,8 @@ fun AuditGateScreen(
     val prefs = remember { Prefs(context) }
 
     var state by remember { mutableStateOf(readShizukuState(context)) }
-    var pairing by remember { mutableStateOf(false) }
-    var deniedOnce by remember { mutableStateOf(false) }
+    var pairing by rememberSaveable { mutableStateOf(false) }
+    var deniedOnce by rememberSaveable { mutableStateOf(false) }
     var rationale by remember { mutableStateOf(shouldShowShizukuRationale()) }
     var screenshotStats by remember { mutableStateOf(prefs.screenshotStats()) }
     var mockFeedStats by remember { mutableStateOf(prefs.mockFeedStats()) }

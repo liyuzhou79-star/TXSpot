@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.38",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了转屏丢配对等待的问题：审计页申请 Shizuku 配对时转一下手机，胶囊不会再变回「申请配对」，一直等着授权框的回复；配对被拒后的「再申请一次」和提示也不会再丢。"
+        ),
+        en = listOf(
+            "Fixed the pairing wait state lost on rotation: while asking Shizuku to pair from the audit page, turning the screen no longer resets the pill back to \"Request pairing\" — it keeps waiting for the reply, and the \"try again\" hint after a denial no longer drops either."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.37",
         date = "2026-12-06",
         zh = listOf(
