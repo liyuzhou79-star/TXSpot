@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.35",
+        date = "2026-12-06",
+        zh = listOf(
+            "权限审计页里「GPS 申请记录」这张卡现在能写出是哪个 App 在大约什么时候申请了定位、拿到的是假定位还是真定位——要靠 Shizuku 才能读到这份记录；没 Shizuku 时还是老样子，只记本 App 自己投递了几次。时间只能看到大概，分不清是一次请求还是持续追踪，拿不准的就写「不确定」，不瞎猜。",
+            "伪造开着的时候去别的地图 App 看定位，回审计页能看到那家 App 新添了一行「假定位」；伪造关掉后再看定位，就多一行「真定位」；同一家 App 一分钟内反复用定位只更新时间，不刷出好几行。"
+        ),
+        en = listOf(
+            "The \"GPS requests\" card on the permission audit page can now say which app asked for location, about when, and whether it got mock or real location — reading that record needs Shizuku; without Shizuku it stays as before, counting only this app's own deliveries. Times are only approximate, one request cannot be told apart from continuous tracking, and anything that cannot be told apart says \"Unknown\" instead of guessing.",
+            "While mocking is on, opening another map app and coming back to the audit page adds a \"Mock location\" row for that app; with mocking off, the next visit adds a \"Real location\" row instead; the same app using location again within a minute only refreshes the time instead of adding more rows."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.34",
         date = "2026-12-06",
         zh = listOf(

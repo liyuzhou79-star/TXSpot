@@ -1,5 +1,6 @@
 package com.txspot.android
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -164,4 +165,230 @@ fun decodeMockFeedStats(json: String): MockFeedStats {
     } catch (_: Exception) {
         emptyMockFeedStats()
     }
+}
+
+/**
+ * One GPS request record, from a Shizuku UserService AppOps sample (v1.0.35).
+ * [mocked] is one of [GPS_MOCKED], [GPS_REAL], [GPS_UNKNOWN].
+ */
+data class GpsRequestRecord(
+    val packageName: String,
+    val appLabel: String?,
+    val atMillis: Long,
+    val mocked: String
+)
+
+const val GPS_MOCKED = "mock"
+const val GPS_REAL = "real"
+const val GPS_UNKNOWN = "unknown"
+
+fun encodeGpsRequestRecords(records: List<GpsRequestRecord>): String {
+    val arr = JSONArray()
+    for (r in records) {
+        arr.put(
+            JSONObject().apply {
+                put("package", r.packageName)
+                if (r.appLabel != null) put("label", r.appLabel)
+                put("at", r.atMillis)
+                put("mocked", r.mocked)
+            }
+        )
+    }
+    return arr.toString()
+}
+
+fun decodeGpsRequestRecords(json: String): List<GpsRequestRecord> {
+    return try {
+        val arr = JSONArray(json)
+        val out = ArrayList<GpsRequestRecord>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val pkg = o.optString("package", "")
+            if (pkg.isEmpty()) continue
+            val mocked = o.optString("mocked", GPS_UNKNOWN)
+            out.add(
+                GpsRequestRecord(
+                    packageName = pkg,
+                    appLabel = o.optString("label", null),
+                    atMillis = o.optLong("at", 0L).coerceAtLeast(0L),
+                    mocked = if (mocked == GPS_MOCKED || mocked == GPS_REAL) mocked else GPS_UNKNOWN
+                )
+            )
+        }
+        out
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+/** One mock window: mocking ran from [startMillis] until [endMillis] (0 = still open). */
+data class MockWindow(
+    val startMillis: Long,
+    val endMillis: Long
+)
+
+fun encodeMockWindows(windows: List<MockWindow>): String {
+    val arr = JSONArray()
+    for (w in windows) {
+        arr.put(
+            JSONObject().apply {
+                put("start", w.startMillis)
+                put("end", w.endMillis)
+            }
+        )
+    }
+    return arr.toString()
+}
+
+fun decodeMockWindows(json: String): List<MockWindow> {
+    return try {
+        val arr = JSONArray(json)
+        val out = ArrayList<MockWindow>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val start = o.optLong("start", 0L).coerceAtLeast(0L)
+            if (start == 0L) continue
+            out.add(
+                MockWindow(
+                    startMillis = start,
+                    endMillis = o.optLong("end", 0L).coerceAtLeast(0L)
+                )
+            )
+        }
+        out
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+/** Max stored mock windows; older ones are dropped. */
+const val MAX_MOCK_WINDOWS = 100
+
+/** Max stored GPS request records; older ones are dropped. */
+const val MAX_GPS_REQUEST_RECORDS = 50
+
+/**
+ * Close any still-open window at [lastFeedAtMillis] (never later than [nowMillis],
+ * never earlier than the window start), then open a fresh window starting at [nowMillis].
+ * Pure function; callers persist the returned list.
+ */
+fun openMockWindow(
+    windows: List<MockWindow>,
+    nowMillis: Long,
+    lastFeedAtMillis: Long
+): List<MockWindow> {
+    val closed = windows.map { w ->
+        if (w.endMillis == 0L) {
+            val end = lastFeedAtMillis.coerceAtLeast(w.startMillis).coerceAtMost(nowMillis)
+            w.copy(endMillis = end)
+        } else {
+            w
+        }
+    }
+    val out = closed + MockWindow(startMillis = nowMillis, endMillis = 0L)
+    return if (out.size > MAX_MOCK_WINDOWS) out.takeLast(MAX_MOCK_WINDOWS) else out
+}
+
+/** Close any still-open window at [nowMillis]; no-op when nothing is open. Pure function. */
+fun closeMockWindow(windows: List<MockWindow>, nowMillis: Long): List<MockWindow> =
+    windows.map { w ->
+        if (w.endMillis == 0L) w.copy(endMillis = nowMillis) else w
+    }
+
+/** Tolerance around a mock window when attributing an access to it (v1.0.35). */
+const val MOCK_WINDOW_TOLERANCE_MILLIS = 5_000L
+
+/**
+ * Decide whether an AppOps access at [atMillis] saw mock location, real location,
+ * or cannot be told apart. Still-open windows count until now when mocking is
+ * running, until [lastFeedAtMillis] when it is not. Pure function.
+ */
+fun classifyMockAccess(
+    atMillis: Long,
+    windows: List<MockWindow>,
+    mockingNow: Boolean,
+    lastFeedAtMillis: Long,
+    nowMillis: Long
+): String {
+    if (windows.isEmpty()) return GPS_UNKNOWN
+    val folded = windows.map { w ->
+        if (w.endMillis == 0L) {
+            val end = if (mockingNow) nowMillis else lastFeedAtMillis
+                .coerceAtLeast(w.startMillis).coerceAtMost(nowMillis)
+            w.copy(endMillis = end)
+        } else {
+            w
+        }
+    }
+    val earliestStart = folded.minOf { it.startMillis }
+    if (atMillis < earliestStart - MOCK_WINDOW_TOLERANCE_MILLIS) return GPS_UNKNOWN
+    for (w in folded) {
+        if (atMillis in (w.startMillis - MOCK_WINDOW_TOLERANCE_MILLIS)..
+            (w.endMillis + MOCK_WINDOW_TOLERANCE_MILLIS)
+        ) {
+            return GPS_MOCKED
+        }
+    }
+    return GPS_REAL
+}
+
+/** One sampled AppOps entry: a package and its most recent fine-location access. */
+data class AppOpsEntry(
+    val packageName: String,
+    val lastAtMillis: Long
+)
+
+/** Result of merging a fresh sample into the stored GPS records. */
+data class GpsSampleMerge(
+    val records: List<GpsRequestRecord>,
+    val lastSampled: Map<String, Long>
+)
+
+/**
+ * Merge a fresh AppOps sample into [records]. An entry is only processed when its
+ * time is newer than the last sample for that package; a package seen again within
+ * 60 seconds only has its time refreshed (no duplicate row). New rows get their
+ * mock/real verdict from the mock windows right away. Pure function.
+ */
+fun mergeGpsSample(
+    records: List<GpsRequestRecord>,
+    entries: List<AppOpsEntry>,
+    labelOf: (String) -> String?,
+    windows: List<MockWindow>,
+    mockingNow: Boolean,
+    lastFeedAtMillis: Long,
+    nowMillis: Long,
+    lastSampled: Map<String, Long>
+): GpsSampleMerge {
+    val merged = records.toMutableList()
+    val sampled = lastSampled.toMutableMap()
+    for (entry in entries) {
+        val last = entry.lastAtMillis
+        if (last <= 0L) continue
+        val prev = sampled[entry.packageName] ?: 0L
+        if (last <= prev) continue
+        sampled[entry.packageName] = last
+        val mocked = classifyMockAccess(last, windows, mockingNow, lastFeedAtMillis, nowMillis)
+        val existing = merged.indexOfFirst { it.packageName == entry.packageName }
+        if (existing >= 0 && nowMillis - merged[existing].atMillis < 60_000L) {
+            merged[existing] = merged[existing].copy(atMillis = last, mocked = mocked)
+            merged.add(0, merged.removeAt(existing))
+        } else {
+            merged.add(
+                0,
+                GpsRequestRecord(
+                    packageName = entry.packageName,
+                    appLabel = labelOf(entry.packageName),
+                    atMillis = last,
+                    mocked = mocked
+                )
+            )
+        }
+    }
+    val trimmed = if (merged.size > MAX_GPS_REQUEST_RECORDS) {
+        merged.take(MAX_GPS_REQUEST_RECORDS)
+    } else {
+        merged
+    }
+    return GpsSampleMerge(records = trimmed, lastSampled = sampled)
 }

@@ -2,6 +2,7 @@ package com.txspot.android
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONObject
 
 /**
  * All settings live in one SharedPreferences file, on the device
@@ -594,6 +595,83 @@ class Prefs(context: Context) {
             recordMockFeedFailure(
                 mockFeedStats(), kind, System.currentTimeMillis()
             )
+        )
+    }
+
+    // ---- GPS request records (v1.0.35, Shizuku UserService + AppOps sample) ----
+    // Records start with this version: nothing is
+    // backfilled, and an empty list means "no records
+    // yet", not "no app ever used location".
+
+    var auditGpsRequestsJson: String
+        get() = prefs.getString("audit_gps_requests_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("audit_gps_requests_json", value).apply()
+
+    fun gpsRequestRecords(): List<GpsRequestRecord> =
+        decodeGpsRequestRecords(auditGpsRequestsJson)
+
+    /** Last sampled AppOps time per package, for merge dedupe. */
+    var auditGpsSampledJson: String
+        get() = prefs.getString("audit_gps_sampled_json", "{}") ?: "{}"
+        set(value) = prefs.edit().putString("audit_gps_sampled_json", value).apply()
+
+    fun gpsLastSampled(): Map<String, Long> {
+        return try {
+            val o = JSONObject(auditGpsSampledJson)
+            val out = HashMap<String, Long>()
+            val keys = o.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = o.optLong(k, 0L)
+                if (v > 0L) out[k] = v
+            }
+            out
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    /** Merge one AppOps sample into the stored GPS records. */
+    fun recordGpsSample(entries: List<AppOpsEntry>, labelOf: (String) -> String?) {
+        val now = System.currentTimeMillis()
+        val merge = mergeGpsSample(
+            records = gpsRequestRecords(),
+            entries = entries,
+            labelOf = labelOf,
+            windows = mockWindows(),
+            mockingNow = MockService.isRunning,
+            lastFeedAtMillis = mockFeedStats().lastFeedAtMillis,
+            nowMillis = now,
+            lastSampled = gpsLastSampled()
+        )
+        auditGpsRequestsJson = encodeGpsRequestRecords(merge.records)
+        auditGpsSampledJson = JSONObject().apply {
+            for ((k, v) in merge.lastSampled) put(k, v)
+        }.toString()
+    }
+
+    /** Mock windows, for deciding mock vs real on each GPS record. */
+    var auditMockWindowsJson: String
+        get() = prefs.getString("audit_mock_windows_json", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("audit_mock_windows_json", value).apply()
+
+    fun mockWindows(): List<MockWindow> =
+        decodeMockWindows(auditMockWindowsJson)
+
+    /** Open a mock window (closes any still-open one first). */
+    fun openMockWindow() {
+        val now = System.currentTimeMillis()
+        auditMockWindowsJson = encodeMockWindows(
+            openMockWindow(
+                mockWindows(), now, mockFeedStats().lastFeedAtMillis
+            )
+        )
+    }
+
+    /** Close any still-open mock window. Idempotent. */
+    fun closeMockWindow() {
+        auditMockWindowsJson = encodeMockWindows(
+            closeMockWindow(mockWindows(), System.currentTimeMillis())
         )
     }
 

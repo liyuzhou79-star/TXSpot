@@ -31,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,12 +84,44 @@ fun AuditScreen(onBack: () -> Unit) {
     var events by remember { mutableStateOf(prefs.permissionGateEvents()) }
     var screenshotStats by remember { mutableStateOf(prefs.screenshotStats()) }
     var mockFeedStats by remember { mutableStateOf(prefs.mockFeedStats()) }
+    var gpsRecords by remember { mutableStateOf(prefs.gpsRequestRecords()) }
+    var samplingGps by remember { mutableStateOf(false) }
+    var gpsSampleFailure by remember { mutableStateOf<String?>(null) }
 
     fun refresh() {
         records = prefs.permissionAudit()
         events = prefs.permissionGateEvents()
         screenshotStats = prefs.screenshotStats()
         mockFeedStats = prefs.mockFeedStats()
+        gpsRecords = prefs.gpsRequestRecords()
+    }
+
+    // GPS attribution (v1.0.35): one AppOps sample per
+    // entry, via the Shizuku UserService. Silent on
+    // failure — the card just keeps its fallback content
+    // and, if anything, one line saying why.
+    LaunchedEffect(Unit) {
+        samplingGps = true
+        val result = AppOpsSampler.sampleFineLocationOps(context)
+        samplingGps = false
+        when (result) {
+            is AppOpsSampleResult.Ok -> {
+                if (result.entries.isNotEmpty()) {
+                    prefs.recordGpsSample(result.entries) { pkg ->
+                        runCatching {
+                            val info = context.packageManager
+                                .getApplicationInfo(pkg, 0)
+                            context.packageManager
+                                .getApplicationLabel(info).toString()
+                        }.getOrNull()
+                    }
+                    refresh()
+                }
+            }
+            is AppOpsSampleResult.Failed -> {
+                gpsSampleFailure = result.reason
+            }
+        }
     }
 
     // The user can leave for the system settings page and
@@ -183,7 +216,12 @@ fun AuditScreen(onBack: () -> Unit) {
                     AuditSectionTitle(stringResource(R.string.audit_stats_title))
                     AuditStatsScreenshotCard(screenshotStats)
                     Spacer(Modifier.height(8.dp))
-                    AuditStatsGpsCard(mockFeedStats)
+                    AuditStatsGpsCard(
+                        records = gpsRecords,
+                        stats = mockFeedStats,
+                        sampling = samplingGps,
+                        failureReason = gpsSampleFailure
+                    )
                     Spacer(Modifier.height(8.dp))
                     AuditStatsMockCard(mockFeedStats)
                     Spacer(Modifier.height(8.dp))
@@ -458,40 +496,110 @@ private fun AuditStatsScreenshotCard(stats: ScreenshotStats) {
 }
 
 @Composable
-private fun AuditStatsGpsCard(stats: MockFeedStats) {
-    // AppOps fallback (v1.0.33 F3): other apps' GPS
-    // requests are unreadable without system privilege,
-    // so this card shows this app's own deliveries
-    // instead — and says so in the note below.
+private fun AuditStatsGpsCard(
+    records: List<GpsRequestRecord>,
+    stats: MockFeedStats,
+    sampling: Boolean,
+    failureReason: String?
+) {
+    // GPS attribution (v1.0.35): with a Shizuku sample the
+    // card lists which app used location, about when, and
+    // whether it got mock or real location. Without any
+    // sample yet it keeps the v1.0.33 fallback — this app's
+    // own deliveries — and says so in the note below.
     val total = mockFeedTotal(stats)
+    val noteRes = if (records.isEmpty()) {
+        R.string.audit_stats_gps_note
+    } else {
+        R.string.audit_stats_gps_note_sampling
+    }
     AuditStatsCardShell(
         icon = Icons.Filled.LocationOn,
         title = stringResource(R.string.audit_stats_gps_title),
-        note = stringResource(R.string.audit_stats_gps_note)
+        note = stringResource(noteRes)
     ) {
-        if (total == 0) {
+        if (sampling) {
             Text(
-                text = stringResource(R.string.audit_stats_gps_empty),
+                text = stringResource(R.string.audit_stats_gps_loading),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        } else {
-            Text(
-                text = stringResource(R.string.audit_stats_gps_line, total),
-                style = MaterialTheme.typography.bodyMedium
-            )
-            if (stats.lastFeedAtMillis > 0L) {
+        }
+        if (records.isEmpty()) {
+            if (total == 0) {
                 Text(
-                    text = stringResource(
-                        R.string.audit_stats_gps_last,
-                        auditTimeText(stats.lastFeedAtMillis)
-                    ),
+                    text = stringResource(R.string.audit_stats_gps_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            } else {
+                Text(
+                    text = stringResource(R.string.audit_stats_gps_line, total),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                if (stats.lastFeedAtMillis > 0L) {
+                    Text(
+                        text = stringResource(
+                            R.string.audit_stats_gps_last,
+                            auditTimeText(stats.lastFeedAtMillis)
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            for (record in records) {
+                Text(
+                    text = record.appLabel ?: record.packageName,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = stringResource(
+                        R.string.audit_stats_gps_approx,
+                        auditTimeText(record.atMillis)
+                    ) + " · " + gpsTagText(record.mocked),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(4.dp))
             }
         }
+        if (failureReason != null) {
+            Text(
+                text = stringResource(
+                    R.string.audit_stats_gps_failed,
+                    gpsFailureText(failureReason)
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
+}
+
+@Composable
+private fun gpsTagText(mocked: String): String {
+    return stringResource(
+        when (mocked) {
+            GPS_MOCKED -> R.string.audit_stats_gps_tag_mock
+            GPS_REAL -> R.string.audit_stats_gps_tag_real
+            else -> R.string.audit_stats_gps_tag_unknown
+        }
+    )
+}
+
+@Composable
+private fun gpsFailureText(reason: String): String {
+    return stringResource(
+        when (reason) {
+            "no_context" -> R.string.audit_stats_gps_fail_no_context
+            "permission" -> R.string.audit_stats_gps_fail_permission
+            "timeout" -> R.string.audit_stats_gps_fail_timeout
+            "bind_failed" -> R.string.audit_stats_gps_fail_bind
+            else -> R.string.audit_stats_gps_fail_error
+        }
+    )
 }
 
 @Composable

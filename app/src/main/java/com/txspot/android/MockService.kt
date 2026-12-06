@@ -576,6 +576,9 @@ class MockService : Service() {
      * may be in the background) plus a Toast.
      */
     private fun stopForLostGates(noMock: Boolean) {
+        // The mock window closes here (v1.0.35): accesses after
+        // this point are real location again.
+        Prefs(this).closeMockWindow()
         // Audit (v1.0.11 F4): a feed that was running died
         // because a gate closed under it in the background.
         Prefs(this).recordPermissionGateEvent(
@@ -891,6 +894,8 @@ class MockService : Service() {
 
     /** The marks walk reached its last mark (not looping). */
     private fun finishMarks() {
+        // The mock window closes here (v1.0.35).
+        Prefs(this).closeMockWindow()
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
@@ -941,6 +946,9 @@ class MockService : Service() {
         startedAt: Long,
         name: String? = null
     ) {
+        // A mock window opens here (v1.0.35): AppOps accesses
+        // inside it are attributed to mock location.
+        Prefs(this).openMockWindow()
         // A stale, already-past auto-stop time (left behind
         // by a reboot, see sanitizeAutoStopMillis) must never
         // be carried into a fresh feed: the first feed tick
@@ -997,6 +1005,9 @@ class MockService : Service() {
         // the way the marks path already does it.
         startedAt: Long = System.currentTimeMillis()
     ) {
+        // A mock window opens here (v1.0.35): AppOps accesses
+        // inside it are attributed to mock location.
+        Prefs(this).openMockWindow()
         Prefs(this).autoStopAtMillis = sanitizeAutoStopMillis(
             Prefs(this).autoStopAtMillis, System.currentTimeMillis()
         )
@@ -1062,6 +1073,9 @@ class MockService : Service() {
         startedAt: Long,
         reversed: Boolean = false
     ) {
+        // A mock window opens here (v1.0.35): AppOps accesses
+        // inside it are attributed to mock location.
+        Prefs(this).openMockWindow()
         Prefs(this).autoStopAtMillis = sanitizeAutoStopMillis(
             Prefs(this).autoStopAtMillis, System.currentTimeMillis()
         )
@@ -1304,6 +1318,9 @@ class MockService : Service() {
     }
 
     override fun onDestroy() {
+        // The mock window closes here (v1.0.35); idempotent,
+        // so a service killed mid-feed still closes it.
+        Prefs(this).closeMockWindow()
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
@@ -1323,6 +1340,8 @@ class MockService : Service() {
      * time and tells the user it fired.
      */
     private fun stopInternal(auto: Boolean) {
+        // The mock window closes here (v1.0.35).
+        Prefs(this).closeMockWindow()
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
@@ -1354,6 +1373,8 @@ class MockService : Service() {
 
     /** The walk reached its last stop (not looping). */
     private fun finishRoute() {
+        // The mock window closes here (v1.0.35).
+        Prefs(this).closeMockWindow()
         handler.removeCallbacks(feedTask)
         MockManager.stop(this)
         isRunning = false
