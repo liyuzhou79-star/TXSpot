@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.43",
+        date = "2026-12-06",
+        zh = listOf(
+            "修了一个开关反应慢的小毛病：单点模拟开 10 秒档时，设置里把悬浮球关掉，球最长还要再飘 10 秒才消失；现在点下去球当场就没了，打开也当场就飘出来。",
+            "逐页扫查了一轮：每个开关都从点下去一路跟到生效的地方，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Fixed a slow switch: with single-point mocking on the 10-second interval, turning the floating ball off in Settings left it floating for up to 10 more seconds — it hides the moment you flip the switch now, and shows just as fast when turned back on.",
+            "Went through every page once more: every switch traced from the tap to where it takes effect — nothing else new found."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.42",
         date = "2026-12-06",
         zh = listOf(

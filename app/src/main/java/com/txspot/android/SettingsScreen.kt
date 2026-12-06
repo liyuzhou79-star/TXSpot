@@ -1007,6 +1007,13 @@ fun SettingsScreen(
                             prefs.floatBallLastErrorAtMillis = 0L
                             ballError = ""
                         }
+                        // v1.0.43 F1: poke the running service
+                        // so the ball shows / hides at once
+                        // instead of waiting for the next feed
+                        // tick (up to 10 s on the 10 s single
+                        // point interval). No feed running,
+                        // refreshBall() sends nothing.
+                        MockService.refreshBall(context)
                     }
                 )
                 SubNote(stringResource(R.string.float_ball_note))

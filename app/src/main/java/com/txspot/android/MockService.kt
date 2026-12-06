@@ -30,6 +30,7 @@ class MockService : Service() {
     companion object {
         const val ACTION_START = "com.txspot.android.START_MOCK"
         const val ACTION_STOP = "com.txspot.android.STOP_MOCK"
+        const val ACTION_REFRESH_BALL = "com.txspot.android.REFRESH_BALL"
         const val ACTION_START_ROUTE = "com.txspot.android.START_ROUTE"
         const val ACTION_START_MARKS = "com.txspot.android.START_MARKS"
         const val EXTRA_LAT = "lat"
@@ -215,6 +216,22 @@ class MockService : Service() {
         fun stop(context: Context) {
             val intent = Intent(context, MockService::class.java).apply {
                 action = ACTION_STOP
+            }
+            context.startService(intent)
+        }
+
+        /**
+         * Poke the running service to show / hide the ball
+         * right now (v1.0.43 F1): the ball switch in
+         * Settings used to take effect only on the next
+         * feed tick — up to 10 s away on the 10 s single
+         * point interval. The guard matters: without it
+         * this would start a service with no feed in it.
+         */
+        fun refreshBall(context: Context) {
+            if (!isRunning) return
+            val intent = Intent(context, MockService::class.java).apply {
+                action = ACTION_REFRESH_BALL
             }
             context.startService(intent)
         }
@@ -546,9 +563,12 @@ class MockService : Service() {
                 handler.postDelayed(this, intervalSeconds * 1000L)
             }
             // The ball follows the feed: content updates
-            // every tick, and a switch toggled in Settings
-            // takes effect within a tick. Finished walks
-            // stopped the service above, so this hides.
+            // every tick. The switch itself no longer waits
+            // for a tick — Settings pokes the service
+            // directly (v1.0.43 F1, ACTION_REFRESH_BALL);
+            // this call is the fallback that refreshes the
+            // content and hides the ball when a walk
+            // finished above.
             updateFloatBall()
         }
     }
@@ -1205,6 +1225,16 @@ class MockService : Service() {
                 }
                 ACTION_STOP -> {
                     stopInternal(auto = false)
+                }
+                ACTION_REFRESH_BALL -> {
+                    // v1.0.43 F1: the ball switch in Settings
+                    // pokes the running service so the ball
+                    // shows / hides at once instead of waiting
+                    // for the next feed tick. updateFloatBall
+                    // re-reads prefs.floatBallEnabled itself
+                    // and hides when the service is not
+                    // running, so nothing else is needed here.
+                    updateFloatBall()
                 }
                 // A START_STICKY restart arrives with a null
                 // intent. If a feed was in progress — a route
