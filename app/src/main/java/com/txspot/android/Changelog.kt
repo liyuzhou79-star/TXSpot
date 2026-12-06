@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.40",
+        date = "2026-12-06",
+        zh = listOf(
+            "逐页扫查了一轮，没发现新的问题。"
+        ),
+        en = listOf(
+            "Went through every page once more, no new problems found."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.39",
         date = "2026-12-06",
         zh = listOf(
