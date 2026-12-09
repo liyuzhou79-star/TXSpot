@@ -1059,6 +1059,9 @@ private fun FloatBallWalk(
         }
         // Expand tab on the outer edge: left edge when the
         // ball leans left, right edge when it leans right.
+        // The chevron points where the card opens, not
+        // where the tab sits (v1.0.73 F1): left tab opens
+        // right, right tab opens left.
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -1070,7 +1073,7 @@ private fun FloatBallWalk(
                 .clickable { onToggleExpand() }
         ) {
             Icon(
-                if (tabOnLeft) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight,
+                if (tabOnLeft) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier.size(16.dp)

@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.73",
+        date = "2026-12-10",
+        zh = listOf(
+            "走路时悬浮球边缘的小箭头方向反了：球靠左、卡片向右展开，箭头却朝左；球靠右、卡片向左展开，箭头却朝右；现在箭头指向卡片展开的方向。",
+            "逐页扫查了一轮：悬浮球——出现、展开卡、暂停／继续、长按光环、拖动、球开关、失败横幅，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "The small arrow on the floating ball's edge pointed the wrong way: with the ball on the left the card opens to the right but the arrow pointed left, and mirrored on the right; the arrow now points where the card opens.",
+            "Swept through the floating ball once more — showing, the expanded card, pause / resume, the long-press ring, dragging, the ball switch, and the failure banner — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.72",
         date = "2026-12-10",
         zh = listOf(
