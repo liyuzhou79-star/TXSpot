@@ -1,6 +1,7 @@
 package com.txspot.android
 
 import android.Manifest
+import android.content.Context
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -127,6 +128,50 @@ fun disguiseSummaryText(disguise: DisguiseSettings): String {
     }
     val dwell = stringResource(R.string.disguise_dwell_summary, disguise.dwellSeconds)
     return "$move · $jitter · $dwell"
+}
+
+/**
+ * The one shared clear-marks path (v1.0.51): the map's
+ * marks-mode button and the marks page's "clear" button
+ * both go through here, so the two entries can never
+ * drift apart. A running marks walk is stopped first —
+ * the walk feeds from its own snapshot, so clearing the
+ * draft alone would leave it walking to points the user
+ * just deleted — and a leftover persisted walk record
+ * (service killed mid-walk, waiting to resume) is
+ * cleared too, or the next map entry would resume the
+ * walk onto the deleted points. Returns how many marks
+ * were cleared, so the caller can say so in its toast.
+ * Favorites, saved walk configs, templates and history
+ * are untouched: they live in other tables.
+ */
+fun clearDraftMarks(context: Context): Int {
+    val prefs = Prefs(context)
+    val count = prefs.draftMarks().size
+    if (MockService.isMarksWalking) MockService.stop(context)
+    if (prefs.activeMarksWalk() != null) prefs.saveActiveMarksWalk(null)
+    prefs.saveDraftMarks(emptyList())
+    return count
+}
+
+/**
+ * Remove just the last draft mark (v1.0.51 "clear
+ * last"): the map's and the marks page's small button
+ * both go through here. No confirm dialog — one mark
+ * is a long-press away from being re-added — and the
+ * walking lock lives at the call site, not here: while
+ * a walk runs the button only shows the
+ * "stop the walk first" toast and never calls this.
+ * Returns the updated list, or null when there was
+ * nothing to remove.
+ */
+fun removeLastDraftMark(context: Context): List<LocationPoint>? {
+    val prefs = Prefs(context)
+    val marks = prefs.draftMarks()
+    if (marks.isEmpty()) return null
+    val updated = marks.dropLast(1)
+    prefs.saveDraftMarks(updated)
+    return updated
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -473,9 +518,34 @@ fun MarksScreen(
                         name = favorites.firstOrNull { samePlace(it.point, mark) }?.name,
                         canMoveUp = index > 0,
                         canMoveDown = index < draftMarks.size - 1,
-                        onMoveUp = { persistDraft(moveRouteStop(draftMarks, index, -1)) },
-                        onMoveDown = { persistDraft(moveRouteStop(draftMarks, index, 1)) },
-                        onDelete = { persistDraft(removeRouteStop(draftMarks, index)) }
+                        // Reordering or deleting the draft
+                        // while a walk runs would leave the
+                        // walk visiting a moved or deleted
+                        // point: it feeds from its own
+                        // snapshot, not this list. Same lock
+                        // as adding from favorites below
+                        // (v1.0.51): stop the walk first.
+                        onMoveUp = {
+                            if (MockService.isRouteWalking || MockService.isMarksWalking) {
+                                toast(R.string.walk_add_locked)
+                            } else {
+                                persistDraft(moveRouteStop(draftMarks, index, -1))
+                            }
+                        },
+                        onMoveDown = {
+                            if (MockService.isRouteWalking || MockService.isMarksWalking) {
+                                toast(R.string.walk_add_locked)
+                            } else {
+                                persistDraft(moveRouteStop(draftMarks, index, 1))
+                            }
+                        },
+                        onDelete = {
+                            if (MockService.isRouteWalking || MockService.isMarksWalking) {
+                                toast(R.string.walk_add_locked)
+                            } else {
+                                persistDraft(removeRouteStop(draftMarks, index))
+                            }
+                        }
                     )
                 }
                 item {
@@ -493,8 +563,32 @@ fun MarksScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        TextButton(onClick = { showClearConfirm = true }) {
-                            Text(stringResource(R.string.marks_clear))
+                        // Both clear buttons are small text
+                        // buttons (v1.0.51): no big full-width
+                        // buttons for a one-tap undo and a
+                        // confirm-first clear.
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                // No confirm dialog for one
+                                // mark, and no silent stop
+                                // either: while a walk runs this
+                                // only says to stop the walk
+                                // first, like the per-row delete
+                                // lock above.
+                                if (MockService.isRouteWalking || MockService.isMarksWalking) {
+                                    toast(R.string.walk_add_locked)
+                                } else {
+                                    removeLastDraftMark(context)?.let { updated ->
+                                        draftMarks = updated
+                                        toast(R.string.marks_cleared_last)
+                                    }
+                                }
+                            }) {
+                                Text(stringResource(R.string.marks_clear_last))
+                            }
+                            TextButton(onClick = { showClearConfirm = true }) {
+                                Text(stringResource(R.string.marks_clear))
+                            }
                         }
                     }
                 }
@@ -688,12 +782,27 @@ fun MarksScreen(
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text(stringResource(R.string.marks_clear)) },
-            text = { Text(stringResource(R.string.marks_clear_confirm)) },
+            text = {
+                Text(
+                    stringResource(
+                        // While a marks walk runs, the
+                        // confirm says the walk stops first
+                        // (v1.0.51): the walk feeds from its
+                        // own snapshot, so clearing the
+                        // draft alone would leave it walking
+                        // to deleted points.
+                        if (walking) R.string.marks_clear_confirm_stop
+                        else R.string.marks_clear_confirm_count,
+                        draftMarks.size
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
+                    val count = clearDraftMarks(context)
                     persistDraft(emptyList())
                     showClearConfirm = false
-                    toast(R.string.marks_cleared)
+                    toastText(context.getString(R.string.marks_cleared_count, count))
                 }) {
                     Text(stringResource(R.string.marks_clear))
                 }

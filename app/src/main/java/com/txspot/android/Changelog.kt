@@ -15,6 +15,22 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.51",
+        date = "2026-12-10",
+        zh = listOf(
+            "地图上多标的点现在可以清掉了：标点模式里加了一个「清空标点」按钮，标点页里本来就有；点一下先问你一句，写清会清掉几个，删了找不回来。",
+            "多了一个「清除上一个」小按钮，点一下只清掉最后标的那一个，不用弹确认框；走路时点它会先拦一下。",
+            "正在走路模拟时清标点，会先停掉目前的模拟再清，不会让服务走到已经删掉的点上去。",
+            "标点页里每行本来就能单独删一个，现在走路时点删除会先拦一下，告诉你先停掉再改。"
+        ),
+        en = listOf(
+            "Marks on the map can finally be cleared: the marking mode on the map has a new \"Clear marks\" button, next to the one the marks page already had. It asks first and says how many marks it will clear — deleted marks can't be brought back.",
+            "There is also a small \"Remove last mark\" button that takes off just the most recent mark, with no confirm dialog; while a walk is running it asks you to stop the walk first.",
+            "Clearing marks while a marks walk is running stops the walk first, so the service never walks to a point you just deleted.",
+            "Each row on the marks page could already be deleted on its own; while a walk is running it now asks you to stop the walk first instead of silently leaving the walk on the deleted point."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.50",
         date = "2026-12-06",
         zh = listOf(

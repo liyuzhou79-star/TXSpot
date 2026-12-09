@@ -207,8 +207,11 @@
     <string name="marks_empty_body">Go back to the map and long-press to add marks, or pick from favorites below</string>
     <string name="marks_summary">%1$d marks · about %2$s</string>
     <string name="marks_clear">Clear marks</string>
-    <string name="marks_clear_confirm">Clear the current marks?</string>
-    <string name="marks_cleared">Marks cleared</string>
+    <string name="marks_clear_last">Remove last mark</string>
+    <string name="marks_cleared_last">Removed the last mark</string>
+    <string name="marks_clear_confirm_count">Clear these %1$d marks? This can\'t be undone.</string>
+    <string name="marks_clear_confirm_stop">A marks walk is running. Clear these %1$d marks? The walk will stop first, and this can\'t be undone.</string>
+    <string name="marks_cleared_count">Cleared %1$d marks</string>
     <string name="marks_full">At most 100 marks</string>
     <string name="marks_need_one">Mark at least 1 point to start</string>
     <string name="marks_start">Feed in order</string>

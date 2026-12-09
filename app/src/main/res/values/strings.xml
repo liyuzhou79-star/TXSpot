@@ -207,8 +207,11 @@
     <string name="marks_empty_body">回地图长按标点，或从下面收藏里挑</string>
     <string name="marks_summary">%1$d 个点 · 约 %2$s</string>
     <string name="marks_clear">清空标点</string>
-    <string name="marks_clear_confirm">确定清空当前标点吗？</string>
-    <string name="marks_cleared">标点已清空</string>
+    <string name="marks_clear_last">清除上一个</string>
+    <string name="marks_cleared_last">已清除上一个标点</string>
+    <string name="marks_clear_confirm_count">确定要清空这 %1$d 个标点吗？删了就找不回来了。</string>
+    <string name="marks_clear_confirm_stop">正在走路模拟。确定要清空这 %1$d 个标点吗？会先停止目前的模拟，删了就找不回来了。</string>
+    <string name="marks_cleared_count">已清空 %1$d 个标点</string>
     <string name="marks_full">最多标 100 个点</string>
     <string name="marks_need_one">至少标 1 个点才能开始</string>
     <string name="marks_start">开始按顺序喂</string>

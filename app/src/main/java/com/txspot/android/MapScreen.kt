@@ -473,6 +473,10 @@ fun MapScreen(
     // rotation (v1.0.37 F1): the dialog used to vanish
     // mid-confirm.
     var showMarksInterruptConfirm by rememberSaveable { mutableStateOf(false) }
+    // Clear-marks confirm (v1.0.51): the map had no way to
+    // clear marks at all before this version — the marks
+    // page had one, but the marks are pinned here.
+    var showClearMarksConfirm by rememberSaveable { mutableStateOf(false) }
     // The resume-failed guide card (v1.0.6): which gates
     // were closed when a "restart last setup" failed,
     // null = no card. Survives a rotation (v1.0.37 F1):
@@ -1886,6 +1890,52 @@ fun MapScreen(
                                     Text(stringResource(R.string.marks_start))
                                 }
                             }
+                            // The two clear buttons live on their
+                            // own small row (v1.0.51): small text
+                            // buttons, not big full-width ones —
+                            // the ball-card buttons were already
+                            // called too big once. Greyed out
+                            // with nothing marked.
+                            Row(
+                                modifier = Modifier.padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        // No confirm dialog for
+                                        // one mark, and no silent
+                                        // stop either: while a walk
+                                        // runs this only says to
+                                        // stop the walk first, like
+                                        // the marks page row lock.
+                                        if (MockService.isRouteWalking || MockService.isMarksWalking) {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.walk_add_locked),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else {
+                                            removeLastDraftMark(context)?.let { updated ->
+                                                draftMarks = updated
+                                                Toast.makeText(
+                                                    context,
+                                                    context.getString(R.string.marks_cleared_last),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    },
+                                    enabled = draftMarks.isNotEmpty()
+                                ) {
+                                    Text(stringResource(R.string.marks_clear_last))
+                                }
+                                TextButton(
+                                    onClick = { showClearMarksConfirm = true },
+                                    enabled = draftMarks.isNotEmpty()
+                                ) {
+                                    Text(stringResource(R.string.marks_clear))
+                                }
+                            }
                         }
                     }
                 }
@@ -2516,6 +2566,45 @@ fun MapScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showMarksInterruptConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    // Clear-marks confirm (v1.0.51): same shared clear
+    // as the marks page — stop a running marks walk
+    // first, wipe the persisted draft, pins vanish at
+    // once because the overlay key holds the stops list.
+    if (showClearMarksConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearMarksConfirm = false },
+            title = { Text(stringResource(R.string.marks_clear)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (marksWalking) R.string.marks_clear_confirm_stop
+                        else R.string.marks_clear_confirm_count,
+                        draftMarks.size
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val count = clearDraftMarks(context)
+                    draftMarks = emptyList()
+                    showClearMarksConfirm = false
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.marks_cleared_count, count),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }) {
+                    Text(stringResource(R.string.marks_clear))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearMarksConfirm = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             }
