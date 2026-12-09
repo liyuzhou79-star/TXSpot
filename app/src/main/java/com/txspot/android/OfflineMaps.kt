@@ -487,6 +487,37 @@ fun offlineSurplusZoomRange(
 }
 
 /**
+ * Tiles that become orphaned when a package is
+ * re-downloaded (v1.0.75 F1/F2): the delete path only
+ * enumerates the stored layers and the stored region
+ * snapshot, so tiles the new download no longer
+ * references would sit on disk forever — counted in the
+ * cache total, still shown on the map, never deleted.
+ * A dropped layer loses its whole old enumeration; a
+ * kept layer loses only the tiles outside the new
+ * enumeration (a level downgrade, or a custom region
+ * redrawn smaller). Empty when nothing changed, or
+ * when the old enumeration is empty. Pure, unit-tested.
+ */
+fun offlineStaleTiles(
+    oldTiles: Set<Long>,
+    newTiles: Set<Long>,
+    oldLayers: Set<String>,
+    newLayers: Set<String>
+): Map<String, Set<Long>> {
+    if (oldTiles.isEmpty()) return emptyMap()
+    val dropped = oldLayers - newLayers
+    val kept = oldLayers intersect newLayers
+    val staleKept = oldTiles - newTiles
+    return buildMap {
+        dropped.forEach { put(it, oldTiles) }
+        if (staleKept.isNotEmpty()) {
+            kept.forEach { put(it, staleKept) }
+        }
+    }
+}
+
+/**
  * The "all at once" row's status (v1.0.34 F1). Continent
  * rows are created on demand — setState only adds a row
  * when that package starts downloading — so "the rows

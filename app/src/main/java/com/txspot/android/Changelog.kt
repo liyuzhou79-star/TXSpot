@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.75",
+        date = "2026-12-10",
+        zh = listOf(
+            "离线地图重下时，图层掉了、旧区域改小了，旧瓦片会赖在磁盘上：缓存总计照数、地图上照样看得见、点删除也删不掉；现在重下之前先把新下载不再用到的旧瓦片清掉，删得干净。重下时档位弹窗的图层勾选也会按这包已有的图层预选，不用再勾一次。",
+            "逐页扫查了一轮：离线地图下载与缓存——下载、断点续下、删除、缓存统计、清除，除了上面这两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "When re-downloading an offline map with fewer layers, or a redrawn custom region, the old tiles used to stay on disk forever: still counted in the cache total, still visible on the map, and never removed by Delete; the re-download now clears the old tiles it no longer needs first. The level dialog also pre-selects the layers this package already has, so a re-download keeps them unless you uncheck one.",
+            "Swept through offline map downloads and the tile cache once more — downloading, resuming, deleting, cache totals, and clearing — and found nothing new besides the fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.74",
         date = "2026-12-10",
         zh = listOf(

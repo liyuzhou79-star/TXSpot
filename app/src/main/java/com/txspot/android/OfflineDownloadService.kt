@@ -399,6 +399,60 @@ class OfflineDownloadService : Service() {
                     }
                 }
             }
+            // Dropping a layer, or redrawing the custom
+            // region smaller (v1.0.75 F1/F2): the delete
+            // path only enumerates the stored layers and
+            // the stored region snapshot, so tiles the new
+            // download no longer references would sit
+            // orphaned on disk — counted in the cache
+            // total, still shown on the map, never
+            // deleted. Purge them now, before the row is
+            // rewritten: a dropped layer loses its whole
+            // old enumeration, a kept layer only the
+            // tiles outside the new one. The old
+            // enumeration comes from the stored snapshot
+            // (v1.0.47 F3), not the redrawn region, or
+            // the old region's tiles would be missed the
+            // same way. Only when something was actually
+            // downloaded before; a continent's bbox never
+            // changes, so it only runs there when a layer
+            // was dropped.
+            val oldLayers = offlineLayersSet(existingRow?.layers ?: "")
+            if ((existingRow?.downloadedTiles ?: 0L) > 0L &&
+                (oldLayers != layers || id == OFFLINE_PACKAGE_CUSTOM) &&
+                !cancelled.get()
+            ) {
+                val oldLevel = runCatching {
+                    OfflineLevel.valueOf(existingRow?.level ?: "")
+                }.getOrNull() ?: OfflineLevel.MEDIUM
+                val oldPoints = if (id == OFFLINE_PACKAGE_CUSTOM) {
+                    existingRow?.region?.takeIf { it.isNotEmpty() }
+                        ?.let { offlineRegionPoints(it) }
+                        ?.takeIf { it.size >= 3 }
+                        ?: customPoints
+                } else {
+                    null
+                }
+                val stale = offlineStaleTiles(
+                    offlineTileIndicesForZoomRange(
+                        this, id, oldLevel.zoomMin, oldLevel.zoomMax, oldPoints
+                    ).toSet(),
+                    tiles.toSet(),
+                    oldLayers,
+                    layers
+                )
+                for ((layer, indices) in stale) {
+                    if (cancelled.get()) break
+                    val manager = offlineCacheManager(this, tileSourceForLayer(layer))
+                    for (index in indices) {
+                        if (cancelled.get()) break
+                        try {
+                            manager.deleteTile(index)
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            }
             // One job per (tile, layer): the two workers
             // pull from the same atomic counter.
             val total = offlineTileLayerTotal(tiles.size.toLong(), layers)

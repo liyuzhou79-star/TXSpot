@@ -330,6 +330,56 @@ class OfflineMapsTest {
         assertEquals(null, offlineSurplusZoomRange("nope", OfflineLevel.LOW))
     }
 
+    // Stale tiles on a re-download (v1.0.75 F1/F2): a
+    // dropped layer loses its whole old enumeration, a
+    // kept layer only the tiles outside the new one.
+    @Test
+    fun staleTilesDroppedLayerLosesWholeOldEnumeration() {
+        assertEquals(
+            mapOf(OFFLINE_LAYER_SATELLITE to setOf(1L, 2L, 3L)),
+            offlineStaleTiles(
+                setOf(1L, 2L, 3L), setOf(1L, 2L, 3L),
+                setOf(OFFLINE_LAYER_STANDARD, OFFLINE_LAYER_SATELLITE),
+                setOf(OFFLINE_LAYER_STANDARD)
+            )
+        )
+    }
+
+    @Test
+    fun staleTilesKeptLayerLosesOnlyOldMinusNew() {
+        assertEquals(
+            mapOf(OFFLINE_LAYER_STANDARD to setOf(1L)),
+            offlineStaleTiles(
+                setOf(1L, 2L, 3L), setOf(2L, 3L, 4L),
+                setOf(OFFLINE_LAYER_STANDARD), setOf(OFFLINE_LAYER_STANDARD)
+            )
+        )
+    }
+
+    @Test
+    fun staleTilesUnchangedIsEmpty() {
+        assertEquals(
+            emptyMap<String, Set<Long>>(),
+            offlineStaleTiles(
+                setOf(1L, 2L), setOf(1L, 2L),
+                setOf(OFFLINE_LAYER_STANDARD, OFFLINE_LAYER_SATELLITE),
+                setOf(OFFLINE_LAYER_STANDARD, OFFLINE_LAYER_SATELLITE)
+            )
+        )
+    }
+
+    @Test
+    fun staleTilesEmptyOldIsEmpty() {
+        assertEquals(
+            emptyMap<String, Set<Long>>(),
+            offlineStaleTiles(
+                emptySet(), setOf(1L),
+                setOf(OFFLINE_LAYER_STANDARD, OFFLINE_LAYER_SATELLITE),
+                setOf(OFFLINE_LAYER_STANDARD)
+            )
+        )
+    }
+
     @Test
     fun allStatusSevenWithOneDownloadingIsDownloading() {
         val states = allSeven(OfflinePackageStatus.DOWNLOADED).toMutableList()

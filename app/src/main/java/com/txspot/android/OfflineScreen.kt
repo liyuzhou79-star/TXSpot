@@ -430,6 +430,12 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     levelDialogFor?.let { packageId ->
         OfflineLevelDialog(
             packageId = packageId,
+            // The layers this row already has (v1.0.75
+            // F1): the checkboxes used to default to
+            // standard-only on every open, so re-downloading
+            // a dual-layer pack silently dropped satellite
+            // unless the user re-checked it.
+            initialLayers = layersOf(packageId),
             estimateFor = { level, layers -> estimateFor(packageId, level, layers) },
             onConfirm = { level, layers -> startDownload(packageId, level, layers) },
             onDismiss = { levelDialogFor = null }
@@ -684,6 +690,7 @@ private val offlineLevelSaver = Saver<OfflineLevel, String>(
 @Composable
 private fun OfflineLevelDialog(
     packageId: String,
+    initialLayers: Set<String> = setOf(OFFLINE_LAYER_STANDARD),
     estimateFor: (OfflineLevel, Set<String>) -> Long,
     onConfirm: (OfflineLevel, Set<String>) -> Unit,
     onDismiss: () -> Unit
@@ -692,8 +699,11 @@ private fun OfflineLevelDialog(
     var selected by rememberSaveable(stateSaver = offlineLevelSaver) { mutableStateOf(OfflineLevel.MEDIUM) }
     // Layers (v1.0.9 F12): standard map on by default,
     // satellite off; at least one must stay checked.
-    var standard by rememberSaveable { mutableStateOf(true) }
-    var satellite by rememberSaveable { mutableStateOf(false) }
+    // The starting point is the layers the row already
+    // has (v1.0.75 F1), so a re-download keeps them
+    // unless the user unchecks one.
+    var standard by rememberSaveable { mutableStateOf(OFFLINE_LAYER_STANDARD in initialLayers) }
+    var satellite by rememberSaveable { mutableStateOf(OFFLINE_LAYER_SATELLITE in initialLayers) }
     // Recomputed on every recomposition, so the estimate
     // follows the checkboxes as they change.
     val layers: Set<String> = buildSet {
