@@ -1438,7 +1438,19 @@ fun MapScreen(
                         }
                     },
                     actions = {
-                        PressIconButton(onClick = { searchActive = !searchActive }) {
+                        PressIconButton(onClick = {
+                            // Closing mid-search must cancel the
+                            // in-flight job too (v1.0.72 F1):
+                            // otherwise it writes its results /
+                            // failure back into a closed search,
+                            // and reopening shows a stale line
+                            // for a search that never ran.
+                            if (searchActive) {
+                                searchJob?.cancel()
+                                searching = false
+                            }
+                            searchActive = !searchActive
+                        }) {
                             Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
                         }
                         PressIconButton(onClick = onOpenSettings) {
@@ -1799,6 +1811,13 @@ fun MapScreen(
                         ),
                         trailingIcon = {
                             IconButton(onClick = {
+                                // Cancel the in-flight search
+                                // too (v1.0.72 F1): without this
+                                // a late failure lands in the
+                                // closed box and shows up on
+                                // reopen under an empty query.
+                                searchJob?.cancel()
+                                searching = false
                                 searchActive = false
                                 searchQuery = ""
                                 searchResults = emptyList()

@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.72",
+        date = "2026-12-10",
+        zh = listOf(
+            "搜地名时中途关掉搜索框，再打开会冒出一条没跑过的「没连上搜索服务器」，或一串给已删掉的词的结果：关框时在途的搜索没停，跑完照常把结果写回来；现在关掉搜索就把在途的搜索停掉。",
+            "逐页扫查了一轮：地图与搜索——手势、缩放记忆、搜索、坐标输入、图层切换、坐标输入框、底部展开栏、重进恢复，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Closing the search box mid-search left the in-flight search running, so reopening it could show a \"could not reach the server\" line for a search that never ran, or results for a query that was already cleared; closing the search now stops the in-flight search too.",
+            "Swept through the map and search once more — gestures, zoom memory, search, coordinate input, layer switching, the coordinate dialog, the bottom sheet, and re-entry — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.71",
         date = "2026-12-10",
         zh = listOf(
