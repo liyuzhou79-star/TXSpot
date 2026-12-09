@@ -1080,6 +1080,7 @@ class MockService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
         recordMockFeedResult(MockManager.start(this, point))
         isRunning = true
+        cancelStoppedFeedNotifications(this)
         Prefs(this).feedWasRunning = true
         handler.removeCallbacks(feedTask)
         handler.post(feedTask)
@@ -1151,6 +1152,7 @@ class MockService : Service() {
         recordMockFeedResult(MockManager.start(this, point))
         setRouteStatics(true, name, stops, point, routeDistance, routeTotal, speed)
         isRunning = true
+        cancelStoppedFeedNotifications(this)
         Prefs(this).feedWasRunning = true
         handler.removeCallbacks(feedTask)
         handler.post(feedTask)
@@ -1238,6 +1240,7 @@ class MockService : Service() {
             reversed, disguise.cornerArc
         )
         isRunning = true
+        cancelStoppedFeedNotifications(this)
         Prefs(this).feedWasRunning = true
         handler.removeCallbacks(feedTask)
         handler.post(feedTask)

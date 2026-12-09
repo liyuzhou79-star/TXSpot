@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.67",
+        date = "2026-12-10",
+        zh = listOf(
+            "模拟重新开始跑之后，通知栏里「模拟已停止」那条旧通知以前还挂着不走；现在一开始模拟就把它撤掉，通知栏里只剩正在跑的模拟。",
+            "逐页扫查了一轮：全 App 每一处通知——常驻通知、定时通知、「模拟已停止」通知、看门狗通知、离线下载通知、截屏提醒通知——什么时候发、什么时候消失、会不会被顶掉、开关之后的状态，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "After a feed started running again, the old \"feed stopped\" notice used to stay in the notification shade; now it is dismissed the moment a feed starts, leaving only the live feed notification.",
+            "Swept through every notification in the app once more — the persistent feed notice, timer notices, the \"feed stopped\" notice, the watchdog notice, offline download notices, and the screen-watch reminder — when each one appears, when it goes away, whether it can be replaced, and what happens after its switch changes, and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.66",
         date = "2026-12-10",
         zh = listOf(

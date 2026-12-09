@@ -551,3 +551,24 @@ class FeedDiedDismissReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/**
+ * A feed started again: the two "your feed stopped"
+ * notices are now lies, and neither is cancelled
+ * anywhere else — the only cancel in the app is the
+ * dismiss action above. Both are permanent until swiped
+ * (feed-died has no timeout, the watchdog stop passes
+ * null), so a restart that does not cancel them leaves a
+ * dead-feed notice in the shade over a live feed. Every
+ * start path funnels through MockService's three start
+ * internals, which all call this (v1.0.67 F1).
+ */
+fun cancelStoppedFeedNotifications(context: Context) {
+    try {
+        val manager =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.cancel(FEED_DIED_NOTIFICATION_ID)
+        manager.cancel(WATCHDOG_NOTIFICATION_ID)
+    } catch (_: Exception) {
+    }
+}
