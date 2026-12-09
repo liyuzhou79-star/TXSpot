@@ -57,6 +57,17 @@ data class BackupData(
      * for backups written before v1.0.63.
      */
     val offlineStates: List<OfflinePackageState> = emptyList(),
+    /**
+     * The hand-drawn custom offline region (v1.0.70 F1):
+     * the live region in Prefs, not the per-package
+     * snapshot in [offlineStates]. The offline page only
+     * renders the custom package row while the live
+     * region has 3+ points, so a backup without it
+     * imports the tiles and the row but hides the row —
+     * the pack can neither be seen nor deleted. Empty
+     * for backups written before v1.0.70.
+     */
+    val offlineCustomRegion: List<LocationPoint> = emptyList(),
     val exportedAt: Long = 0L
 )
 
@@ -133,6 +144,7 @@ fun buildBackupJson(data: BackupData): String {
         put("draftMarks", JSONArray(encodeStops(data.draftMarks)))
         put("settings", settings)
         put("offlineStates", JSONArray(encodeOfflineStates(data.offlineStates)))
+        put("offlineCustomRegion", JSONArray(encodeStops(data.offlineCustomRegion)))
         data.lastPoint?.let {
             put("lastPoint", JSONObject().apply {
                 put("lat", it.latitude)
@@ -197,6 +209,11 @@ fun parseBackupJson(json: String): BackupData? {
             // instead of leaving them lying (v1.0.63 F1).
             offlineStates = decodeOfflineStates(
                 obj.optJSONArray("offlineStates")?.toString() ?: "[]"
+            ),
+            // Backups written before v1.0.70 have no key:
+            // the region is empty, never a crash.
+            offlineCustomRegion = decodeStopsArray(
+                obj.optJSONArray("offlineCustomRegion")
             ),
             exportedAt = obj.optLong("exportedAt", 0L)
         )
@@ -340,6 +357,17 @@ fun mergeBackup(
         // landing (see applyPendingTiles): no tiles in the
         // zip, no change to the local rows.
         offlineStates = incoming.offlineStates,
+        // The live custom region (v1.0.70 F1): incoming
+        // wins when it has one, but an empty incoming
+        // region — an old backup, or a phone that never
+        // drew one — must not wipe the region already on
+        // this phone, the same "incoming ?: existing"
+        // shape as lastPoint below. Unlike the rows
+        // above, the region has no tiles on disk to
+        // match, so keeping the local one loses nothing.
+        offlineCustomRegion = incoming.offlineCustomRegion.ifEmpty {
+            existing.offlineCustomRegion
+        },
         lastPoint = incoming.lastPoint ?: existing.lastPoint,
         lastZoom = incoming.lastZoom
     )

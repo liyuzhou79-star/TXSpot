@@ -123,6 +123,56 @@ class BackupTest {
     }
 
     @Test
+    fun json_roundTrip_keepsOfflineCustomRegion() {
+        // v1.0.70 F1: the hand-drawn region travels with
+        // the backup, or the imported custom pack hides.
+        val region = listOf(
+            LocationPoint(39.9, 116.4),
+            LocationPoint(39.8, 116.5),
+            LocationPoint(39.85, 116.3)
+        )
+        val back = parseBackupJson(
+            buildBackupJson(sampleData().copy(offlineCustomRegion = region))
+        )
+        assertTrue(back != null)
+        assertEquals(region, back!!.offlineCustomRegion)
+    }
+
+    @Test
+    fun parse_oldBackupWithoutOfflineCustomRegion_defaultsEmpty() {
+        // A pre-v1.0.70 backup has no offlineCustomRegion key.
+        val old = "{\"format\":\"txspot-backup\",\"version\":1," +
+            "\"favorites\":[]}"
+        val back = parseBackupJson(old)
+        assertTrue(back != null)
+        assertEquals(emptyList<LocationPoint>(), back!!.offlineCustomRegion)
+    }
+
+    @Test
+    fun merge_offlineCustomRegion_emptyIncomingKeepsExisting() {
+        // v1.0.70 F1: an empty incoming region — an old
+        // backup, or a phone that never drew one — must
+        // not wipe the region already on this phone.
+        val region = listOf(
+            LocationPoint(39.9, 116.4),
+            LocationPoint(39.8, 116.5),
+            LocationPoint(39.85, 116.3)
+        )
+        val existing = sampleData().copy(offlineCustomRegion = region)
+        val (kept, _) = mergeBackup(existing, sampleData(), true)
+        assertEquals(region, kept.offlineCustomRegion)
+        val other = listOf(
+            LocationPoint(31.2, 121.4),
+            LocationPoint(31.1, 121.5),
+            LocationPoint(31.15, 121.3)
+        )
+        val (taken, _) = mergeBackup(
+            existing, sampleData().copy(offlineCustomRegion = other), false
+        )
+        assertEquals(other, taken.offlineCustomRegion)
+    }
+
+    @Test
     fun parse_rejectsWrongFormatAndVersion() {
         assertNull(parseBackupJson("{\"format\":\"other\",\"version\":1}"))
         assertNull(parseBackupJson("{\"format\":\"txspot-backup\",\"version\":2}"))

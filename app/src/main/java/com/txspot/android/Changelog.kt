@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.70",
+        date = "2026-12-10",
+        zh = listOf(
+            "备份以前不带手画的自定义区域：甲机画好区域、下好离线包，乙机导入后瓦片和下载记录都过来了，离线页上却看不到自定义包那行，删也删不掉；现在备份把手画的区域一起带上，导入后那行直接显示，能删能重下。",
+            "逐页扫查了一轮：备份与恢复——导出、导入、冲突处理、合并、坏行、瓦片缓存搬家、定时重排，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "A backup used to leave out the hand-drawn custom region: after importing a pack downloaded for one, the tiles and the download record came over but the offline page showed no custom row to delete or re-download; now the backup carries the drawn region along, so the row shows up right after import.",
+            "Swept through backup and restore once more — export, import, conflict handling, merging, broken rows, the tile cache move, and timer re-arming — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.69",
         date = "2026-12-10",
         zh = listOf(

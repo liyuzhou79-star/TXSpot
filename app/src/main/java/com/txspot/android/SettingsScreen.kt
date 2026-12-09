@@ -146,6 +146,7 @@ fun collectBackupData(prefs: Prefs): BackupData = BackupData(
         autoResumeOnBoot = prefs.autoResumeOnBoot
     ),
     offlineStates = prefs.offlineStates(),
+    offlineCustomRegion = prefs.offlineCustomRegion(),
     lastPoint = prefs.lastPoint(),
     lastZoom = prefs.lastZoom
 )
@@ -170,6 +171,12 @@ fun applyBackupData(prefs: Prefs, merged: BackupData) {
     prefs.defaultAutoStopMinutes = settings.defaultAutoStopMinutes
     prefs.autoResumeOnBoot = settings.autoResumeOnBoot
     prefs.saveDisguiseSettings(settings.disguise)
+    // The hand-drawn custom region travels with the
+    // backup (v1.0.70 F1): without it an imported
+    // custom pack hides from the offline page. The
+    // merge already resolved empty-incoming to the
+    // local region, so this write never wipes one.
+    prefs.saveOfflineCustomRegion(merged.offlineCustomRegion)
     merged.lastPoint?.let { prefs.saveLastPoint(it) }
     prefs.lastZoom = merged.lastZoom
 }
