@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.58",
+        date = "2026-12-10",
+        zh = listOf(
+            "走标点的时候，在设置里改伪装（速度、抖动、每点停留、到终点后怎么走）以前要停了重走才生效，正在跑的这一趟完全没反应；现在改了下一秒就生效，不用重走。只有转弯圆角例外——走路的路径是开始时算好的，改了要下一趟才生效。",
+            "逐页扫查了一轮：设置页全部开关都对了一遍——震动、图层、模拟间隔、默认自动停止、定时开关、精确闹钟、开机自动接着喂、悬浮球、伪装、离线下载、应用锁、指纹、自动上锁、禁截屏、截屏提醒、语言，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "While a multi-mark walk was running, changing the disguise in Settings (speed, jitter, dwell per mark, what happens at the end) used to do nothing until you stopped and started again; now it takes effect on the next second, no restart needed. Only corner rounding is the exception — the path is worked out when the walk starts, so a change there applies from the next walk.",
+            "Swept through every switch on the settings page once more — haptics, map layer, feed interval, default auto-stop, timer switches, exact alarms, boot resume, the floating ball, disguise, offline downloads, the app lock, fingerprint, auto-lock, screenshot blocking, the screen watch, and language — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.57",
         date = "2026-12-10",
         zh = listOf(

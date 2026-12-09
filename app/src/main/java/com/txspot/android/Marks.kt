@@ -148,6 +148,48 @@ fun effectiveSpeedMps(
 }
 
 /**
+ * The disguise a running marks walk should use right now
+ * (v1.0.58 F1). The walk starts on a snapshot of the
+ * settings, but the capsules in Settings write prefs at
+ * once — flipping jitter or speed mid-walk used to do
+ * nothing until the next walk. Merge the live settings
+ * over the snapshot every step, and re-roll this leg's
+ * speed once when the speed or its jitter changed, so
+ * the new speed applies on the next tick instead of
+ * waiting for the next mark crossing to re-roll it.
+ * Returns the merged disguise and the leg speed to run
+ * with; when nothing changed both come back as they were.
+ * Corner arc is deliberately NOT merged: the path and the
+ * per-mark trigger table are baked at the start, and
+ * swapping the path under a running walk would move the
+ * fed point — it applies from the next walk.
+ */
+fun refreshMarksDisguise(
+    started: DisguiseSettings,
+    current: DisguiseSettings,
+    legSpeedMps: Double,
+    random: java.util.Random
+): Pair<DisguiseSettings, Double> {
+    val merged = started.copy(
+        moveMode = current.moveMode,
+        jitterEnabled = current.jitterEnabled,
+        jitterLevel = current.jitterLevel,
+        dwellSeconds = current.dwellSeconds,
+        speedMps = current.speedMps,
+        speedJitterEnabled = current.speedJitterEnabled,
+        endMode = current.endMode
+    )
+    val speed = if (current.speedMps != started.speedMps ||
+        current.speedJitterEnabled != started.speedJitterEnabled
+    ) {
+        effectiveSpeedMps(current.speedMps, current.speedJitterEnabled, random)
+    } else {
+        legSpeedMps
+    }
+    return merged to speed
+}
+
+/**
  * The disguise a save or a walk should store. A typed-but-
  * unconfirmed custom speed counts as the current speed (the
  * text field has no Confirm button of its own on the marks

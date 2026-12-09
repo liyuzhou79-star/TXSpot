@@ -473,4 +473,65 @@ class MarksTest {
         assertEquals(0, headingMarkIndex(distances, 50.0, true))
         assertEquals(0, headingMarkIndex(distances, 0.0, true))
     }
+
+    // Live disguise (v1.0.58 F1): a running marks walk must
+    // pick up Settings changes on the next step.
+
+    @Test
+    fun refreshMarksDisguise_speedChange_mergesAndReRollsLegSpeed() {
+        val current = disguise.copy(speedMps = 10.0, speedJitterEnabled = false)
+        val (merged, legSpeed) = refreshMarksDisguise(disguise, current, 4.0, Random(1))
+        assertEquals(10.0, merged.speedMps, 0.0)
+        assertEquals(10.0, legSpeed, 0.0)
+    }
+
+    @Test
+    fun refreshMarksDisguise_jitterToggle_mergesButLegSpeedUnchanged() {
+        val started = disguise.copy(jitterEnabled = false)
+        val current = started.copy(jitterEnabled = true)
+        val (merged, legSpeed) = refreshMarksDisguise(started, current, 4.0, Random(1))
+        assertTrue(merged.jitterEnabled)
+        assertEquals(4.0, legSpeed, 0.0)
+    }
+
+    @Test
+    fun refreshMarksDisguise_cornerArcOnly_returnsStartedUnchanged() {
+        val current = disguise.copy(cornerArc = true)
+        val (merged, legSpeed) = refreshMarksDisguise(disguise, current, 4.0, Random(1))
+        assertEquals(disguise, merged)
+        assertEquals(4.0, legSpeed, 0.0)
+    }
+
+    @Test
+    fun refreshMarksDisguise_dwellAndEndMode_merge() {
+        val current = disguise.copy(dwellSeconds = 0, endMode = END_STOP)
+        val (merged, legSpeed) = refreshMarksDisguise(disguise, current, 4.0, Random(1))
+        assertEquals(0, merged.dwellSeconds)
+        assertEquals(END_STOP, merged.endMode)
+        assertEquals(4.0, legSpeed, 0.0)
+    }
+
+    @Test
+    fun refreshMarksDisguise_moveModeAndJitterLevel_merge() {
+        val current = disguise.copy(moveMode = MOVE_SMOOTH, jitterLevel = JITTER_LARGE)
+        val (merged, _) = refreshMarksDisguise(disguise, current, 4.0, Random(1))
+        assertEquals(MOVE_SMOOTH, merged.moveMode)
+        assertEquals(JITTER_LARGE, merged.jitterLevel)
+    }
+
+    @Test
+    fun refreshMarksDisguise_noChange_returnsAsWas() {
+        val (merged, legSpeed) = refreshMarksDisguise(disguise, disguise, 4.0, Random(1))
+        assertEquals(disguise, merged)
+        assertEquals(4.0, legSpeed, 0.0)
+    }
+
+    @Test
+    fun refreshMarksDisguise_speedJitterToggle_reRollsWithinRange() {
+        val started = disguise.copy(speedJitterEnabled = false)
+        val current = started.copy(speedJitterEnabled = true)
+        val (merged, legSpeed) = refreshMarksDisguise(started, current, 4.0, Random(1))
+        assertTrue(merged.speedJitterEnabled)
+        assertTrue(legSpeed >= 4.0 * 0.85 && legSpeed <= 4.0 * 1.15)
+    }
 }

@@ -710,7 +710,34 @@ class MockService : Service() {
      * the stored true points never move, only what the
      * system is fed.
      */
+    /**
+     * One step of a marks walk, on the live disguise
+     * (v1.0.58 F1): the capsules in Settings write prefs at
+     * once, but the walk used to run on the snapshot taken
+     * at the start — flipping jitter or speed mid-walk did
+     * nothing until the next walk. Re-read prefs every step
+     * and run this step on the merged values; when they
+     * changed, the persisted walk is updated too, so a
+     * killed service resumes on the new settings. Corner
+     * arc stays as started (see refreshMarksDisguise).
+     */
     private fun stepMarks(state: MarksWalkState) {
+        val current = Prefs(this).disguiseSettings()
+        if (current != state.disguise) {
+            val (merged, legSpeed) = refreshMarksDisguise(
+                state.disguise, current, state.legSpeedMps, marksRandom
+            )
+            if (merged != state.disguise || legSpeed != state.legSpeedMps) {
+                val live = state.copy(disguise = merged, legSpeedMps = legSpeed)
+                marksWalk = live
+                stepMarksLive(live)
+                return
+            }
+        }
+        stepMarksLive(state)
+    }
+
+    private fun stepMarksLive(state: MarksWalkState) {
         val now = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
         val points = state.points
