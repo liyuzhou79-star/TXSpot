@@ -190,6 +190,26 @@ fun refreshMarksDisguise(
 }
 
 /**
+ * A marks dwell shifted past a pause (v1.0.61 F2): the
+ * dwell deadline is wall-clock time, but the paused feed
+ * never runs a step, so a pause that outlasts the rest of
+ * the dwell would silently skip it — the walk froze, the
+ * dwell clock did not. Move the deadline forward by the
+ * paused time, but only when the dwell was still running
+ * when the pause began: no dwell (<= 0), or one that had
+ * already ended before the pause, comes back unchanged.
+ */
+fun shiftDwellAfterPause(
+    dwellUntilMillis: Long,
+    pausedSinceMillis: Long,
+    resumeMillis: Long
+): Long {
+    if (dwellUntilMillis <= 0L) return dwellUntilMillis
+    if (dwellUntilMillis <= pausedSinceMillis) return dwellUntilMillis
+    return dwellUntilMillis + (resumeMillis - pausedSinceMillis)
+}
+
+/**
  * The disguise a save or a walk should store. A typed-but-
  * unconfirmed custom speed counts as the current speed (the
  * text field has no Confirm button of its own on the marks

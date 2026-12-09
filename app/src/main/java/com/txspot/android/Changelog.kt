@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.61",
+        date = "2026-12-10",
+        zh = listOf(
+            "路线页的速度和到终点胶囊，走路中改了以前没反应——点下去草稿变了，正在跑的那趟照旧走，还没有任何提示；现在走路中点它们会告诉你先停下来再改，和站点那几处一个做法。",
+            "走标点时在悬浮球上点暂停，以前停留的时间在暂停里悄悄走完了——继续后直接起步，等于少坐了一会儿；现在暂停冻住停留，继续后把剩下的时间坐满再走。",
+            "逐页扫查了一轮：路线页和标点页走路时的边界都对了一遍——开始／停止、倒退、循环、到终点、速度切换、暂停／继续、走完收尾，除了上面这两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "On the route page, the speed and end-of-route capsules used to do nothing while a walk was running — the draft changed, the walk kept going as before, with no message at all; now tapping them while walking tells you to stop first, like the stop rows already do.",
+            "Pausing a multi-mark walk from the floating ball used to eat the dwell time — the pause quietly used up the rest of the sit, so resuming walked off at once; now the pause freezes the dwell, and the walk sits out the remaining time after resuming.",
+            "Swept through the route and marks pages once more — starting and stopping, reversing, looping, the end of a walk, speed switching, pausing and resuming, and the finish — and found nothing new besides the two fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.60",
         date = "2026-12-10",
         zh = listOf(

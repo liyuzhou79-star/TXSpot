@@ -534,4 +534,33 @@ class MarksTest {
         assertTrue(merged.speedJitterEnabled)
         assertTrue(legSpeed >= 4.0 * 0.85 && legSpeed <= 4.0 * 1.15)
     }
+
+    @Test
+    fun shiftDwellAfterPause_runningDwell_movesByPausedTime() {
+        // Dwell ends at 10_000, paused at 4_000, resumed
+        // at 64_000: the remaining 6 s now end at 70_000.
+        assertEquals(70_000L, shiftDwellAfterPause(10_000L, 4_000L, 64_000L))
+    }
+
+    @Test
+    fun shiftDwellAfterPause_noDwell_returnsAsWas() {
+        assertEquals(0L, shiftDwellAfterPause(0L, 4_000L, 64_000L))
+    }
+
+    @Test
+    fun shiftDwellAfterPause_dwellAlreadyOverAtPause_returnsAsWas() {
+        // The dwell ended at 3_000, before the pause at
+        // 4_000: nothing to shift, the walk moves on.
+        assertEquals(3_000L, shiftDwellAfterPause(3_000L, 4_000L, 64_000L))
+    }
+
+    @Test
+    fun shiftDwellAfterPause_zeroPause_returnsAsWas() {
+        assertEquals(10_000L, shiftDwellAfterPause(10_000L, 4_000L, 4_000L))
+    }
+
+    @Test
+    fun shiftDwellAfterPause_dwellEndsExactlyAtPause_returnsAsWas() {
+        assertEquals(4_000L, shiftDwellAfterPause(4_000L, 4_000L, 64_000L))
+    }
 }

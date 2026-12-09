@@ -245,6 +245,19 @@ fun RouteScreen(
         Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     }
 
+    // The same lock as the stop rows (v1.0.52 F2): while
+    // a walk runs, the draft's speed and end mode are not
+    // what the walk is doing — it feeds from its start
+    // snapshot — so changing them would silently do
+    // nothing (v1.0.61 F1). True when the tap is locked.
+    fun walkingLocked(): Boolean {
+        if (MockService.isRouteWalking || MockService.isMarksWalking) {
+            toast(R.string.walk_add_locked)
+            return true
+        }
+        return false
+    }
+
     fun persistDraft(stops: List<LocationPoint>) {
         draftStops = stops
         prefs.saveDraftRoute(stops)
@@ -616,9 +629,11 @@ fun RouteScreen(
                         stringResource(R.string.speed_bike) to (speedIndex == 1)
                     ),
                     onSelect = { index ->
-                        speedIndex = index
-                        speedMps = if (index == 0) SPEED_WALK_MPS else SPEED_BIKE_MPS
-                        prefs.draftSpeedMps = speedMps
+                        if (!walkingLocked()) {
+                            speedIndex = index
+                            speedMps = if (index == 0) SPEED_WALK_MPS else SPEED_BIKE_MPS
+                            prefs.draftSpeedMps = speedMps
+                        }
                     }
                 )
                 Spacer(Modifier.height(8.dp))
@@ -628,10 +643,12 @@ fun RouteScreen(
                         stringResource(R.string.speed_custom) to (speedIndex == 3)
                     ),
                     onSelect = { index ->
-                        speedIndex = if (index == 0) 2 else 3
-                        if (index == 0) {
-                            speedMps = SPEED_CAR_MPS
-                            prefs.draftSpeedMps = speedMps
+                        if (!walkingLocked()) {
+                            speedIndex = if (index == 0) 2 else 3
+                            if (index == 0) {
+                                speedMps = SPEED_CAR_MPS
+                                prefs.draftSpeedMps = speedMps
+                            }
                         }
                     }
                 )
@@ -645,6 +662,9 @@ fun RouteScreen(
                         label = { Text(stringResource(R.string.speed_custom_hint)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
+                        // Same lock as the capsules above
+                        // (v1.0.61 F1): no editing mid-walk.
+                        enabled = !MockService.isRouteWalking && !MockService.isMarksWalking,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 12.dp)
@@ -673,12 +693,14 @@ fun RouteScreen(
                         stringResource(R.string.route_end_pingpong) to (endMode == END_PINGPONG)
                     ),
                     onSelect = { index ->
-                        endMode = when (index) {
-                            1 -> END_LOOP
-                            2 -> END_PINGPONG
-                            else -> END_STOP
+                        if (!walkingLocked()) {
+                            endMode = when (index) {
+                                1 -> END_LOOP
+                                2 -> END_PINGPONG
+                                else -> END_STOP
+                            }
+                            prefs.draftEndMode = endMode
                         }
-                        prefs.draftEndMode = endMode
                     }
                 )
             }

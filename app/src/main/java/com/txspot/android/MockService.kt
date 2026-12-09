@@ -454,9 +454,25 @@ class MockService : Service() {
     fun togglePause() {
         if (!isRunning) return
         if (paused) {
+            val now = System.currentTimeMillis()
+            val since = pausedSinceMillis
             paused = false
-            pausedTotalMillis += System.currentTimeMillis() - pausedSinceMillis
+            pausedTotalMillis += now - since
             pausedSinceMillis = 0L
+            // A marks dwell is wall-clock time (v1.0.61
+            // F2): shift its deadline past the pause, or
+            // the rest of the dwell is silently skipped on
+            // resume. Save at once, not on the next 5 s
+            // persist tick, so a kill in between keeps it.
+            marksWalk?.let { walk ->
+                val shifted = shiftDwellAfterPause(
+                    walk.dwellUntilMillis, since, now
+                )
+                if (shifted != walk.dwellUntilMillis) {
+                    marksWalk = walk.copy(dwellUntilMillis = shifted)
+                    Prefs(this).saveActiveMarksWalk(marksWalk)
+                }
+            }
             recordMockFeedResult(MockManager.start(this, point))
             lastTickElapsed = SystemClock.elapsedRealtime()
         } else {
