@@ -405,6 +405,12 @@ fun MapScreen(
     var mocking by remember { mutableStateOf(MockService.isRunning) }
     var mockingSince by remember { mutableStateOf<Long?>(null) }
     var mockingMinutes by remember { mutableStateOf(0) }
+    // Whether the running feed is paused from the ball
+    // (v1.0.59 F2): the service owns the pause, the home
+    // screen only reads it — one second behind at most.
+    // Plain remember: the tick re-reads the live value,
+    // so a rotation never shows a stale pause.
+    var paused by remember { mutableStateOf(false) }
     var mockSelected by remember { mutableStateOf(MockManager.isMockAppSelected(context)) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
@@ -702,6 +708,7 @@ fun MapScreen(
     LaunchedEffect(Unit) {
         mockSelected = MockManager.isMockAppSelected(context)
         mocking = MockService.isRunning
+        paused = MockService.isPaused
         favorites = prefs.favorites()
         // One-time migration: old templates and saved routes
         // become walk configs in the favorites route tab.
@@ -791,6 +798,11 @@ fun MapScreen(
             while (true) {
                 val now = System.currentTimeMillis()
                 mockingMinutes = ((now - start) / 60_000).toInt()
+                // Paused (v1.0.59 F2): read the ball's pause
+                // every second, like the ball switch and the
+                // failure reason above — the status line
+                // below shows it.
+                paused = MockService.isPaused
                 val stopAt = prefs.autoStopAtMillis
                 autoStopRemaining = if (stopAt > 0) {
                     remainingMinutes(stopAt, now).takeIf { it > 0 }
@@ -914,6 +926,7 @@ fun MapScreen(
         } else {
             mockingSince = null
             mockingMinutes = 0
+            paused = false
             autoStopRemaining = null
             routeWalking = false
             marksWalking = false
@@ -1193,6 +1206,12 @@ fun MapScreen(
             prefs.recordPermissionGateEvent(
                 AUDIT_GATE_MOCK_MISSING, AUDIT_TRIGGER_START
             )
+            // Say so out loud (v1.0.59 F1): the route and
+            // marks starts toast the same line, but this
+            // one used to die silently — the "restart last
+            // connected" button has no enabled gate, so a
+            // tap did nothing at all.
+            toast(R.string.route_need_mock_app)
             return
         }
         // Android 12+: a location foreground service without a
@@ -2309,7 +2328,7 @@ fun MapScreen(
                 // The shortcut buttons are icon-over-label
                 // now, two lines, no ellipsis — the old
                 // one-line row cut every label to "…".
-                val statusText = if (marksWalking) {
+                val statusTextBase = if (marksWalking) {
                     stringResource(R.string.marks_walking, marksWalkName ?: "") +
                         " · " + stringResource(
                             R.string.marks_status_short,
@@ -2341,6 +2360,17 @@ fun MapScreen(
                     }
                 } else {
                     stringResource(R.string.status_not_started)
+                }
+                // Paused (v1.0.59 F2): the ball and the
+                // notification both say so — the home
+                // status line used to keep counting like
+                // nothing happened. The minutes stay
+                // wall-clock, like the notification; only
+                // the prefix is added.
+                val statusText = if (paused) {
+                    stringResource(R.string.float_ball_paused) + " · " + statusTextBase
+                } else {
+                    statusTextBase
                 }
                 val startLabel = if (marksEditMode && draftMarks.isNotEmpty()) {
                     stringResource(R.string.marks_start_with_count, draftMarks.size)

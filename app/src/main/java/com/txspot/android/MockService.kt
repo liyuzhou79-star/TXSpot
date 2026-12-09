@@ -63,6 +63,18 @@ class MockService : Service() {
         var isRunning = false
             private set
 
+        /**
+         * True while the running feed is paused from the
+         * ball (v1.0.59 F2): the home screen reads it on
+         * its tick, so the status line says "paused"
+         * instead of pretending the feed is live. Same
+         * pattern as isRunning — written only by the
+         * service, on its main thread.
+         */
+        @Volatile
+        var isPaused = false
+            private set
+
         /** Read-only route-walk state for the UI (home + route page). */
         @Volatile
         var isRouteWalking = false
@@ -453,6 +465,7 @@ class MockService : Service() {
             pausedSinceMillis = System.currentTimeMillis()
             MockManager.stop(this)
         }
+        isPaused = paused
         updateNotification()
         updateFloatBall()
     }
@@ -461,6 +474,7 @@ class MockService : Service() {
         paused = false
         pausedSinceMillis = 0L
         pausedTotalMillis = 0L
+        isPaused = false
     }
 
     /** Open the app from the ball's menu. */
