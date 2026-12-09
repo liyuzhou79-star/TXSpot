@@ -376,6 +376,33 @@ class BootReceiver : BroadcastReceiver() {
             }
             return
         }
+        // v1.0.71 F1: the user just granted the exact-alarm
+        // access. The alarms scheduled while it was missing
+        // are inexact (setAndAllowWhileIdle) and stay that
+        // way — rearmMissing only fills in missing alarms,
+        // it cannot upgrade ones that are already scheduled
+        // — so re-arm them all as exact now. Same order as
+        // the boot branch, and nothing else: granting access
+        // is not a reason to resume a feed, and the re-arm
+        // is silent. scheduleOne re-checks
+        // canScheduleExactAlarms() per timer, as the docs
+        // require — the grant may already be revoked again
+        // by the time this runs. (The system never sends
+        // this broadcast on revoke, so a revoke still
+        // relies on the next launch's rearmMissing.)
+        if (intent?.action ==
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
+        ) {
+            try {
+                TimerScheduler.scheduleAll(context)
+            } catch (_: Exception) {
+            }
+            try {
+                disableExpiredOneOffTimers(context)
+            } catch (_: Exception) {
+            }
+            return
+        }
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED &&
             intent?.action != "android.intent.action.QUICKBOOT_POWERON"
         ) return

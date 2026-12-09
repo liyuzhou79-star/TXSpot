@@ -132,6 +132,13 @@
                      Android 8+'s exempt list for manifest receivers. -->
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
+                <!-- v1.0.71 F1: granting the exact-alarm access
+                     is the fourth thing that must re-arm the
+                     timers (after boot / timezone / clock-set).
+                     The system only sends this on grant, never
+                     on revoke — so a revoke still relies on the
+                     next launch's rearmMissing. -->
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 

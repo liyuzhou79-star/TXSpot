@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.71",
+        date = "2026-12-10",
+        zh = listOf(
+            "开了「闹钟与提醒」授权，定时还是按不精确的响：没授权时排的是不精确闹钟，给了授权也没人把它换成精确的，设置页却显示「已授予」；现在一给授权就全部重排成精确闹钟，不用再编辑定时、不用重启手机。",
+            "逐页扫查了一轮：定时与闹钟——列表、编辑、开火、过期、时区、改时钟、开机重排、精确闹钟授权、备份导入定时，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Granting the \"Alarms & reminders\" access left timers on their inexact alarms: scheduled without the access, they were never upgraded to exact ones, while the settings page already said \"granted\"; now granting the access re-arms them all as exact at once, no timer edit or reboot needed.",
+            "Swept through timers and alarms once more — the list, the editor, firing, expiry, timezones, clock changes, boot re-arming, the exact-alarm access, and backup import — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.70",
         date = "2026-12-10",
         zh = listOf(
