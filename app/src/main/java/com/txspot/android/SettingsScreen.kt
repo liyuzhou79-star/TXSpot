@@ -529,6 +529,17 @@ fun SettingsScreen(
         val (merged, counts) = mergeBackup(collectBackupData(prefs), incoming, overwrite)
         val oldLanguage = prefs.language
         applyBackupData(prefs, merged)
+        // The imported timers are only a list in prefs
+        // until they are scheduled (v1.0.54 F1): without
+        // this, an imported timer would sit in the list
+        // with its switch on and never fire, until the
+        // user edits any timer and persist() re-arms them
+        // as a side effect. Switch off expired one-offs
+        // first, or their switches would stay on for a
+        // timer that can never fire; scheduleAll also
+        // cancels the alarms of timers the import removed.
+        disableExpiredOneOffTimers(context)
+        TimerScheduler.scheduleAll(context)
         // The import is confirmed now: only here do the
         // staged tiles move into the live cache.
         applyPendingTiles()

@@ -35,17 +35,55 @@ object TimerScheduler {
     const val ACTION_TIMER_FIRE = "com.txspot.android.TIMER_FIRE"
     const val EXTRA_TIMER_ID = "timer_id"
 
-    private fun pendingIntent(context: Context, timer: MockTimer): PendingIntent {
-        val intent = Intent(context, TimerReceiver::class.java).apply {
+    private fun timerIntent(context: Context, timer: MockTimer): Intent =
+        Intent(context, TimerReceiver::class.java).apply {
             action = ACTION_TIMER_FIRE
             putExtra(EXTRA_TIMER_ID, timer.id)
         }
+
+    private fun pendingIntent(context: Context, timer: MockTimer): PendingIntent {
         return PendingIntent.getBroadcast(
             context,
             timer.id.hashCode(),
-            intent,
+            timerIntent(context, timer),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+    }
+
+    /**
+     * True when an alarm for this timer is currently in
+     * AlarmManager. FLAG_NO_CREATE only looks it up, never
+     * creates one — and extras do not take part in the
+     * match, so the lookup intent needs no extra either.
+     */
+    fun isScheduled(context: Context, timer: MockTimer): Boolean {
+        val existing = PendingIntent.getBroadcast(
+            context,
+            timer.id.hashCode(),
+            timerIntent(context, timer),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE
+        )
+        return existing != null
+    }
+
+    /**
+     * Re-arm only the timers whose alarm is missing (v1.0.54
+     * F2). A force-stop wipes every alarm and revoking the
+     * exact-alarm grant cancels the exact ones, while the
+     * switches in the list stay on — without a re-arm the
+     * timers would never fire again until the user edits
+     * one. Already-scheduled alarms are left alone on
+     * purpose: cancelling and re-scheduling them could push
+     * an alarm that is already pending (e.g. held back a
+     * few seconds by Doze) to its next day.
+     */
+    fun rearmMissing(context: Context) {
+        val prefs = Prefs(context)
+        prefs.timers().forEach { timer ->
+            if (timer.enabled && !isScheduled(context, timer)) {
+                scheduleOne(context, timer)
+            }
+        }
     }
 
     fun scheduleOne(context: Context, timer: MockTimer) {
@@ -148,10 +186,18 @@ fun postTimerNotification(
  * scheduleOne() will not re-arm it, so the switch would stay
  * on in the list while the timer can never fire again — the
  * same "spent" state the receiver gives a one-off after it
- * fires. Daily timers roll to tomorrow and are never expired.
- * Only the boot / timezone / clock-set receiver calls this:
+ * fires. Only the boot / timezone / clock-set receiver calls
+ * this, and MainActivity on launch (v1.0.54 F2):
  * scheduleAll() itself must not, or a timer switched on in
  * the UI would turn itself off under the "switched on" toast.
+ *
+ * A timer whose alarm is still pending is left alone
+ * (v1.0.54 F2b): its fire time may have passed while the
+ * delivery is held back a few seconds by Doze, and
+ * switching it off here would make the receiver drop the
+ * firing when it arrives. The receiver switches a one-off
+ * off when it fires, so the pending one sorts itself out.
+ * Daily timers roll to tomorrow and are never expired.
  */
 fun disableExpiredOneOffTimers(context: Context) {
     val prefs = Prefs(context)
@@ -159,7 +205,9 @@ fun disableExpiredOneOffTimers(context: Context) {
     val timers = prefs.timers()
     var changed = false
     val updated = timers.map { timer ->
-        if (!timer.repeatDaily && timer.enabled && nextFireMillis(timer, now) < 0) {
+        if (!timer.repeatDaily && timer.enabled && nextFireMillis(timer, now) < 0 &&
+            !TimerScheduler.isScheduled(context, timer)
+        ) {
             changed = true
             timer.copy(enabled = false)
         } else {

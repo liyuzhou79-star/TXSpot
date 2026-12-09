@@ -165,6 +165,18 @@ fun needsRearmAfterFire(timer: MockTimer): Boolean =
     timer.repeatDaily && timer.enabled
 
 /**
+ * Pure: can this timer be switched on right now? A daily
+ * timer always has a next fire time; a one-off timer whose
+ * time today already passed has none — scheduleOne() would
+ * silently skip it, so the list switch must refuse it
+ * instead of leaving the switch on for a timer that can
+ * never fire (v1.0.54 F3). The editor's save() already
+ * blocks the same case; this is the switch's guard.
+ */
+fun canEnableTimer(timer: MockTimer, now: Long): Boolean =
+    timer.repeatDaily || nextFireMillis(timer, now) >= 0
+
+/**
  * The point a timer stores. A start timer keeps its
  * point; a stop timer has no point of its own — it stops
  * whatever is running — so it stores (0.0, 0.0), the

@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.54",
+        date = "2026-12-10",
+        zh = listOf(
+            "定时更稳了：备份里导进来的定时，现在导入完就会排好闹钟，到点会响；App 被强行停止、或者精确闹钟授权被撤掉之后，重开 App 也会把丢了的闹钟补排上，开关亮着就一定会响。",
+            "一次定时过了时间，列表上的开关现在打不开了，会告诉你这个时间已经过了，改个还没到的时间再开；不然开关亮着、闹钟却根本没排上。",
+            "逐页扫查了一轮：定时页都对了一遍——一次定时、每天重复、定时开始／停止、时区和改时钟、闹钟响过之后开关的状态，除了上面这三处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Timers are more reliable: timers from an imported backup are now scheduled right after the import, so they fire on time; and after a force-stop, or after the exact-alarm permission is revoked, reopening the app re-arms any alarms that were lost — a switch that is on will actually fire.",
+            "A one-off timer whose time already passed can no longer be switched on from the list; it tells you the time already passed and to pick a later time, instead of leaving the switch on with no alarm scheduled.",
+            "Went through the timer page once more: one-off and daily timers, start and stop timers, timezones and clock changes, and the switch state after a timer fires all came out clean apart from the fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.53",
         date = "2026-12-10",
         zh = listOf(

@@ -211,4 +211,23 @@ class TimerTest {
             timerTitleName(oldName, TIMER_ACTION_START, point, "停止模拟")
         )
     }
+
+    // v1.0.54 F3: the list switch must refuse a one-off
+    // timer whose time today already passed — it has no
+    // next fire time, so switching it on would leave the
+    // switch on for a timer that can never fire.
+    @Test
+    fun canEnable_dailyAfterTime_isTrue() {
+        assertTrue(canEnableTimer(timerAt(9, 0, true), nowAt(10, 0)))
+    }
+
+    @Test
+    fun canEnable_oneOffBeforeTime_isTrue() {
+        assertTrue(canEnableTimer(timerAt(11, 0, false), nowAt(10, 0)))
+    }
+
+    @Test
+    fun canEnable_oneOffAfterTime_isFalse() {
+        assertTrue(!canEnableTimer(timerAt(9, 0, false), nowAt(10, 0)))
+    }
 }

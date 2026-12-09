@@ -47,6 +47,17 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         lockedState.value = Prefs(this).lockEnabled
         resumeLastState.value = intent.getBooleanExtra(EXTRA_RESUME_LAST, false)
+        // Timers live in AlarmManager, not in prefs: a
+        // force-stop wipes every alarm, and revoking the
+        // exact-alarm grant cancels the exact ones, while
+        // the switches in the list stay on (v1.0.54 F2).
+        // Re-arm only the missing ones on every launch —
+        // re-arming all would cancel an alarm that is
+        // already pending. Expired one-offs get switched
+        // off first, or their switches would stay on for
+        // a timer that can never fire again.
+        disableExpiredOneOffTimers(this)
+        TimerScheduler.rearmMissing(this)
         setContent {
             TXSpotTheme {
                 // Navigation + edit modes are rememberSaveable

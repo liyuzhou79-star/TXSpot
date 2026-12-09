@@ -128,6 +128,18 @@ fun TimerScreen(onBack: () -> Unit) {
     }
 
     fun toggleTimer(timer: MockTimer, enabled: Boolean) {
+        // A one-off timer whose time today already passed
+        // has no next fire time: scheduleOne() would
+        // silently skip it and the switch would stay on for
+        // a timer that can never fire (v1.0.54 F3). Refuse
+        // it with the same text the editor shows, and keep
+        // the switch off; the user can edit the time and
+        // then switch it on. Daily timers always have a
+        // next fire time, so they are never refused here.
+        if (enabled && !canEnableTimer(timer, System.currentTimeMillis())) {
+            toast(R.string.timer_time_passed)
+            return
+        }
         persist(replaceMockTimer(timers, timer.copy(enabled = enabled)))
         toast(if (enabled) R.string.timer_on else R.string.timer_off)
     }
