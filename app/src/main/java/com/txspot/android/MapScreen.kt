@@ -1704,6 +1704,14 @@ fun MapScreen(
                                 searchFailed = false
                             } else {
                                 searching = true
+                                // The old failure line must go
+                                // the moment a new search starts
+                                // (v1.0.56 F2): otherwise
+                                // "searching…" and "could not
+                                // reach the server" sit on the
+                                // screen together until the new
+                                // search finishes.
+                                searchFailed = false
                                 searchJob = scope.launch {
                                     delay(400)
                                     // The hint promises "or type
@@ -2087,7 +2095,9 @@ fun MapScreen(
             // the search field or a top banner is showing —
             // they share that corner and it used to sit on top
             // of the search close button and the banner card.
-            if (!searchActive && !routeEditMode && !marksEditMode && mockSelected) {
+            if (!searchActive && !routeEditMode && !marksEditMode && !offlinePickMode &&
+                mockSelected && resumeGateFailure == null
+            ) {
                 FilledIconButton(
                     onClick = {
                         tileLayer = if (tileLayer == Prefs.LAYER_OSM) {

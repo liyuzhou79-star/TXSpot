@@ -34,6 +34,14 @@ class NominatimTest {
     }
 
     @Test
+    fun parseSearchResultsSkipsNonObjectRows() {
+        val json = """["junk", 42, {"display_name":"Beijing","lat":"39.9","lon":"116.4"}]"""
+        val results = parseSearchResults(json)
+        assertEquals(1, results.size)
+        assertEquals(39.9, results[0].point.latitude, 0.0001)
+    }
+
+    @Test
     fun parseCoordinateQueryAcceptsLatLon() {
         val point = parseCoordinateQuery("39.9042,116.4074")
         assertEquals(39.9042, point?.latitude ?: 0.0, 0.0001)

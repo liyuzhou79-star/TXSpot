@@ -15,6 +15,22 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.56",
+        date = "2026-12-10",
+        zh = listOf(
+            "地图右上角的图层切换按钮，以前会在圈地下载和恢复失败的提示卡出现时压在卡面上；现在那两张卡出来时按钮先藏起来，卡片走了再回来。",
+            "搜地名断网失败后，再改一个字接着搜，“正在搜索…”和“没连上搜索服务器”以前会同时挂在屏幕上；现在一改词，旧的失败提示立刻消失。",
+            "搜索结果里万一混进一行坏数据，以前整串结果全丢、还谎报成没连上网；现在坏行跳过，好结果照常显示。",
+            "逐页扫查了一轮：地图和定位输入都对了一遍——缩放级别记忆、搜索框输坐标、搜索失败提示、长按选点、图层切换，除了上面这三处，没发现新的问题。"
+        ),
+        en = listOf(
+            "The layer switch button at the top right of the map used to sit on top of the offline region-picking card and the resume-failed card when they appeared; now it hides while either card is up and comes back once they go away.",
+            "After a place search failed offline, typing another character used to leave “Searching…” and “Could not reach the search server” on screen at the same time; now the old failure line clears the moment you edit the query.",
+            "If a bad row ever slipped into the search results, the whole list used to be dropped and misreported as a network failure; now the bad row is skipped and the good results still show.",
+            "Swept through the map and location input once more — zoom memory, coordinate input in the search box, the search failure message, long-press to pick a point, and layer switching — and found nothing new besides the three fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.55",
         date = "2026-12-10",
         zh = listOf(

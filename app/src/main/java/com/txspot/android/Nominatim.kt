@@ -28,7 +28,12 @@ fun parseSearchResults(json: String): List<SearchResult> {
     val array = JSONArray(json)
     val out = ArrayList<SearchResult>()
     for (i in 0 until array.length()) {
-        val item = array.getJSONObject(i)
+        // One bad row must not kill the whole list
+        // (v1.0.56 F3, same family as v1.0.48 F4):
+        // a non-object element used to throw here and
+        // the whole search was misreported as a
+        // network failure.
+        val item = array.optJSONObject(i) ?: continue
         val lat = item.optDouble("lat", Double.NaN)
         val lon = item.optDouble("lon", Double.NaN)
         if (lat.isNaN() || lon.isNaN()) continue
