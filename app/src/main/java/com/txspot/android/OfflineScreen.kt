@@ -82,7 +82,7 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     // absolute, so the remaining window still applies
     // after the turn instead of dropping to zero.
     var deleteRefreshUntilMillis by rememberSaveable { mutableStateOf(0L) }
-    var expandedId by remember { mutableStateOf<String?>(null) }
+    var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     var levelDialogFor by rememberSaveable { mutableStateOf<String?>(null) }
     // The delete confirm survives a rotation (v1.0.37
     // F1): it used to vanish mid-confirm.
@@ -120,22 +120,47 @@ fun OfflineContent(onPickRegion: () -> Unit) {
 
     // While a download runs, the states on disk change
     // under us: poll once a second so the progress bar
-    // moves without leaving the page.
+    // moves without leaving the page. The poll used to
+    // refresh only while a job was running — when the
+    // service wrote the final state (downloaded /
+    // failed) the next tick saw no DOWNLOADING row and
+    // skipped the refresh, so the row froze at the last
+    // progress % and the Download button stayed greyed
+    // out until the user left the page (v1.0.55 F1).
+    // Now every tick compares a fresh read with the
+    // shown states, and a job that just ended gets one
+    // last refresh of the rows and the cache total.
+    // A delete that finishes between two ticks never
+    // trips the busy flag, so the cache total is also
+    // refreshed on a slow cadence while the delete
+    // window is open (v1.0.55 F2).
     LaunchedEffect(Unit) {
         refreshCache()
         var ticks = 0
+        var wasBusy = false
+        var lastWindowCacheRefreshMillis = 0L
         while (true) {
             delay(1000)
-            val downloading = prefs.offlineStates().any {
+            val fresh = prefs.offlineStates()
+            if (fresh != states) refreshStates()
+            val busy = fresh.any {
                 it.status == OfflinePackageStatus.DOWNLOADING
-            }
-            if (downloading) {
-                refreshStates()
+            } || OfflineDownloadService.deletingJob != null
+            val now = System.currentTimeMillis()
+            if (busy) {
                 ticks++
                 if (ticks % 10 == 0) refreshCache()
-            } else if (System.currentTimeMillis() < deleteRefreshUntilMillis) {
+            } else if (wasBusy) {
                 refreshStates()
+                refreshCache()
+            } else if (now < deleteRefreshUntilMillis) {
+                refreshStates()
+                if (now - lastWindowCacheRefreshMillis >= 3000) {
+                    refreshCache()
+                    lastWindowCacheRefreshMillis = now
+                }
             }
+            wasBusy = busy
         }
     }
 

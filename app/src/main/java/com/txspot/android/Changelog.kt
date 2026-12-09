@@ -15,6 +15,24 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.55",
+        date = "2026-12-10",
+        zh = listOf(
+            "离线地图页修了个显示问题：下一个包下完了，行上以前还停在“下载中 97%”、下载按钮还是灰的，非要离开页面再回来才变成“已下载”；现在下完立刻就变，失败了也会立刻变成“已下多少（未下完）”，能接着续下。",
+            "删掉一个地图包之后，顶上的“缓存总计”以前还是删之前的数；现在删完就对上了。",
+            "缓存总计那行以前写着“上限 4 GB”，实际缓存上限早就是 16 GB 了，现在字样改对了。",
+            "离线地图里点开的一行，之前转一下手机就收回去了，现在转屏后还展开着。",
+            "逐页扫查了一轮：离线地图页都对了一遍——下载列表和进度、断点续下、删包、缓存统计和清除、图层切换、没网状态，除了上面这四处，没发现新的问题."
+        ),
+        en = listOf(
+            "Fixed a stale display on the offline maps page: after a pack finished downloading, its row used to stay stuck at “Downloading 97%” with the Download button still greyed out until you left the page and came back; now it flips to “Downloaded” right away, and a failed download flips to “Downloaded so much (not finished)” so you can resume it.",
+            "After deleting a map pack, the cache total at the top used to keep showing the old number; now it lines up right after the delete.",
+            "The cache total used to say the limit is 4 GB, but the real cache cap has been 16 GB since v1.0.47; the wording is corrected now.",
+            "An expanded row on the offline maps page used to collapse when you rotated the phone; now it stays expanded.",
+            "Went through the offline maps page once more: the download list and progress, resuming, deleting packs, cache size and clearing, layer switching, and the no-network state all came out clean apart from the fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.54",
         date = "2026-12-10",
         zh = listOf(

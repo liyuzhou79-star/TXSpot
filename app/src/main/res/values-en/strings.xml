@@ -421,7 +421,7 @@
     <string name="offline_summary_none">Not downloaded</string>
     <string name="offline_summary_downloaded">Downloaded %1$s</string>
     <string name="offline_note">Tiles come from OpenStreetMap, satellite imagery from Esri. Bulk downloads are discouraged by OSM: download in parts and prefer low detail. Big packs are slow — that is normal, and they keep going while you do other things.</string>
-    <string name="offline_cache_total">Total cache: %1$s MB (limit 4 GB)</string>
+    <string name="offline_cache_total">Total cache: %1$s MB (limit 16 GB)</string>
     <string name="offline_all">Download all</string>
     <string name="offline_all_summary">All seven continents</string>
     <string name="offline_custom">Custom region</string>

@@ -421,7 +421,7 @@
     <string name="offline_summary_none">未下载</string>
     <string name="offline_summary_downloaded">已下载 %1$s</string>
     <string name="offline_note">地图瓦片来自 OpenStreetMap，卫星图来自 Esri；批量下载请适度：大包分批、只下低清晰度；下载很慢是正常的，下的时候可以切出去干别的。</string>
-    <string name="offline_cache_total">缓存总计：%1$s MB（上限 4 GB）</string>
+    <string name="offline_cache_total">缓存总计：%1$s MB（上限 16 GB）</string>
     <string name="offline_all">全部下载</string>
     <string name="offline_all_summary">七大洲一起下</string>
     <string name="offline_custom">自定义区域</string>
