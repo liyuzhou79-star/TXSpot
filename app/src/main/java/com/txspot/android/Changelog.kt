@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.57",
+        date = "2026-12-10",
+        zh = listOf(
+            "模拟因为权限或模拟应用被改掉而停了以后，那条“模拟已停止”通知以前会被之后的一条定时通知顶掉，15 秒后连定时那条也没了，栏里什么都不剩；现在它单独占一条通知，不会被定时通知盖掉。",
+            "截屏提醒以前只看媒体库里最新的一行，截屏后紧接着又存进一个文件时，那张截屏会被盖过去、一条提醒都没有；现在会往下多看几行，藏在后面的截屏也能被发现。",
+            "逐页扫查了一轮：通知和后台行为都对了一遍——常驻通知、定时通知、feed-died 通知、截屏提醒、离线下载通知、开机恢复，除了上面这两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "After a feed stopped because the mock app or the location permission was taken away, the “Mocking stopped” notice used to be replaced by the next timer notification, and 15 seconds later even that was gone, leaving nothing in the shade; now it has its own notification slot, so timer pings can no longer cover it.",
+            "The screenshot watch used to look only at the newest row in the media library, so a screenshot saved just before another file landed was never seen and never warned about; now it looks a few rows down, so a screenshot hidden behind a newer file is still found.",
+            "Swept through notifications and background behaviour once more — the persistent notification, timer notifications, the feed-died notice, the screenshot watch, offline download notifications, and boot resume — and found nothing new besides the two fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.56",
         date = "2026-12-10",
         zh = listOf(

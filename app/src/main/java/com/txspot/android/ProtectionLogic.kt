@@ -86,3 +86,39 @@ fun isScreenRecordingName(name: String, path: String): Boolean {
         hay.contains("screen record") ||
         hay.contains("录屏")
 }
+
+/** One recent media row, newest first, for the screen-watch picker (v1.0.57 F2). */
+data class ScreenWatchRow(
+    val key: String,
+    val isScreenshot: Boolean,
+    val isRecording: Boolean,
+    val addedMillis: Long
+)
+
+/**
+ * Pick the media row to warn about. Rows come newest
+ * first; only rows inside the recent window count. The
+ * first screenshot or recording decides: stopping there
+ * keeps one warning per event and can never warn about
+ * the same file twice (the last-notified key holds a
+ * single file). A burst of two screenshots in one scan
+ * still warns only about the newer one, as before — what
+ * this fixes is a screenshot hidden behind a newer
+ * non-screenshot file, which the old "newest row only"
+ * read never examined at all.
+ */
+fun pickScreenWatchCandidate(
+    rows: List<ScreenWatchRow>,
+    lastNotifiedKey: String?,
+    nowMillis: Long,
+    recentWindowMillis: Long = 60_000L
+): ScreenWatchRow? {
+    for (row in rows) {
+        // Rows come newest first: once one is too old,
+        // every row after it is older still.
+        if (nowMillis - row.addedMillis > recentWindowMillis) break
+        if (!row.isScreenshot && !row.isRecording) continue
+        return if (row.key == lastNotifiedKey) null else row
+    }
+    return null
+}

@@ -634,7 +634,10 @@ class MockService : Service() {
             // without being asked to, and the user may be in
             // another app — this notice must still be there
             // when they check the phone minutes later.
-            timeoutAfterMillis = null
+            // Own notification id (v1.0.57 F1): a timer
+            // firing later must not replace it.
+            timeoutAfterMillis = null,
+            notificationId = WATCHDOG_NOTIFICATION_ID
         )
         Toast.makeText(this, text, Toast.LENGTH_LONG).show()
         stopSelf()
@@ -1337,8 +1340,11 @@ class MockService : Service() {
                                 // same event as the watchdog stop
                                 // above — the feed died because a
                                 // gate closed, not because the user
-                                // asked it to.
-                                timeoutAfterMillis = null
+                                // asked it to. Own notification id
+                                // (v1.0.57 F1): a timer firing
+                                // later must not replace it.
+                                timeoutAfterMillis = null,
+                                notificationId = WATCHDOG_NOTIFICATION_ID
                             )
                             stopSelf()
                         }

@@ -88,22 +88,47 @@ class TXSpotApp : Application() {
                 base, projection, null, null,
                 "${MediaStore.MediaColumns.DATE_ADDED} DESC"
             )?.use { cursor ->
-                if (!cursor.moveToFirst()) return
-                val id = cursor.getLong(0)
-                val name = cursor.getString(1) ?: ""
-                val path = cursor.getString(2) ?: ""
-                val addedSeconds = cursor.getLong(3)
-                val addedMillis = addedSeconds * 1000L
-                if (System.currentTimeMillis() - addedMillis > RECENT_MILLIS) return
-                val key = "${base}_$id"
+                // Look past the newest row (v1.0.57 F2): the
+                // old code only examined moveToFirst, so a
+                // screenshot was never warned about when
+                // another file landed on top of it before
+                // this ran (coalesced observer events, or two
+                // files sharing one DATE_ADDED second). Scan
+                // the newest few rows inside the window and
+                // let the picker decide which one to warn
+                // about; rows older than the window end the
+                // scan (newest first, so all later rows are
+                // older still).
+                val rows = mutableListOf<ScreenWatchRow>()
+                while (rows.size < 10 && cursor.moveToNext()) {
+                    val id = cursor.getLong(0)
+                    val name = cursor.getString(1) ?: ""
+                    val path = cursor.getString(2) ?: ""
+                    val addedMillis = cursor.getLong(3) * 1000L
+                    if (System.currentTimeMillis() - addedMillis > RECENT_MILLIS) break
+                    val key = "${base}_$id"
+                    rows.add(
+                        ScreenWatchRow(
+                            key,
+                            isScreenshotName(name, path),
+                            isScreenRecordingName(name, path),
+                            addedMillis
+                        )
+                    )
+                }
+                val row = pickScreenWatchCandidate(
+                    rows,
+                    Prefs(this).screenWatchLastNotifiedKey,
+                    System.currentTimeMillis()
+                ) ?: return
+                val screenshot = row.isScreenshot
+                val recording = !screenshot && row.isRecording
+                val key = row.key
+                val addedMillis = row.addedMillis
                 // One save warns once (v1.0.44 F3): the key
                 // lives in prefs, not in memory, so a restart
                 // inside the 60-second window cannot warn
                 // about the same file twice.
-                if (key == Prefs(this).screenWatchLastNotifiedKey) return
-                val screenshot = isScreenshotName(name, path)
-                val recording = !screenshot && isScreenRecordingName(name, path)
-                if (!screenshot && !recording) return
                 Prefs(this).screenWatchLastNotifiedKey = key
                 // Usage stats (v1.0.33 F3): count the
                 // screenshot before warning about it.

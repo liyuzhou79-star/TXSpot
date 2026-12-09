@@ -14,6 +14,16 @@ private const val TIMER_CHANNEL_ID = "timers"
 private const val TIMER_NOTIFICATION_ID = 2
 private const val FEED_DIED_NOTIFICATION_ID = 3
 
+/**
+ * The watchdog "feed stopped" notice lives on its own id
+ * (v1.0.57 F1): it must stay in the shade until the user
+ * taps it, but every timer ping used to post to the same
+ * id 2 — one timer firing later replaced the persistent
+ * notice, and 15 seconds after that even the ping was
+ * gone, leaving no trace of why the feed stopped.
+ */
+const val WATCHDOG_NOTIFICATION_ID = 4
+
 /** MainActivity intent extra: resume the last feed config. */
 const val EXTRA_RESUME_LAST = "resume_last"
 const val ACTION_FEED_DIED_DISMISS = "com.txspot.android.FEED_DIED_DISMISS"
@@ -151,13 +161,16 @@ private fun ensureTimerChannel(context: Context): NotificationManager {
  * feed that died without being asked to is not transient
  * — the user may be in another app and only check the
  * phone minutes later, and this is the one place that
- * says why it stopped (v1.0.44 F1).
+ * says why it stopped (v1.0.44 F1). The watchdog callers
+ * also pass their own notification id (v1.0.57 F1), so a
+ * later timer ping cannot replace this notice.
  */
 fun postTimerNotification(
     context: Context,
     title: String,
     text: String,
-    timeoutAfterMillis: Long? = 15_000L
+    timeoutAfterMillis: Long? = 15_000L,
+    notificationId: Int = TIMER_NOTIFICATION_ID
 ) {
     try {
         val manager = ensureTimerChannel(context)
@@ -175,7 +188,7 @@ fun postTimerNotification(
         if (timeoutAfterMillis != null) {
             builder.setTimeoutAfter(timeoutAfterMillis)
         }
-        manager.notify(TIMER_NOTIFICATION_ID, builder.build())
+        manager.notify(notificationId, builder.build())
     } catch (_: Exception) {
     }
 }

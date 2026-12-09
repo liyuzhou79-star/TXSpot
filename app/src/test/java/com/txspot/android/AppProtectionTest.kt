@@ -89,4 +89,56 @@ class AppProtectionTest {
         assertTrue(isScreenRecordingName("录屏.mp4", "/Movies/"))
         assertFalse(isScreenRecordingName("IMG_001.mp4", "/DCIM/Camera/"))
     }
+
+    @Test
+    fun screenWatchPicksScreenshotBehindPhoto() {
+        val now = 1_000_000L
+        val rows = listOf(
+            ScreenWatchRow("photo", false, false, now - 1_000L),
+            ScreenWatchRow("shot", true, false, now - 2_000L)
+        )
+        assertEquals("shot", pickScreenWatchCandidate(rows, "", now)?.key)
+    }
+
+    @Test
+    fun screenWatchSkipsAlreadyNotified() {
+        val now = 1_000_000L
+        val rows = listOf(
+            ScreenWatchRow("shot", true, false, now - 1_000L)
+        )
+        assertEquals(null, pickScreenWatchCandidate(rows, "shot", now))
+    }
+
+    @Test
+    fun screenWatchIgnoresOldRows() {
+        val now = 1_000_000L
+        val rows = listOf(
+            ScreenWatchRow("shot", true, false, now - 61_000L)
+        )
+        assertEquals(null, pickScreenWatchCandidate(rows, "", now))
+    }
+
+    @Test
+    fun screenWatchEmptyIsNull() {
+        assertEquals(null, pickScreenWatchCandidate(emptyList(), "", 1_000_000L))
+    }
+
+    @Test
+    fun screenWatchPicksRecording() {
+        val now = 1_000_000L
+        val rows = listOf(
+            ScreenWatchRow("rec", false, true, now - 1_000L)
+        )
+        assertEquals("rec", pickScreenWatchCandidate(rows, "", now)?.key)
+    }
+
+    @Test
+    fun screenWatchPicksNewestScreenshot() {
+        val now = 1_000_000L
+        val rows = listOf(
+            ScreenWatchRow("new", true, false, now - 1_000L),
+            ScreenWatchRow("old", true, false, now - 2_000L)
+        )
+        assertEquals("new", pickScreenWatchCandidate(rows, "", now)?.key)
+    }
 }
