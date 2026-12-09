@@ -131,7 +131,7 @@
     <string name="go_to_timers">Open timers</string>
     <string name="route">Route</string>
     <string name="route_stops">Current route</string>
-    <string name="route_stops_note">Long-press the map to add stops, at most 10.</string>
+    <string name="route_stops_note">Long-press the map to add stops, at most 100.</string>
     <string name="route_empty_title">No stops yet</string>
     <string name="route_empty_body">Long-press the map to add stops, or pick from favorites below</string>
     <string name="route_add_on_map">Add stops on the map</string>
@@ -157,7 +157,7 @@
     <string name="route_finished">Finished %1$s</string>
     <string name="route_need_mock_app">Pick this app as the mock location app first, then start the route</string>
     <string name="route_need_two_stops">Need at least 2 stops to start</string>
-    <string name="route_full">A route has at most 10 stops</string>
+    <string name="route_full">A route has at most 100 stops</string>
     <string name="route_clear">Clear route</string>
     <string name="route_clear_confirm_count">Clear these %1$d stops? This can\'t be undone.</string>
     <string name="route_clear_confirm_stop">A route walk is running. Clear these %1$d stops? The walk will stop first, and this can\'t be undone.</string>

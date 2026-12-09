@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.80",
+        date = "2026-12-10",
+        zh = listOf(
+            "路线页写着最多加 10 个站，实际能加到 100 个站；加满了弹的提示也写着 10 站，数字对不上。现在两处都改成 100 站，和实际能加的一致。",
+            "逐页扫查了一轮：路线页——路线列表、站点增删改、速度／到终点胶囊、开始走／保存、走路中锁住，除了上面这处，没发现新的问题。"
+        ),
+        en = listOf(
+            "The route page said a route holds at most 10 stops, but it actually holds 100, and the \"route full\" toast said 10 too; both now say 100, matching the real limit.",
+            "Swept through the route page once more — the stop list, adding, moving and deleting stops, speed and end-mode capsules, starting and saving a walk, and the walking locks — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.79",
         date = "2026-12-10",
         zh = listOf(

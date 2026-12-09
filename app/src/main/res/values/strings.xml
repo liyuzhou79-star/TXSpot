@@ -131,7 +131,7 @@
     <string name="go_to_timers">去定时页</string>
     <string name="route">路线</string>
     <string name="route_stops">当前路线</string>
-    <string name="route_stops_note">回地图长按加站，最多 10 个。</string>
+    <string name="route_stops_note">回地图长按加站，最多 100 个。</string>
     <string name="route_empty_title">还没有站点</string>
     <string name="route_empty_body">回地图长按加站，或从下面收藏里挑</string>
     <string name="route_add_on_map">回地图加站</string>
@@ -157,7 +157,7 @@
     <string name="route_finished">%1$s 走完了</string>
     <string name="route_need_mock_app">先选本 App 当模拟位置应用，再开始走路线</string>
     <string name="route_need_two_stops">至少要 2 个站才能开始走</string>
-    <string name="route_full">路线最多 10 站</string>
+    <string name="route_full">路线最多 100 站</string>
     <string name="route_clear">清空路线</string>
     <string name="route_clear_confirm_count">确定要清空这 %1$d 个站吗？删了就找不回来了。</string>
     <string name="route_clear_confirm_stop">正在走路线模拟。确定要清空这 %1$d 个站吗？会先停止目前的模拟，删了就找不回来了。</string>
