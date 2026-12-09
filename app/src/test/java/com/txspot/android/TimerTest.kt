@@ -230,4 +230,48 @@ class TimerTest {
     fun canEnable_oneOffAfterTime_isFalse() {
         assertTrue(!canEnableTimer(timerAt(9, 0, false), nowAt(10, 0)))
     }
+
+    // v1.0.78 F1: only the hour, the minute, the repeat
+    // flag and the switch decide whether the alarm has to
+    // be cancelled and re-scheduled — the name, the point
+    // and the action are read fresh by the receiver when
+    // it fires, so saving a rename must leave a pending
+    // alarm alone.
+    @Test
+    fun scheduleChanged_identical_isFalse() {
+        assertTrue(!timerScheduleChanged(timerAt(8, 30, true), timerAt(8, 30, true)))
+    }
+
+    @Test
+    fun scheduleChanged_hourOrMinute_isTrue() {
+        assertTrue(timerScheduleChanged(timerAt(8, 30, true), timerAt(9, 30, true)))
+        assertTrue(timerScheduleChanged(timerAt(8, 30, true), timerAt(8, 31, true)))
+    }
+
+    @Test
+    fun scheduleChanged_repeatOrEnabled_isTrue() {
+        assertTrue(timerScheduleChanged(timerAt(8, 30, true), timerAt(8, 30, false)))
+        assertTrue(
+            timerScheduleChanged(
+                timerAt(8, 30, true),
+                timerAt(8, 30, true).copy(enabled = false)
+            )
+        )
+    }
+
+    @Test
+    fun scheduleChanged_namePointActionOnly_isFalse() {
+        val base = timerAt(8, 30, true)
+        assertTrue(!timerScheduleChanged(base, base.copy(name = "改了名")))
+        assertTrue(
+            !timerScheduleChanged(
+                base, base.copy(latitude = 31.2, longitude = 121.4)
+            )
+        )
+        assertTrue(
+            !timerScheduleChanged(
+                base, base.copy(action = TIMER_ACTION_STOP)
+            )
+        )
+    }
 }

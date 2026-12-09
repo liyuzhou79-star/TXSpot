@@ -177,6 +177,23 @@ fun canEnableTimer(timer: MockTimer, now: Long): Boolean =
     timer.repeatDaily || nextFireMillis(timer, now) >= 0
 
 /**
+ * Pure: did the alarm itself change between two saves of
+ * the same timer? The alarm carries only the timer id —
+ * the receiver reads the name / point / action fresh from
+ * prefs when it fires — so only the hour, the minute, the
+ * repeat flag and the switch decide whether the alarm has
+ * to be cancelled and re-scheduled (v1.0.78 F1). Saving a
+ * rename or a new point must leave a pending alarm alone:
+ * cancelling it while Doze is holding it back a few
+ * seconds would push its fire time to tomorrow (a daily
+ * timer) or drop it entirely (a one-off), and the day's
+ * firing would be lost without a word.
+ */
+fun timerScheduleChanged(old: MockTimer, new: MockTimer): Boolean =
+    old.hour != new.hour || old.minute != new.minute ||
+        old.repeatDaily != new.repeatDaily || old.enabled != new.enabled
+
+/**
  * The point a timer stores. A start timer keeps its
  * point; a stop timer has no point of its own — it stops
  * whatever is running — so it stores (0.0, 0.0), the

@@ -130,7 +130,8 @@ fun TimerScreen(onBack: () -> Unit) {
         // and writing the stale list back would resurrect
         // it as switched on with no alarm behind it.
         val fresh = prefs.timers()
-        val updated = if (fresh.any { it.id == timer.id }) {
+        val existing = fresh.firstOrNull { it.id == timer.id }
+        val updated = if (existing != null) {
             replaceMockTimer(fresh, timer)
         } else {
             addMockTimer(fresh, timer)
@@ -139,7 +140,23 @@ fun TimerScreen(onBack: () -> Unit) {
             toast(R.string.timers_full)
             return
         }
-        persist(updated, timer)
+        if (existing != null && !timerScheduleChanged(existing, timer)) {
+            // The alarm itself did not change (v1.0.78
+            // F1): only the name / point / action changed,
+            // and the receiver reads those fresh from prefs
+            // when it fires — so leave the scheduled alarm
+            // alone. Cancelling and re-scheduling it here
+            // could kill an alarm that is already pending
+            // delivery (held back a few seconds by Doze):
+            // its fire time already passed, so scheduleOne
+            // would roll it to tomorrow (a daily timer) or
+            // drop it entirely (a one-off), and the day's
+            // firing would be lost without a word.
+            prefs.saveTimers(updated)
+            refresh()
+        } else {
+            persist(updated, timer)
+        }
         toast(R.string.timer_saved)
     }
 

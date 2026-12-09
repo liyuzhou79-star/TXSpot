@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.78",
+        date = "2026-12-10",
+        zh = listOf(
+            "只改定时名字或地点、时间一字不动，点保存，正在等开火的那个闹钟会被取消重排，当天那次就不响了；现在只改名字／地点不碰闹钟，改时间才重排。",
+            "逐页扫查了一轮：定时与闹钟——定时列表、过期一次定时、Doze 补排、开关一个定时全量重排、编辑页「时间已过」红字，除了上面这处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Saving a timer after only renaming it or changing its point cancelled and re-scheduled its pending alarm, so that day's firing was lost; a rename or point change now leaves the alarm alone, and only a time change re-schedules it.",
+            "Swept through timers and alarms once more — the timer list, expired one-off timers, Doze re-arming, toggling one timer, and the editor's \"time already passed\" warning — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.77",
         date = "2026-12-10",
         zh = listOf(
