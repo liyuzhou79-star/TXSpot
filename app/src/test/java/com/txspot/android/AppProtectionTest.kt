@@ -77,6 +77,25 @@ class AppProtectionTest {
     }
 
     @Test
+    fun startupLocksFreshProcess() {
+        // Lock on, this process never unlocked → lock (v1.0.64 F1).
+        assertTrue(shouldLockAtStartup(true, false))
+    }
+
+    @Test
+    fun startupKeepsUnlockedSession() {
+        // Lock on, but this process already unlocked (a rebuild
+        // inside it: rotation, language switch) → stay unlocked.
+        assertFalse(shouldLockAtStartup(true, true))
+    }
+
+    @Test
+    fun startupNeverLocksWhenLockOff() {
+        assertFalse(shouldLockAtStartup(false, false))
+        assertFalse(shouldLockAtStartup(false, true))
+    }
+
+    @Test
     fun screenshotNames() {
         assertTrue(isScreenshotName("Screenshot_20261204.png", "/DCIM/Screenshots/"))
         assertTrue(isScreenshotName("截屏_20261204.jpg", "/Pictures/"))

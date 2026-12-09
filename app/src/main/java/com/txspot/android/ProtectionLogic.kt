@@ -68,6 +68,18 @@ fun shouldLock(nowMillis: Long, backgroundSinceMillis: Long, timeoutSeconds: Int
     return nowMillis - backgroundSinceMillis >= timeoutSeconds * 1000L
 }
 
+/**
+ * Whether the lock screen shows at Activity start (v1.0.64
+ * F1). A fresh process has never unlocked, so the lock
+ * shows when it is on. A rebuild inside the same process
+ * (rotation, language switch, dark/light switch) keeps the
+ * session the user already unlocked — onCreate used to
+ * treat every start as a fresh process and re-locked on
+ * every rotation.
+ */
+fun shouldLockAtStartup(lockEnabled: Boolean, unlockedInProcess: Boolean): Boolean =
+    lockEnabled && !unlockedInProcess
+
 /** A new screenshot file? Name or path mentions screenshots. */
 fun isScreenshotName(name: String, path: String): Boolean {
     val hay = "$name $path".lowercase()

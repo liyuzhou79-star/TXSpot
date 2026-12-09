@@ -25,6 +25,19 @@ import com.txspot.android.ui.theme.TXSpotTheme
 /** Six screens, no navigation library needed at this size. */
 class MainActivity : FragmentActivity() {
 
+    companion object {
+        /**
+         * True once this process has unlocked the app
+         * (v1.0.64 F1). A process-level flag, not saved
+         * state: a rebuild inside the same process keeps
+         * it, a fresh process starts with false — which is
+         * exactly the line between "rotation" and "fresh
+         * start" that onCreate could not draw from the
+         * saved bundle alone.
+         */
+        var unlockedInProcess = false
+    }
+
     // App lock (v1.0.8 F9): kept on the activity so the
     // lifecycle callbacks can flip it. A fresh process
     // always starts locked when the lock is on; coming back
@@ -45,7 +58,15 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        lockedState.value = Prefs(this).lockEnabled
+        // (v1.0.64 F1): only a fresh process starts locked.
+        // onCreate also runs on every rebuild inside the
+        // same process (rotation, language switch, dark /
+        // light switch), and the old unconditional read of
+        // lockEnabled re-locked an already unlocked session
+        // on each of those.
+        lockedState.value = shouldLockAtStartup(
+            Prefs(this).lockEnabled, unlockedInProcess
+        )
         resumeLastState.value = intent.getBooleanExtra(EXTRA_RESUME_LAST, false)
         // Timers live in AlarmManager, not in prefs: a
         // force-stop wipes every alarm, and revoking the
@@ -267,7 +288,14 @@ class MainActivity : FragmentActivity() {
                     })
                 }
                 if (locked) {
-                    LockScreen(onUnlocked = { lockedState.value = false })
+                    LockScreen(onUnlocked = {
+                        // (v1.0.64 F1): PIN and fingerprint both
+                        // land here — one place marks this
+                        // process unlocked, so a rebuild inside
+                        // it no longer re-locks.
+                        unlockedInProcess = true
+                        lockedState.value = false
+                    })
                 }
             }
         }
@@ -295,10 +323,17 @@ class MainActivity : FragmentActivity() {
         // Back from the background: lock when the timeout says so.
         // backgroundAtMillis is 0 on the first resume after a
         // fresh start — shouldLock treats that as "lock", and
-        // onCreate already locked it anyway.
-        if (prefs.lockEnabled &&
+        // onCreate already locked it anyway. It is also 0 on the
+        // first resume after a rebuild inside the same process
+        // (rotation, language switch): the new instance never
+        // went to the background, so there is no background
+        // interval to judge — judging it would re-lock the
+        // session the startup fix just preserved (v1.0.64 F1).
+        // Only check when this instance really went away.
+        if (prefs.lockEnabled && backgroundAtMillis > 0 &&
             shouldLock(System.currentTimeMillis(), backgroundAtMillis, prefs.autoLockSeconds)
         ) {
+            unlockedInProcess = false
             lockedState.value = true
         }
     }

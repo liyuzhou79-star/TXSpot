@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.64",
+        date = "2026-12-10",
+        zh = listOf(
+            "开了应用锁、输过 PIN 之后，转一下手机以前又得重新输一次 PIN——切语言、切深浅色也一样；现在同一次使用里转屏不再重新上锁，锁只在真正退出重进、或者切出去超过自动上锁时间后才出来。",
+            "逐页扫查了一轮：PIN 设置与修改、指纹、自动上锁、禁截屏、截屏提醒、锁屏输错锁定、忘记 PIN 清数据都对了一遍，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "With the app lock on, rotating the phone used to ask for the PIN all over again — switching language or light/dark mode did the same; now rotating inside the same session no longer re-locks, and the lock only comes back on a real relaunch or after the auto-lock timeout.",
+            "Swept through the protection page once more — PIN setup and change, fingerprint, auto-lock, screenshot blocking, the screen-watch reminder, lock-screen lockout, and the forgot-PIN wipe — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.63",
         date = "2026-12-10",
         zh = listOf(
