@@ -159,8 +159,9 @@
     <string name="route_need_two_stops">Need at least 2 stops to start</string>
     <string name="route_full">A route has at most 10 stops</string>
     <string name="route_clear">Clear route</string>
-    <string name="route_clear_confirm">Clear the current route?</string>
-    <string name="route_cleared">Route cleared</string>
+    <string name="route_clear_confirm_count">Clear these %1$d stops? This can\'t be undone.</string>
+    <string name="route_clear_confirm_stop">A route walk is running. Clear these %1$d stops? The walk will stop first, and this can\'t be undone.</string>
+    <string name="route_cleared_count">Cleared %1$d stops</string>
     <string name="route_save">Save route</string>
     <string name="route_name_hint">Name this route</string>
     <string name="route_saved">Route saved</string>

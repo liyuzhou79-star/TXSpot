@@ -159,8 +159,9 @@
     <string name="route_need_two_stops">至少要 2 个站才能开始走</string>
     <string name="route_full">路线最多 10 站</string>
     <string name="route_clear">清空路线</string>
-    <string name="route_clear_confirm">确定清空当前路线吗？</string>
-    <string name="route_cleared">路线已清空</string>
+    <string name="route_clear_confirm_count">确定要清空这 %1$d 个站吗？删了就找不回来了。</string>
+    <string name="route_clear_confirm_stop">正在走路线模拟。确定要清空这 %1$d 个站吗？会先停止目前的模拟，删了就找不回来了。</string>
+    <string name="route_cleared_count">已清空 %1$d 个站</string>
     <string name="route_save">保存路线</string>
     <string name="route_name_hint">给这条路线起个名字</string>
     <string name="route_saved">路线已保存</string>

@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.52",
+        date = "2026-12-10",
+        zh = listOf(
+            "路线页里清空路线，现在走路时会先停掉目前的模拟再清，不会让服务走到已经删掉的站上去；确认框里会写清要清掉几个站。",
+            "路线页里每行的删除、上移、下移，走路时也会先拦一下，告诉你先停掉再改，改完的列表不会和正在走的路线对不上。"
+        ),
+        en = listOf(
+            "Clearing the route while a route walk is running now stops the walk first, so the service never walks to a stop you just deleted; the confirm dialog says how many stops it will clear.",
+            "Deleting or reordering a stop on the route page while a walk is running now asks you to stop the walk first, so the edited list can never disagree with the walk in progress."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.51",
         date = "2026-12-10",
         zh = listOf(

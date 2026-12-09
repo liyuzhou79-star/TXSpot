@@ -133,6 +133,30 @@ fun routeMinutes(lengthMeters: Double, speedMps: Double): Int {
     return ceil(lengthMeters / speedMps / 60.0).toInt().coerceAtLeast(1)
 }
 
+/**
+ * The one shared clear-route path (v1.0.52): the same
+ * shape as clearDraftMarks (v1.0.51). A running route walk
+ * is stopped first — the walk feeds from its own snapshot,
+ * so clearing the draft alone would leave it walking to
+ * stops the user just deleted — and a leftover persisted
+ * walk record (service killed mid-walk, waiting to resume)
+ * is cleared too, or the next map entry would resume the
+ * walk onto the deleted stops. Only a route walk is ever
+ * stopped here: clearing the route draft never touches a
+ * marks walk, which feeds from its own snapshot. Returns
+ * how many stops were cleared, so the caller can say so
+ * in its toast. Favorites, saved walk configs, marks and
+ * history are untouched: they live in other tables.
+ */
+fun clearDraftRoute(context: Context): Int {
+    val prefs = Prefs(context)
+    val count = prefs.draftRoute().size
+    if (MockService.isRouteWalking) MockService.stop(context)
+    if (prefs.activeRouteWalk() != null) prefs.saveActiveRouteWalk(null)
+    prefs.saveDraftRoute(emptyList())
+    return count
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RouteScreen(
@@ -474,9 +498,37 @@ fun RouteScreen(
                         name = favorites.firstOrNull { samePlace(it.point, stop) }?.name,
                         canMoveUp = index > 0,
                         canMoveDown = index < draftStops.size - 1,
-                        onMoveUp = { persistDraft(moveRouteStop(draftStops, index, -1)) },
-                        onMoveDown = { persistDraft(moveRouteStop(draftStops, index, 1)) },
-                        onDelete = { persistDraft(removeRouteStop(draftStops, index)) }
+                        // Reordering or deleting while a walk
+                        // runs is locked (v1.0.52 F2): the walk
+                        // feeds from its own snapshot, so
+                        // editing the draft would only make the
+                        // list lie about what is being walked.
+                        // Same lock as "add from favorites"
+                        // on this page and the marks page
+                        // (v1.0.51): no confirm dialog here, so
+                        // never stop the walk behind the user's
+                        // back — just say stop it first.
+                        onMoveUp = {
+                            if (MockService.isRouteWalking || MockService.isMarksWalking) {
+                                toast(R.string.walk_add_locked)
+                            } else {
+                                persistDraft(moveRouteStop(draftStops, index, -1))
+                            }
+                        },
+                        onMoveDown = {
+                            if (MockService.isRouteWalking || MockService.isMarksWalking) {
+                                toast(R.string.walk_add_locked)
+                            } else {
+                                persistDraft(moveRouteStop(draftStops, index, 1))
+                            }
+                        },
+                        onDelete = {
+                            if (MockService.isRouteWalking || MockService.isMarksWalking) {
+                                toast(R.string.walk_add_locked)
+                            } else {
+                                persistDraft(removeRouteStop(draftStops, index))
+                            }
+                        }
                     )
                 }
                 item {
@@ -682,12 +734,29 @@ fun RouteScreen(
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text(stringResource(R.string.route_clear)) },
-            text = { Text(stringResource(R.string.route_clear_confirm)) },
+            text = {
+                Text(
+                    stringResource(
+                        // While a route walk runs, the
+                        // confirm says the walk stops first
+                        // (v1.0.52 F1): the walk feeds from its
+                        // own snapshot, so clearing the
+                        // draft alone would leave it walking
+                        // to stops the user just deleted.
+                        // A marks walk is untouched: it feeds
+                        // from its own snapshot.
+                        if (walking) R.string.route_clear_confirm_stop
+                        else R.string.route_clear_confirm_count,
+                        draftStops.size
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
+                    val count = clearDraftRoute(context)
                     persistDraft(emptyList())
                     showClearConfirm = false
-                    toast(R.string.route_cleared)
+                    toastText(context.getString(R.string.route_cleared_count, count))
                 }) {
                     Text(stringResource(R.string.route_clear))
                 }
