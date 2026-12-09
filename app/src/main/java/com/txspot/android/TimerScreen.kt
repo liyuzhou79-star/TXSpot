@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /**
  * Saver for the timer being edited (v1.0.21 F1): the
@@ -95,32 +96,58 @@ fun TimerScreen(onBack: () -> Unit) {
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
     }
 
+    // The list on screen is a snapshot from when the page
+    // opened, but the receiver changes prefs behind this
+    // screen's back: a one-off timer it just fired is
+    // already switched off in prefs while the row still
+    // shows it on (v1.0.62 F1). Re-read the list every
+    // couple of seconds so the row flips by itself, and
+    // never write the stale snapshot back from the three
+    // mutation paths below. Only assign when it actually
+    // changed, so the list does not recompose every tick.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2_000)
+            val fresh = prefs.timers()
+            if (fresh != timers) timers = fresh
+        }
+    }
+
     fun refresh() {
         timers = prefs.timers()
     }
 
-    fun persist(list: List<MockTimer>) {
+    fun persist(list: List<MockTimer>, changed: MockTimer) {
         prefs.saveTimers(list)
-        TimerScheduler.scheduleAll(context)
+        TimerScheduler.rescheduleOne(context, changed)
         refresh()
     }
 
     fun saveTimer(timer: MockTimer) {
-        val updated = if (timers.any { it.id == timer.id }) {
-            replaceMockTimer(timers, timer)
+        // Start from a fresh read, not the snapshot on
+        // screen (v1.0.62 F1): the receiver may have
+        // switched a one-off off since this page opened,
+        // and writing the stale list back would resurrect
+        // it as switched on with no alarm behind it.
+        val fresh = prefs.timers()
+        val updated = if (fresh.any { it.id == timer.id }) {
+            replaceMockTimer(fresh, timer)
         } else {
-            addMockTimer(timers, timer)
+            addMockTimer(fresh, timer)
         }
         if (updated == null) {
             toast(R.string.timers_full)
             return
         }
-        persist(updated)
+        persist(updated, timer)
         toast(R.string.timer_saved)
     }
 
     fun deleteTimer(timer: MockTimer) {
-        val updated = removeMockTimer(timers, timer.id)
+        // Fresh read (v1.0.62 F1): deleting from the stale
+        // snapshot would resurrect a one-off the receiver
+        // just switched off, the same way toggling would.
+        val updated = removeMockTimer(prefs.timers(), timer.id)
         TimerScheduler.cancelOne(context, timer)
         prefs.saveTimers(updated)
         refresh()
@@ -140,7 +167,12 @@ fun TimerScreen(onBack: () -> Unit) {
             toast(R.string.timer_time_passed)
             return
         }
-        persist(replaceMockTimer(timers, timer.copy(enabled = enabled)))
+        // Fresh read (v1.0.62 F1): the row's timer may be
+        // stale — the receiver may have switched another
+        // one-off off since this page opened — and writing
+        // the stale list back would resurrect it.
+        val toggled = timer.copy(enabled = enabled)
+        persist(replaceMockTimer(prefs.timers(), toggled), toggled)
         toast(if (enabled) R.string.timer_on else R.string.timer_off)
     }
 
@@ -371,7 +403,12 @@ fun TimerEditorScreen(
         mutableStateOf(if (timer.isStart) timer.point else defaultPoint)
     }
     var showFavorites by rememberSaveable { mutableStateOf(false) }
-    var timePassed by remember { mutableStateOf(false) }
+    // Saveable (v1.0.62 F3): the inputs it warns about
+    // (time / repeat / action) all survive a rotation, so
+    // the warning must too — with plain remember it
+    // vanished on rotation while the input that would fail
+    // the save was still on screen.
+    var timePassed by rememberSaveable { mutableStateOf(false) }
 
     // The "time already passed" warning clears the moment the
     // user fixes the input (v1.0.18 F1): a new time, a switch

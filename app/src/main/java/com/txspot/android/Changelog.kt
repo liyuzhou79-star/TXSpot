@@ -15,6 +15,22 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.62",
+        date = "2026-12-10",
+        zh = listOf(
+            "定时页列表以前是进页那一刻的旧快照——一个一次定时在页面开着时响了，接收器已经把它关掉，列表还显示开着；这时再动列表里任何一个开关，它会被悄悄复活成「开着、但永远不响」；现在列表开着时自己每两秒刷新，开关、保存、删除也都先读最新值再改，响过的定时不会再复活。",
+            "开关／保存一个定时以前会把全部闹钟取消再重排，一个每日定时正好在开火时间已过、派发被系统压住的那几秒里会被推到明天、今天这次就没了；现在只取消＋重排改的那一个，别的定时不动。",
+            "编辑页「时间已过」的红字警告以前转一下手机就没了——时间、重复这些输入转屏后都在，只有警告丢了；现在转屏后警告还在。",
+            "逐页扫查了一轮：定时列表开关、编辑页、一次定时过期、时区／改时钟、备份导入重排、强行停止后补排都对了一遍，除了上面这三处，没发现新的问题。"
+        ),
+        en = listOf(
+            "The timer list used to be a snapshot from the moment the page opened — when a one-off timer fired while the page was open, the receiver had already switched it off but the row still showed it on; touching any other switch then quietly brought it back as “on, but never fires again”; now the list refreshes itself every couple of seconds while open, and toggling, saving, or deleting first re-reads the latest list, so a spent timer no longer comes back.",
+            "Toggling or saving one timer used to cancel and re-schedule every alarm, which could push a daily timer whose firing was held back a few seconds by the system to tomorrow, silently skipping today; now only the changed timer is cancelled and re-scheduled, and the others are left alone.",
+            "The editor's red “time already passed” warning used to vanish on rotation — the time and repeat inputs survived, only the warning was lost; now the warning survives rotation too.",
+            "Swept through the timer page once more — the list switches, the editor, expired one-off timers, timezone and clock changes, backup import re-scheduling, and re-arming after a force-stop — and found nothing new besides the three fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.61",
         date = "2026-12-10",
         zh = listOf(

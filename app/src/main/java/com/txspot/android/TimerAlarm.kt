@@ -133,6 +133,24 @@ object TimerScheduler {
         timers.forEach { cancelOne(context, it) }
         timers.forEach { scheduleOne(context, it) }
     }
+
+    /**
+     * Re-schedule one timer only (v1.0.62 F2): cancelling
+     * and re-scheduling every alarm, the way scheduleAll
+     * does, can push a daily timer whose alarm is already
+     * pending delivery (held back a few seconds by Doze)
+     * to its next day — its fire time already passed, so
+     * scheduleOne rolls it to tomorrow and it never fires
+     * today. The timer list only ever changes one timer at
+     * a time, so persist() has no reason to touch the
+     * others. scheduleAll stays for the callers that
+     * genuinely need a full re-arm (boot / timezone /
+     * clock-set / backup import).
+     */
+    fun rescheduleOne(context: Context, timer: MockTimer) {
+        cancelOne(context, timer)
+        scheduleOne(context, timer)
+    }
 }
 
 /** True on Android 11 and below (no separate grant exists). */
