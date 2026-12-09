@@ -409,10 +409,10 @@ fun AuditGateScreen(
                 }
                 item {
                     // Usage stats summary (v1.0.34 F2): the
-                    // three numbers are this app's own
-                    // records, so they stay visible without
-                    // Shizuku. No detail, no per-app rows —
-                    // those stay behind the gate.
+                    // counts are this app's own records, so
+                    // they stay visible without Shizuku. No
+                    // detail, no per-app rows — those stay
+                    // behind the gate.
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -459,6 +459,9 @@ fun AuditGateScreen(
                                     text = stringResource(
                                         R.string.audit_stats_mock_success,
                                         mockFeedStats.success
+                                    ) + " · " + stringResource(
+                                        R.string.audit_stats_mock_partial,
+                                        mockFeedStats.partial
                                     ) + " · " + stringResource(
                                         R.string.audit_stats_mock_failed,
                                         mockFeedStats.failed

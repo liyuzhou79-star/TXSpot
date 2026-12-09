@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.74",
+        date = "2026-12-10",
+        zh = listOf(
+            "权限审计页的门页上，使用统计摘要里伪造投递那行漏了「部分成功」：只开过一次模拟、三个位置源只接住一部分，完整页写「部分成功 1 次」，门页摘要却写「成功 0 次 · 失败 0 次」，像是什么都没投递过；现在摘要那行也写全三数，和完整页一致。",
+            "逐页扫查了一轮：权限审计页——权限申请、被拦记录、使用统计三张卡、绕不过的权限、Shizuku 门、GPS 真归因，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "On the audit gate page, the usage-stats summary dropped the partial count: with only a partially delivered mock session, the full page said \"Partially succeeded 1 time\" while the summary said \"Succeeded 0 times · Failed 0 times\", as if nothing had ever been delivered; the summary now shows all three numbers, matching the full page.",
+            "Swept through the permission audit page once more — permission requests, blocked events, the three usage-stats cards, the permissions you cannot work around, the Shizuku gate, and GPS attribution — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.73",
         date = "2026-12-10",
         zh = listOf(
