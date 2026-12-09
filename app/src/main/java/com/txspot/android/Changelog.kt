@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.68",
+        date = "2026-12-10",
+        zh = listOf(
+            "路线或多标点的站全标在同一个地方时，以前点开始走 1 秒就弹「走完了」、模拟自己停了；现在原地一直喂着，直到你手动停，跟单标点一样。",
+            "逐页扫查了一轮：单点喂、路线走、多标点走（平滑／跳跃）三种走法的速度、停留、到终点、暂停、恢复、中断，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "When every stop of a route or multi-mark walk sat on the same spot, starting it used to end after one second with a \"walk finished\" note and the feed stopping itself; now it keeps feeding in place until you stop it, just like a single mark.",
+            "Swept through the runtime behaviour of all three walk modes — single point, route, and multi-mark (smooth / jump) — speed, dwell, end mode, pause, resume, and interruption, and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.67",
         date = "2026-12-10",
         zh = listOf(

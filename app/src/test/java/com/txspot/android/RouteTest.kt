@@ -126,6 +126,29 @@ class RouteTest {
     }
 
     @Test
+    fun isZeroLengthWalk_zeroTotal_isTrue() {
+        // v1.0.68 F1: a route or smooth marks walk whose
+        // stops all sit on the same point has total 0 —
+        // nowhere to go, so the step code feeds in place
+        // instead of taking the null "finished" branch.
+        assertTrue(isZeroLengthWalk(0.0))
+    }
+
+    @Test
+    fun isZeroLengthWalk_negativeTotal_isTrue() {
+        // A negative total cannot come out of haversine
+        // math; it still counts as nowhere to go, so a
+        // bad value can never slip into "finished".
+        assertTrue(isZeroLengthWalk(-1.0))
+    }
+
+    @Test
+    fun isZeroLengthWalk_positiveTotal_isFalse() {
+        assertFalse(isZeroLengthWalk(0.001))
+        assertFalse(isZeroLengthWalk(1000.0))
+    }
+
+    @Test
     fun nextRouteDistance_endLoop_wraps() {
         val next = nextRouteDistance(990.0, 5.0, 10.0, 1000.0, true)
         assertEquals(40.0, next!!, 0.001)

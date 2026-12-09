@@ -681,6 +681,24 @@ class MockService : Service() {
      */
     private fun stepRoute(stops: List<LocationPoint>) {
         val nowElapsed = SystemClock.elapsedRealtime()
+        // Nowhere to go (v1.0.68 F1): every stop sits on
+        // the same point, so the total is 0 and the step
+        // below would return null and finish the walk on
+        // the first tick — one second after the user asked
+        // to walk. Feed in place until stopped instead,
+        // the same shape as a single-mark walk. The clock
+        // is refreshed like the dwell branches, so a
+        // resume never jumps.
+        if (isZeroLengthWalk(routeTotal)) {
+            lastTickElapsed = nowElapsed
+            point = stops.first()
+            feed(point)
+            setRouteStatics(true, routeNameStr, stops, point, 0.0, 0.0, routeSpeed)
+            persistWalkProgress(nowElapsed)
+            updateNotification()
+            handler.postDelayed(feedTask, 1000L)
+            return
+        }
         val dtSeconds = if (lastTickElapsed == 0L) {
             0.0
         } else {
@@ -833,6 +851,26 @@ class MockService : Service() {
             point = fed(points[nextIndex])
             feed(point)
             setMarksStatics(true, state.name, points, point, nextIndex, state.distanceMeters, total, state.legSpeedMps, MOVE_JUMP, nextReversed, disguise.cornerArc)
+            persistMarksProgress(nowElapsed)
+            updateNotification()
+            handler.postDelayed(feedTask, 1000L)
+            return
+        }
+
+        // Nowhere to go in smooth mode (v1.0.68 F1): every
+        // mark sits on the same point, so the total is 0
+        // and the step below would return null and finish
+        // the walk on the first tick. Feed in place until
+        // stopped, the same shape as a single-mark walk
+        // (and the route guard above). Jump mode is left
+        // alone: it walks by index and sits on every mark,
+        // so it never hits this dead end. The clock is
+        // refreshed like the dwell branches.
+        if (isZeroLengthWalk(total)) {
+            lastTickElapsed = nowElapsed
+            point = fed(points.getOrNull(state.index) ?: points.first())
+            feed(point)
+            setMarksStatics(true, state.name, points, point, state.index, state.distanceMeters, total, state.legSpeedMps, MOVE_SMOOTH, state.reversed, disguise.cornerArc)
             persistMarksProgress(nowElapsed)
             updateNotification()
             handler.postDelayed(feedTask, 1000L)

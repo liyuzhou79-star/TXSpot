@@ -239,6 +239,17 @@ fun routeProgressFraction(coveredMeters: Double, totalMeters: Double): Float {
 }
 
 /**
+ * True when a walk has nowhere to go (v1.0.68 F1): every
+ * stop sits on the same point, so the total length is 0.
+ * The step code feeds in place instead of finishing at
+ * once — the same shape as a single-mark walk, which
+ * feeds forever until the user stops it. A negative total
+ * cannot come out of haversine math; it counts too, so a
+ * bad value can never slip into the "finished" branch.
+ */
+fun isZeroLengthWalk(totalMeters: Double): Boolean = totalMeters <= 0.0
+
+/**
  * Where the walker is after one more step. Returns null
  * when a non-looping walk has reached the end; a looping
  * walk wraps back to the start of the route.
