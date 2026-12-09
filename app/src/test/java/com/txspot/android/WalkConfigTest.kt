@@ -159,4 +159,31 @@ class WalkConfigTest {
         assertEquals(1, old.size)
         assertFalse(old[0].pinned)
     }
+
+    @Test
+    fun migration_runsOnEmptyTableWhenNeverRun() {
+        assertTrue(
+            shouldRunWalkConfigMigration(migrated = false, existing = emptyList())
+        )
+    }
+
+    @Test
+    fun migration_skippedWhenTableAlreadyHasConfigs() {
+        // A backup import can fill the table while the flag
+        // is still false; running the migration then would
+        // wipe the imported configs (v1.0.69 F1).
+        val imported = listOf(
+            newWalkConfig("上班路", KIND_MARKS, threePoints, disguise, 1000L)
+        )
+        assertFalse(
+            shouldRunWalkConfigMigration(migrated = false, existing = imported)
+        )
+    }
+
+    @Test
+    fun migration_neverRunsTwice() {
+        assertFalse(
+            shouldRunWalkConfigMigration(migrated = true, existing = emptyList())
+        )
+    }
 }

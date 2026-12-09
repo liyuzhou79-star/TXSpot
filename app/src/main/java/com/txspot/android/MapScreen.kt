@@ -723,15 +723,20 @@ fun MapScreen(
         favorites = prefs.favorites()
         // One-time migration: old templates and saved routes
         // become walk configs in the favorites route tab.
-        if (!prefs.walkConfigsMigrated) {
+        // It only runs on an empty table (v1.0.69 F1): a
+        // backup import can fill the table while the flag
+        // is still false, and replacing it then would wipe
+        // the imported configs. The flag is set either way,
+        // so this never runs twice.
+        if (shouldRunWalkConfigMigration(prefs.walkConfigsMigrated, prefs.walkConfigs())) {
             val migrated = migrateWalkConfigs(
                 prefs.templates(), prefs.savedRoutes(),
                 prefs.draftSpeedMps, prefs.draftEndMode,
                 System.currentTimeMillis()
             )
             prefs.saveWalkConfigs(migrated)
-            prefs.walkConfigsMigrated = true
         }
+        prefs.walkConfigsMigrated = true
         walkConfigs = prefs.walkConfigs()
         draftStops = prefs.draftRoute()
         draftMarks = prefs.draftMarks()

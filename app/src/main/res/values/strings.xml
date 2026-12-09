@@ -321,6 +321,7 @@
     <string name="fav_walk_summary">%1$d 个点 · %2$s · %3$s 米/秒</string>
     <string name="fav_walk_start">开始走</string>
     <string name="fav_walk_load">载入草稿</string>
+    <string name="fav_walk_never_used">还没用过</string>
     <string name="fav_interrupt_title">可能断一下 GPS</string>
     <string name="fav_interrupt_body">该操作可能导致GPS暂时中断，请您放心！稍后您可以随时重启连接配置</string>
     <string name="follow_need_mocking">请先开启模拟</string>

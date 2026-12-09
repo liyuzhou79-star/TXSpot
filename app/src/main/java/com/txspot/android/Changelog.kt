@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.69",
+        date = "2026-12-10",
+        zh = listOf(
+            "新装后导入备份，走路配置以前一回地图就被旧数据迁移悄悄换掉——导入的配置整张没了，置顶也没了；现在迁移只在配置表还是空的时候跑，导入的配置原样保留。",
+            "收藏路线里从没走过的配置，行尾以前写着「X 天前用过」——那其实是创建时间；现在写「还没用过」，走过一次后才显示上次用的时间。",
+            "逐页扫查了一轮：收藏、历史与模板——收藏分栏、改名、置顶、删除、搜索、载入、开始走，历史记录与清空，模板与备份合并，除了上面两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "After a fresh install, importing a backup used to lose the imported walk configs the moment the map opened — the old data migration silently replaced them, pins included; now the migration only runs while the table is still empty, so imported configs stay as they are.",
+            "A saved walk that was never walked used to say \"used X days ago\" in the favorites list — that was really its creation time; now it says \"Not used yet\", and only shows a last-used time after the first walk.",
+            "Swept through favorites, history, and templates once more — the favorites tabs, rename, pin, delete, search, load, and start, history records and clearing, templates and backup merging, and found nothing new besides the two fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.68",
         date = "2026-12-10",
         zh = listOf(

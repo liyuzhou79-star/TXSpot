@@ -761,9 +761,14 @@ fun WalkConfigRow(
                     String.format(
                         java.util.Locale.US, "%.1f", config.disguise.speedMps
                     )
-                ) + " · " + relativeTimeText(
-                    config.lastUsedAt ?: config.createdAt
-                ),
+                ) + " · " + if (config.lastUsedAt != null) {
+                    relativeTimeText(config.lastUsedAt)
+                } else {
+                    // Never walked: the created time is not a
+                    // "last used" time, so say so instead of
+                    // showing it as one (v1.0.69 F2).
+                    stringResource(R.string.fav_walk_never_used)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)

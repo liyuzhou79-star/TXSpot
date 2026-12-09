@@ -189,6 +189,20 @@ fun sortWalkConfigsByPin(configs: List<WalkConfig>): List<WalkConfig> =
     configs.sortedWith(compareBy({ !it.pinned }, { it.pinnedAtMillis }))
 
 /**
+ * Whether the one-time migration may run (v1.0.69 F1).
+ * The migration only makes sense on an empty table — before
+ * v1.0.4 the table did not exist. A backup import can fill
+ * the table while the flag is still false, and letting the
+ * migration replace it then would wipe the imported configs,
+ * so the table being non-empty vetoes the run no matter what
+ * the flag says.
+ */
+fun shouldRunWalkConfigMigration(
+    migrated: Boolean,
+    existing: List<WalkConfig>
+): Boolean = !migrated && existing.isEmpty()
+
+/**
  * One-time migration (v1.0.4): copy the old templates and
  * saved routes into walk configs. Templates keep their
  * disguise; routes get a route disguise from the current

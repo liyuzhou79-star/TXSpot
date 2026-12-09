@@ -321,6 +321,7 @@
     <string name="fav_walk_summary">%1$d points · %2$s · %3$s m/s</string>
     <string name="fav_walk_start">Start</string>
     <string name="fav_walk_load">Load draft</string>
+    <string name="fav_walk_never_used">Not used yet</string>
     <string name="fav_interrupt_title">GPS may pause briefly</string>
     <string name="fav_interrupt_body">This may briefly interrupt GPS. Don’t worry — you can restart the connection anytime.</string>
     <string name="follow_need_mocking">Start mocking first</string>
