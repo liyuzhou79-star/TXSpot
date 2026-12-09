@@ -71,6 +71,58 @@ class BackupTest {
     }
 
     @Test
+    fun json_roundTrip_keepsOfflineStates() {
+        // v1.0.63 F1: the rows travel with the tiles.
+        val states = listOf(
+            OfflinePackageState(
+                "asia", OfflinePackageStatus.DOWNLOADED, "HIGH", 100, 100,
+                500L * 1024 * 1024, "standard,satellite", "[{\"lat\":30.0,\"lon\":120.0}]"
+            ),
+            OfflinePackageState(
+                "europe", OfflinePackageStatus.FAILED, "MEDIUM", 40, 100,
+                60L * 1024 * 1024, "standard"
+            )
+        )
+        val back = parseBackupJson(buildBackupJson(sampleData().copy(offlineStates = states)))
+        assertTrue(back != null)
+        assertEquals(states, back!!.offlineStates)
+    }
+
+    @Test
+    fun parse_oldBackupWithoutOfflineStates_defaultsEmpty() {
+        // A pre-v1.0.63 backup has no offlineStates key.
+        val old = "{\"format\":\"txspot-backup\",\"version\":1," +
+            "\"favorites\":[]}"
+        val back = parseBackupJson(old)
+        assertTrue(back != null)
+        assertEquals(emptyList<OfflinePackageState>(), back!!.offlineStates)
+    }
+
+    @Test
+    fun merge_carriesIncomingOfflineStates() {
+        // v1.0.63 F1: the rows follow the tiles, not the
+        // overwrite choice — incoming wins, even empty.
+        val existing = sampleData().copy(
+            offlineStates = listOf(
+                OfflinePackageState(
+                    "europe", OfflinePackageStatus.DOWNLOADED, "MEDIUM", 10, 10, 30
+                )
+            )
+        )
+        val incoming = sampleData().copy(
+            offlineStates = listOf(
+                OfflinePackageState(
+                    "asia", OfflinePackageStatus.DOWNLOADED, "HIGH", 20, 20, 40
+                )
+            )
+        )
+        val (merged, _) = mergeBackup(existing, incoming, true)
+        assertEquals(incoming.offlineStates, merged.offlineStates)
+        val (mergedEmpty, _) = mergeBackup(existing, sampleData(), false)
+        assertEquals(emptyList<OfflinePackageState>(), mergedEmpty.offlineStates)
+    }
+
+    @Test
     fun parse_rejectsWrongFormatAndVersion() {
         assertNull(parseBackupJson("{\"format\":\"other\",\"version\":1}"))
         assertNull(parseBackupJson("{\"format\":\"txspot-backup\",\"version\":2}"))

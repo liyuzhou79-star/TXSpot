@@ -365,6 +365,40 @@ class OfflineDownloadService : Service() {
             }
             val regionJson = customPoints?.let { offlineRegionJson(it) } ?: ""
             val tiles = offlineTileIndices(this, id, level, customPoints)
+            // Downgrading the detail level (v1.0.63 F3):
+            // the delete path only enumerates the stored
+            // level, so tiles above the new max zoom would
+            // sit orphaned on disk after a later delete —
+            // the row says not downloaded while the cache
+            // total still counts them and the map still
+            // shows them. Drop them now, on the job
+            // thread, before the row is rewritten — using
+            // the OLD layers, because a layer dropped at
+            // the same time orphans the same way. Only
+            // the surplus levels go; the new level's
+            // tiles are untouched, and an upgrade or a
+            // same-level re-download purges nothing.
+            val existingRow = prefs.offlineStates().firstOrNull { it.id == id }
+            val surplusRange = offlineSurplusZoomRange(
+                existingRow?.level ?: "", level
+            )
+            if (surplusRange != null && !cancelled.get()) {
+                val surplus = offlineTileIndicesForZoomRange(
+                    this, id, surplusRange.first, surplusRange.last, customPoints
+                )
+                val oldLayers = offlineLayersSet(existingRow?.layers ?: "")
+                for (layer in oldLayers) {
+                    if (cancelled.get()) break
+                    val manager = offlineCacheManager(this, tileSourceForLayer(layer))
+                    for (index in surplus) {
+                        if (cancelled.get()) break
+                        try {
+                            manager.deleteTile(index)
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            }
             // One job per (tile, layer): the two workers
             // pull from the same atomic counter.
             val total = offlineTileLayerTotal(tiles.size.toLong(), layers)
@@ -717,11 +751,30 @@ fun offlineTileIndices(
     // snapshot on the same region even if the user
     // redraws it mid-download. Null reads it fresh.
     customPoints: List<LocationPoint>? = null
+): List<Long> =
+    offlineTileIndicesForZoomRange(
+        context, packageId, level.zoomMin, level.zoomMax, customPoints
+    )
+
+/**
+ * Tile indices for one package over an explicit zoom
+ * range (v1.0.63 F3): the same enumeration as
+ * [offlineTileIndices], only the zoom window is given
+ * directly — the re-download purge needs "the levels
+ * above the new max zoom", which no OfflineLevel names.
+ */
+fun offlineTileIndicesForZoomRange(
+    context: Context,
+    packageId: String,
+    zoomMin: Int,
+    zoomMax: Int,
+    customPoints: List<LocationPoint>? = null
 ): List<Long> {
+    if (zoomMax < zoomMin) return emptyList()
     if (packageId == OFFLINE_PACKAGE_CUSTOM) {
         val points = customPoints ?: Prefs(context).offlineCustomRegion()
         if (points.size < 3) return emptyList()
-        return offlinePolygonTileIndices(points, level.zoomMin, level.zoomMax)
+        return offlinePolygonTileIndices(points, zoomMin, zoomMax)
     }
     val continent = OFFLINE_CONTINENTS.firstOrNull { it.id == packageId }
         ?: return emptyList()
@@ -729,7 +782,7 @@ fun offlineTileIndices(
         continent.bbox.latMax, continent.bbox.lonMax,
         continent.bbox.latMin, continent.bbox.lonMin
     )
-    return CacheManager.getTilesCoverage(bbox, level.zoomMin, level.zoomMax)
+    return CacheManager.getTilesCoverage(bbox, zoomMin, zoomMax)
 }
 
 /**

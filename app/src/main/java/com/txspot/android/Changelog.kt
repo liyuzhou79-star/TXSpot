@@ -15,6 +15,22 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.63",
+        date = "2026-12-10",
+        zh = listOf(
+            "备份以前不带离线地图的下载记录——导出勾上缓存、导回另一台手机，瓦片明明在里面，离线页却全显示「没下载」；反过来，本机原来下好的包，瓦片被换走了，行还显示「已下载」绿勾，地图上那片是空白；现在备份里带上下载记录，导回时行和瓦片一一对上。",
+            "下一个大包下到一半杀掉 App，重进离线页，那行以前一直卡在「下载中」，进度条不动，整页所有「下载」按钮还都被灰掉；现在进页就认出这是残留，改成「部分下载」，点它断点续下。",
+            "一个包先下高档位、再改成低档位重下，删包时以前只删低档位那几级，高档位那几 GB 瓦片赖在磁盘上——行说「没下载」，缓存总计还数着它们；现在重下成低档位时先把多出来的那几级清掉，删包后空间真还回来。",
+            "逐页扫查了一轮：下载状态刷新、部分失败、失败瓦片、自定义区域删除、缓存上限、备份导入带瓦片都对了一遍，除了上面这三处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Backups used to leave out the offline map download records — export with the cache included, import on another phone, and the tiles were right there while the page showed every pack as “not downloaded”; the other way around, a pack this phone had downloaded kept its green check after its tiles were swapped away, with blank map tiles underneath; now the backup carries the records, so the rows match the tiles after an import.",
+            "Killing the app halfway through a big download used to leave its row stuck on “downloading” with a frozen progress bar, and every Download button on the page greyed out; now opening the page recognises the leftover, turns it into “partially downloaded”, and tapping it resumes where it stopped.",
+            "Downloading a pack at high detail and then re-downloading it at low detail used to leave the high-zoom tiles behind when the pack was deleted — the row said “not downloaded” while those gigabytes still sat on disk; now switching to a lower detail clears the surplus zoom levels first, so deleting a pack really gives the space back.",
+            "Swept through the offline maps once more — download status refresh, partial failures, failed tiles, custom region delete, the cache limit, and backup import with tiles — and found nothing new besides the three fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.62",
         date = "2026-12-10",
         zh = listOf(

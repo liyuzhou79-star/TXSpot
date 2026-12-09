@@ -317,6 +317,19 @@ class OfflineMapsTest {
         )
     }
 
+    // Surplus zoom levels on a downgrade (v1.0.63 F3):
+    // only levels above the new max zoom are surplus.
+    @Test
+    fun surplusZoomRange() {
+        assertEquals(7..9, offlineSurplusZoomRange("HIGH", OfflineLevel.LOW))
+        assertEquals(7..8, offlineSurplusZoomRange("MEDIUM", OfflineLevel.LOW))
+        assertEquals(9..9, offlineSurplusZoomRange("HIGH", OfflineLevel.MEDIUM))
+        assertEquals(null, offlineSurplusZoomRange("LOW", OfflineLevel.HIGH))
+        assertEquals(null, offlineSurplusZoomRange("MEDIUM", OfflineLevel.MEDIUM))
+        assertEquals(null, offlineSurplusZoomRange("", OfflineLevel.LOW))
+        assertEquals(null, offlineSurplusZoomRange("nope", OfflineLevel.LOW))
+    }
+
     @Test
     fun allStatusSevenWithOneDownloadingIsDownloading() {
         val states = allSeven(OfflinePackageStatus.DOWNLOADED).toMutableList()

@@ -145,6 +145,7 @@ fun collectBackupData(prefs: Prefs): BackupData = BackupData(
         defaultAutoStopMinutes = prefs.defaultAutoStopMinutes,
         autoResumeOnBoot = prefs.autoResumeOnBoot
     ),
+    offlineStates = prefs.offlineStates(),
     lastPoint = prefs.lastPoint(),
     lastZoom = prefs.lastZoom
 )
@@ -471,8 +472,16 @@ fun SettingsScreen(
      * temp and backup dirs sit next to the live cache
      * (same parent), so the renames never cross a
      * filesystem boundary.
+     *
+     * The [states] are the imported backup's offline
+     * rows (v1.0.63 F1): they are written only here,
+     * after the swap lands — the rows must describe
+     * the tiles that are actually on disk. No staged
+     * tiles means no swap and no write; a failed swap
+     * restores the old cache, so the old rows stay
+     * right too.
      */
-    fun applyPendingTiles() {
+    fun applyPendingTiles(states: List<OfflinePackageState>) {
         val staged = pendingTilesPath?.let { File(it) } ?: return
         pendingTilesPath = null
         ioScope.launch(Dispatchers.IO) {
@@ -494,6 +503,14 @@ fun SettingsScreen(
                         throw IllegalStateException("tile swap failed")
                     }
                     backupTarget.deleteRecursively()
+                    // The swap landed: the cache is now
+                    // exactly the zip's tiles, so the rows
+                    // are the zip's rows (v1.0.63 F1). An
+                    // old backup carries no rows, so this
+                    // clears them — honest, instead of
+                    // leaving rows that claim packs whose
+                    // tiles were just swapped away.
+                    prefs.saveOfflineStates(states)
                 }
             } catch (_: Exception) {
                 withContext(Dispatchers.Main) {
@@ -541,8 +558,10 @@ fun SettingsScreen(
         disableExpiredOneOffTimers(context)
         TimerScheduler.scheduleAll(context)
         // The import is confirmed now: only here do the
-        // staged tiles move into the live cache.
-        applyPendingTiles()
+        // staged tiles move into the live cache — and the
+        // imported offline rows land with them (v1.0.63
+        // F1), only if the swap succeeds.
+        applyPendingTiles(merged.offlineStates)
         language = prefs.language
         tileLayer = prefs.tileLayer
         interval = prefs.intervalSeconds

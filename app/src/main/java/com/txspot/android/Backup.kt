@@ -45,6 +45,18 @@ data class BackupData(
     val settings: BackupSettings = BackupSettings(),
     val lastPoint: LocationPoint? = null,
     val lastZoom: Double = 12.0, // == Prefs.DEFAULT_ZOOM
+    /**
+     * Offline map packages (v1.0.63 F1): which packs are
+     * downloaded, at what level / layers / region. The
+     * tiles travel in the zip under `tiles/` when the
+     * export includes the cache — without these rows the
+     * import swaps the whole tile tree while the rows
+     * still describe the old tree, in both directions
+     * (rows claim packs whose tiles are gone; imported
+     * tiles sit there with no row claiming them). Empty
+     * for backups written before v1.0.63.
+     */
+    val offlineStates: List<OfflinePackageState> = emptyList(),
     val exportedAt: Long = 0L
 )
 
@@ -120,6 +132,7 @@ fun buildBackupJson(data: BackupData): String {
         put("draftRouteEndMode", data.draftRouteEndMode)
         put("draftMarks", JSONArray(encodeStops(data.draftMarks)))
         put("settings", settings)
+        put("offlineStates", JSONArray(encodeOfflineStates(data.offlineStates)))
         data.lastPoint?.let {
             put("lastPoint", JSONObject().apply {
                 put("lat", it.latitude)
@@ -177,6 +190,14 @@ fun parseBackupJson(json: String): BackupData? {
             lastPoint = lastPoint,
             lastZoom = obj.optDouble("lastZoom", 12.0)
                 .takeIf { it in 2.0..19.0 } ?: 12.0,
+            // Backups written before v1.0.63 have no key:
+            // the rows are empty, never a crash — and an
+            // import that swaps tiles in writes exactly
+            // these rows, so an old backup clears the rows
+            // instead of leaving them lying (v1.0.63 F1).
+            offlineStates = decodeOfflineStates(
+                obj.optJSONArray("offlineStates")?.toString() ?: "[]"
+            ),
             exportedAt = obj.optLong("exportedAt", 0L)
         )
     } catch (_: Exception) {
@@ -309,6 +330,16 @@ fun mergeBackup(
         draftRouteEndMode = incoming.draftRouteEndMode,
         draftMarks = incoming.draftMarks,
         settings = incoming.settings,
+        // Offline rows follow the tiles, not the overwrite
+        // choice (v1.0.63 F1): the zip's tiles are what
+        // lands in the cache, so its rows are the truth
+        // about the cache after the swap — even when the
+        // incoming rows are empty (an old backup), and
+        // even when the user picked "keep" for named
+        // items. The write itself is gated on the swap
+        // landing (see applyPendingTiles): no tiles in the
+        // zip, no change to the local rows.
+        offlineStates = incoming.offlineStates,
         lastPoint = incoming.lastPoint ?: existing.lastPoint,
         lastZoom = incoming.lastZoom
     )

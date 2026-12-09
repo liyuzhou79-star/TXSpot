@@ -135,6 +135,35 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     // refreshed on a slow cadence while the delete
     // window is open (v1.0.55 F2).
     LaunchedEffect(Unit) {
+        // A kill mid-download leaves DOWNLOADING rows
+        // behind (v1.0.63 F2): the service sweeps them to
+        // FAILED on its next onCreate, but this page can
+        // open before any service intent runs — leaving a
+        // stuck spinner, and every Download button greyed
+        // out, because anyDownloading() reads the rows.
+        // A row is only written DOWNLOADING by the
+        // service after currentJob is set, so DOWNLOADING
+        // with no job in this process is stale by
+        // definition. Mark it FAILED once, on entry —
+        // progress kept, so the row offers a resume.
+        // A download genuinely running has currentJob
+        // set and is never touched here.
+        val shown = prefs.offlineStates()
+        if (shown.any { it.status == OfflinePackageStatus.DOWNLOADING } &&
+            OfflineDownloadService.currentJob == null &&
+            OfflineDownloadService.deletingJob == null
+        ) {
+            prefs.saveOfflineStates(
+                shown.map {
+                    if (it.status == OfflinePackageStatus.DOWNLOADING) {
+                        it.copy(status = OfflinePackageStatus.FAILED)
+                    } else {
+                        it
+                    }
+                }
+            )
+            refreshStates()
+        }
         refreshCache()
         var ticks = 0
         var wasBusy = false

@@ -468,6 +468,25 @@ fun offlineRegionPoints(json: String): List<LocationPoint> =
     )
 
 /**
+ * Zoom levels that become surplus when a package is
+ * re-downloaded at a lower detail level (v1.0.63 F3).
+ * Null when nothing is surplus: same level, an upgrade,
+ * or an unknown stored level name. Pure, unit-tested.
+ */
+fun offlineSurplusZoomRange(
+    oldLevel: String,
+    newLevel: OfflineLevel
+): IntRange? {
+    val oldMax = runCatching { OfflineLevel.valueOf(oldLevel) }
+        .getOrNull()?.zoomMax ?: return null
+    return if (oldMax > newLevel.zoomMax) {
+        (newLevel.zoomMax + 1)..oldMax
+    } else {
+        null
+    }
+}
+
+/**
  * The "all at once" row's status (v1.0.34 F1). Continent
  * rows are created on demand — setState only adds a row
  * when that package starts downloading — so "the rows
