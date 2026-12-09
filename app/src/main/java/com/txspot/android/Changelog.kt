@@ -18,11 +18,13 @@ val CHANGELOG: List<ChangelogEntry> = listOf(
         version = "1.0.59",
         date = "2026-12-10",
         zh = listOf(
+            "滑掉后台以后，通知栏以前看不到 TXSpot 在跑——常驻通知用的是不显示状态栏图标的静默等级，等于藏起来了；现在换成会显示图标的等级，滑掉后台也能一眼看到在跑，点通知回 App、点“停止”停掉都照常。",
             "底部展开栏里的“上次连接”行，点“重新开始”以前在模拟应用被改掉时会毫无反应——按下去什么都没发生，也没有一句提示；现在会告诉你要先选本 App 当模拟位置应用。",
             "在悬浮球上点了暂停以后，主页状态行以前还显示“模拟中·已喂 X 分钟”，分钟还在涨，像什么都没发生一样；现在前面会写上“已暂停”，和球、通知一个说法。分钟数还是按墙上时间算，和通知一样。",
             "逐页扫查了一轮：主界面三种状态、底部展开栏、上次连接、顶部横幅、球失败横幅、球的暂停状态都对了一遍，除了上面这两处，没发现新的问题。"
         ),
         en = listOf(
+            "After swiping the app away, the shade used to show nothing about the feed — the persistent notification was on a silent importance that hides its status-bar icon; now it uses an importance that shows the icon, so you can see at a glance that it is still running. Tapping it opens the app and its Stop button still stops the feed.",
             "Tapping “Restart” on the “Last connected” row in the bottom sheet used to do nothing at all when the mock location app had been changed away — no message, no navigation; now it tells you to pick this app as the mock location app first.",
             "After pausing from the floating ball, the home status line used to keep saying “Mocking · X min” with the minutes still climbing, as if nothing had happened; now it says “Paused” up front, matching the ball and the notification. The minutes still count wall-clock time, like the notification does.",
             "Swept through the home screen once more — the three states, the bottom sheet, the last connected record, the top banners, the ball-failure banner, and the ball's paused state — and found nothing new besides the two fixes above."

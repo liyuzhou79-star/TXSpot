@@ -55,7 +55,6 @@ class MockService : Service() {
         /** Name of a single-point feed, when the UI knows one (v1.0.32 F1). */
         const val EXTRA_POINT_NAME = "point_name"
 
-        private const val CHANNEL_ID = "mocking"
         private const val NOTIFICATION_ID = 1
 
         /** True while the feed is running; the home screen reads it on return. */
@@ -1510,11 +1509,24 @@ class MockService : Service() {
 
     private fun buildNotification(): Notification {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        // New channel (v1.0.59): IMPORTANCE_DEFAULT so the
+        // icon shows in the status bar and the notification
+        // sits outside the silent section — the old LOW
+        // channel hid it after swiping the app away. The old
+        // channel cannot be re-graded in place, so it is
+        // deleted here, before the new one is created;
+        // deleting an already-deleted channel is a no-op,
+        // so doing it on every build is safe. setSound
+        // (null, null): show the icon, but never ping on
+        // the every-second updates.
+        manager.deleteNotificationChannel(FEED_CHANNEL_OLD_ID)
         val channel = NotificationChannel(
-            CHANNEL_ID,
+            FEED_CHANNEL_ID,
             getString(R.string.notification_channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        )
+            FEED_CHANNEL_IMPORTANCE
+        ).apply {
+            setSound(null, null)
+        }
         manager.createNotificationChannel(channel)
 
         val openIntent = PendingIntent.getActivity(
@@ -1552,7 +1564,7 @@ class MockService : Service() {
         } else {
             text
         }
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        return NotificationCompat.Builder(this, FEED_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentTitle(getString(R.string.notification_title))
             .setContentText(displayText)
