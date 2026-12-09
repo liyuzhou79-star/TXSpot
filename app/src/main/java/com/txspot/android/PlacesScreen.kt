@@ -128,6 +128,23 @@ fun FavoritesScreen(
         }
     }
 
+    /**
+     * Loading a saved walk replaces the draft (v1.0.53 F1):
+     * the route/marks page would show the newly loaded draft
+     * while the service keeps walking the old snapshot, so
+     * the list and the progress card would disagree. Same
+     * rule as every other draft edit with no confirm dialog:
+     * lock it while a walk is running, don't stop the walk
+     * behind the user's back.
+     */
+    fun tryLoadWalk(walk: PendingWalk) {
+        if (MockService.isRouteWalking || MockService.isMarksWalking) {
+            toast(R.string.walk_add_locked)
+        } else {
+            onLoadWalk(walk)
+        }
+    }
+
     /** Start one saved walk: mark it used, then hand it to the home screen. */
     fun startWalkConfig(config: WalkConfig) {
         val now = System.currentTimeMillis()
@@ -359,7 +376,7 @@ fun FavoritesScreen(
                                 },
                                 onStart = { runOrConfirm(config) },
                                 onLoad = {
-                                    onLoadWalk(
+                                    tryLoadWalk(
                                         PendingWalk(
                                             config.kind, config.name,
                                             config.points, config.disguise

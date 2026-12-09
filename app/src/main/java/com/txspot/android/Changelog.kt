@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.53",
+        date = "2026-12-10",
+        zh = listOf(
+            "收藏页里「载入」一条走路配置，现在走路时会先拦一下，告诉你先停掉再载入；不然路线页会显示新载入的草稿，正在走的却还是旧的那份，两边对不上。",
+            "逐页扫查了一轮：收藏页和历史记录都对了一遍——改名、置顶、删除、历史 20 条上限、收藏满 50 条、从收藏开始模拟，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Loading a saved walk from the favorites page while a walk is running now asks you to stop the walk first; otherwise the route page would show the newly loaded draft while the walk in progress is still the old one.",
+            "Went through the favorites page and history once more: rename, pin, delete, the 20-entry history cap, the 50-favorite limit, and starting a walk from a favorite all came out clean apart from the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.52",
         date = "2026-12-10",
         zh = listOf(
