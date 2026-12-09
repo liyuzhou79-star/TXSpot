@@ -71,7 +71,14 @@ data class PendingWalk(
     val kind: String, // KIND_ROUTE | KIND_MARKS
     val name: String,
     val points: List<LocationPoint>,
-    val disguise: DisguiseSettings
+    val disguise: DisguiseSettings,
+    /**
+     * The saved config this walk came from, if any
+     * (v1.0.60 F1). The home screen marks it used only
+     * once the walk really starts, after both gates pass;
+     * a load carries null and is never marked used.
+     */
+    val configId: String? = null
 )
 
 @Composable
@@ -145,15 +152,21 @@ fun FavoritesScreen(
         }
     }
 
-    /** Start one saved walk: mark it used, then hand it to the home screen. */
+    /**
+     * Start one saved walk: hand it to the home screen.
+     * The "last used" time is only written when the walk
+     * really starts (v1.0.60 F1): marking it here would
+     * also mark taps the mock-app or location gate refused
+     * and never walked. The config id rides along in the
+     * PendingWalk so MapScreen can mark it inside
+     * begin*Walk, after both gates pass.
+     */
     fun startWalkConfig(config: WalkConfig) {
-        val now = System.currentTimeMillis()
-        walkConfigs = markWalkConfigUsed(walkConfigs, config.id, now)
-        prefs.saveWalkConfigs(walkConfigs)
         onStartWalk(
             PendingWalk(
                 config.kind, config.name,
-                config.points, config.disguise
+                config.points, config.disguise,
+                configId = config.id
             )
         )
     }

@@ -115,6 +115,37 @@ class WalkConfigTest {
     }
 
     @Test
+    fun markUsed_onlyTouchesThatId_setsLastUsedAt() {
+        // v1.0.60 F1: "last used" is written only when the
+        // walk really starts — the pure half of that fix.
+        val a = newWalkConfig("a", KIND_ROUTE, threePoints, disguise, 1L)
+        val b = newWalkConfig("b", KIND_ROUTE, threePoints, disguise, 2L)
+        val marked = markWalkConfigUsed(listOf(a, b), a.id, 9_000L)
+        assertEquals(9_000L, marked[0].lastUsedAt)
+        assertEquals("a", marked[0].name)
+        assertNull(marked[1].lastUsedAt)
+        assertEquals("b", marked[1].name)
+    }
+
+    @Test
+    fun markUsed_unknownId_returnsListUnchanged() {
+        val a = newWalkConfig("a", KIND_ROUTE, threePoints, disguise, 1L)
+        val marked = markWalkConfigUsed(listOf(a), "nope", 9_000L)
+        assertEquals(listOf(a), marked)
+    }
+
+    @Test
+    fun markUsed_refreshesLastUsedAt_keepsOtherFields() {
+        val a = newWalkConfig("a", KIND_ROUTE, threePoints, disguise, 1L)
+            .copy(lastUsedAt = 5_000L, pinned = true, pinnedAtMillis = 6_000L)
+        val marked = markWalkConfigUsed(listOf(a), a.id, 9_000L)
+        assertEquals(9_000L, marked[0].lastUsedAt)
+        assertTrue(marked[0].pinned)
+        assertEquals(6_000L, marked[0].pinnedAtMillis)
+        assertEquals(1L, marked[0].createdAt)
+    }
+
+    @Test
     fun pin_roundTripKeepsPin_oldRowsDefaultUnpinned() {
         val config = newWalkConfig("上班路", KIND_MARKS, threePoints, disguise, 1000L)
             .copy(pinned = true, pinnedAtMillis = 2_000L)

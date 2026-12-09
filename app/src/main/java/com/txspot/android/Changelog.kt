@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.60",
+        date = "2026-12-10",
+        zh = listOf(
+            "收藏路线栏里点「开始走」，以前走路还没开始、「上次用过」的时间就已经刷新了——点下去先记了一次，哪怕模拟应用被改掉、定位权限被拒、根本没走起来，时间也变了；现在只在走路真正开始那一刻才记，没走起来就不记。",
+            "逐页扫查了一轮：收藏页坐标栏和路线栏、历史页、历史跟改名、备份导入覆盖、五张表解码都对了一遍，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Tapping “Start” on a saved walk in the favorites route tab used to refresh its “last used” time before the walk even began — even when the mock location app had been changed away or the location permission was refused and nothing walked; now it is only recorded the moment the walk really starts.",
+            "Swept through the favorites and history pages once more — the coordinate and route tabs, history, rename follow-through, backup import overwrite, and the five table decoders — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.59",
         date = "2026-12-10",
         zh = listOf(

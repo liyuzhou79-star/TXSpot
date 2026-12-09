@@ -135,11 +135,17 @@ import java.io.File
  * stay drawn on the map with numbered bubbles; the mark being
  * fed right now turns green.
  */
-/** A marks walk waiting on the location permission dialog. */
+/**
+ * A marks walk waiting on the location permission dialog.
+ * configId is the saved config it came from, if any
+ * (v1.0.60 F1): it is marked used only once the walk
+ * really starts, so it must survive the permission hold.
+ */
 private data class PendingMarksWalk(
     val points: List<LocationPoint>,
     val disguise: DisguiseSettings,
-    val name: String
+    val name: String,
+    val configId: String? = null
 )
 
 /** A route walk waiting on the location permission dialog. */
@@ -147,7 +153,8 @@ private data class PendingRouteWalk(
     val stops: List<LocationPoint>,
     val speedMps: Double,
     val endMode: String,
-    val name: String
+    val name: String,
+    val configId: String? = null
 )
 
 /** True when the app already holds a location permission. */
@@ -257,6 +264,7 @@ private val pendingRouteWalkSaver = Saver<PendingRouteWalk?, String>(
                 put("speedMps", it.speedMps)
                 put("endMode", it.endMode)
                 put("name", it.name)
+                it.configId?.let { id -> put("configId", id) }
             }.toString()
         }
     },
@@ -270,7 +278,8 @@ private val pendingRouteWalkSaver = Saver<PendingRouteWalk?, String>(
                 speedMps = obj.optDouble("speedMps", SPEED_WALK_MPS),
                 endMode = obj.optString("endMode")
                     .takeIf { isValidEndMode(it) } ?: END_STOP,
-                name = obj.optString("name")
+                name = obj.optString("name"),
+                configId = if (obj.has("configId")) obj.optString("configId") else null
             )
         }.getOrNull()
     }
@@ -286,6 +295,7 @@ private val pendingMarksWalkSaver = Saver<PendingMarksWalk?, String>(
                 put("points", encodeStops(it.points))
                 put("disguise", encodeDisguise(it.disguise))
                 put("name", it.name)
+                it.configId?.let { id -> put("configId", id) }
             }.toString()
         }
     },
@@ -297,7 +307,8 @@ private val pendingMarksWalkSaver = Saver<PendingMarksWalk?, String>(
             PendingMarksWalk(
                 points = points,
                 disguise = DisguiseSettings.fromJsonString(obj.optString("disguise")),
-                name = obj.optString("name")
+                name = obj.optString("name"),
+                configId = if (obj.has("configId")) obj.optString("configId") else null
             )
         }.getOrNull()
     }
@@ -1063,6 +1074,14 @@ fun MapScreen(
             prefs.autoStopAtMillis = now + prefs.defaultAutoStopMinutes * 60_000L
         }
         recordUse(request.points.first(), request.name)
+        // Only now has the walk really started (v1.0.60
+        // F1): the favorites page used to mark the config
+        // used the moment "Start" was tapped, even when the
+        // mock-app or location gate refused it and nothing
+        // walked. A draft start carries no config id.
+        request.configId?.let { id ->
+            prefs.saveWalkConfigs(markWalkConfigUsed(prefs.walkConfigs(), id, now))
+        }
         onMarksEditModeChange(false)
         if (!prefs.batteryGuideShown) {
             prefs.batteryGuideShown = true
@@ -1087,6 +1106,12 @@ fun MapScreen(
             prefs.autoStopAtMillis = now + prefs.defaultAutoStopMinutes * 60_000L
         }
         recordUse(request.stops.first(), request.name)
+        // Only now has the walk really started (v1.0.60
+        // F1): see beginMarksWalk above — a refused start
+        // must not refresh the config's "last used" time.
+        request.configId?.let { id ->
+            prefs.saveWalkConfigs(markWalkConfigUsed(prefs.walkConfigs(), id, now))
+        }
         if (!prefs.batteryGuideShown) {
             prefs.batteryGuideShown = true
             showBatteryGuide = true
@@ -1177,7 +1202,7 @@ fun MapScreen(
     }
 
     /** Start a route walk from the map, through both gates. */
-    fun startRouteWalk(stops: List<LocationPoint>, speedMps: Double, endMode: String, name: String) {
+    fun startRouteWalk(stops: List<LocationPoint>, speedMps: Double, endMode: String, name: String, configId: String? = null) {
         if (stops.size < MIN_ROUTE_STOPS) {
             toast(R.string.route_need_two_stops)
             return
@@ -1192,11 +1217,11 @@ fun MapScreen(
             return
         }
         if (!hasLocationPermission(context)) {
-            pendingRouteWalk = PendingRouteWalk(stops, speedMps, endMode, name)
+            pendingRouteWalk = PendingRouteWalk(stops, speedMps, endMode, name, configId)
             permissionLauncher.launch(locationPermissions())
             return
         }
-        beginRouteWalk(PendingRouteWalk(stops, speedMps, endMode, name))
+        beginRouteWalk(PendingRouteWalk(stops, speedMps, endMode, name, configId))
     }
 
     fun startMocking(mockPoint: LocationPoint = point, name: String? = null) {
@@ -1226,7 +1251,7 @@ fun MapScreen(
     }
 
     /** Start a marks walk from the map, through both gates. */
-    fun startMarksWalk(points: List<LocationPoint>, disguise: DisguiseSettings, name: String) {
+    fun startMarksWalk(points: List<LocationPoint>, disguise: DisguiseSettings, name: String, configId: String? = null) {
         if (points.isEmpty()) {
             toast(R.string.marks_need_one)
             return
@@ -1241,11 +1266,11 @@ fun MapScreen(
             return
         }
         if (!hasLocationPermission(context)) {
-            pendingMarksWalk = PendingMarksWalk(points, disguise, name)
+            pendingMarksWalk = PendingMarksWalk(points, disguise, name, configId)
             permissionLauncher.launch(locationPermissions())
             return
         }
-        beginMarksWalk(PendingMarksWalk(points, disguise, name))
+        beginMarksWalk(PendingMarksWalk(points, disguise, name, configId))
     }
 
     // Restart the last connected record (v1.0.32 F1):
@@ -1376,10 +1401,10 @@ fun MapScreen(
             if (walk.kind == KIND_ROUTE) {
                 startRouteWalk(
                     walk.points, walk.disguise.speedMps,
-                    walk.disguise.endMode, walk.name
+                    walk.disguise.endMode, walk.name, walk.configId
                 )
             } else {
-                startMarksWalk(walk.points, walk.disguise, walk.name)
+                startMarksWalk(walk.points, walk.disguise, walk.name, walk.configId)
             }
             onPendingWalkConsumed()
         }
