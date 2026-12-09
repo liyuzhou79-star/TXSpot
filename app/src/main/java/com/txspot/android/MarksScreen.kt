@@ -213,6 +213,11 @@ fun MarksScreen(
     // rotation (v1.0.37 F1): the dialog used to vanish
     // mid-confirm.
     var showInterruptConfirm by rememberSaveable { mutableStateOf(false) }
+    // The one-time battery-whitelist hint (v1.0.77 F4):
+    // the map shows it on the first start, and this page
+    // never did — a first start from here skipped it
+    // for good. Same shape as MapScreen.
+    var showBatteryGuide by rememberSaveable { mutableStateOf(false) }
     var mockSelected by remember { mutableStateOf(MockManager.isMockAppSelected(context)) }
     // Re-read the mock-app switch on every resume
     // (v1.0.23 F3): the old code only read it once in
@@ -258,6 +263,17 @@ fun MarksScreen(
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
     }
 
+    /** Remember a point the user actually used, newest first (v1.0.77 F1): the same local fun as MapScreen's — the map's start paths all record the first point to history, and this page's start never did. */
+    fun recordUse(usedPoint: LocationPoint, name: String?) {
+        val now = System.currentTimeMillis()
+        val entry = newSavedPlace(
+            name ?: formatPoint(usedPoint),
+            usedPoint,
+            now
+        ).copy(lastUsedAt = now)
+        prefs.saveHistory(recordHistory(prefs.history(), entry, now))
+    }
+
     fun toastText(text: String) {
         Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     }
@@ -276,10 +292,32 @@ fun MarksScreen(
     // it, and a local fun cannot be seen from a val declared
     // before it.
     fun beginMarksWalk(request: MarksWalkRequest) {
+        val now = System.currentTimeMillis()
+        // The default auto-stop (v1.0.77 F2): the map's
+        // start paths apply the setting's default length
+        // here; this page never did, so a walk started
+        // here ran until stopped by hand. A per-session
+        // auto-stop already set is left alone — only the
+        // default is filled in. The service only drops an
+        // already-past time, it never adds the default.
+        prefs.autoStopAtMillis = sanitizeAutoStopMillis(prefs.autoStopAtMillis, now)
+        if (prefs.autoStopAtMillis == 0L && prefs.defaultAutoStopMinutes > 0) {
+            prefs.autoStopAtMillis = now + prefs.defaultAutoStopMinutes * 60_000L
+        }
         MockService.startMarks(
             context, request.templateId, request.name,
             request.points, request.disguise
         )
+        // History (v1.0.77 F1): the map's start paths
+        // record the first point; this page never did.
+        recordUse(request.points.first(), request.name)
+        // First successful start: point at the battery
+        // whitelist once (v1.0.77 F4), same as the map —
+        // this page never showed the hint.
+        if (!prefs.batteryGuideShown) {
+            prefs.batteryGuideShown = true
+            showBatteryGuide = true
+        }
         toast(R.string.marks_started)
     }
 
@@ -300,6 +338,12 @@ fun MarksScreen(
 
     fun startMarksWalk(request: MarksWalkRequest) {
         if (!mockSelected) {
+            // Audit (v1.0.77 F5): the map's start paths
+            // record a refused start; this page only
+            // toasted, so the audit stats missed it.
+            prefs.recordPermissionGateEvent(
+                AUDIT_GATE_MOCK_MISSING, AUDIT_TRIGGER_START
+            )
             toast(R.string.route_need_mock_app)
             onBack()
             return
@@ -833,6 +877,36 @@ fun MarksScreen(
             dismissButton = {
                 TextButton(onClick = { showInterruptConfirm = false }) {
                     Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    // The one-time battery-whitelist hint (v1.0.77 F4):
+    // same dialog as the map's — this page never showed
+    // it, so a first start from here skipped it for good.
+    if (showBatteryGuide) {
+        AlertDialog(
+            onDismissRequest = { showBatteryGuide = false },
+            title = { Text(stringResource(R.string.background_guide_title)) },
+            text = { Text(stringResource(R.string.background_guide_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBatteryGuide = false
+                    try {
+                        context.startActivity(batteryWhitelistIntent(context))
+                    } catch (_: Exception) {
+                        // A button that does nothing and says
+                        // nothing looks broken (v1.0.15 F2).
+                        toast(R.string.open_settings_failed)
+                    }
+                }) {
+                    Text(stringResource(R.string.background_guide_open))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatteryGuide = false }) {
+                    Text(stringResource(R.string.background_guide_later))
                 }
             }
         )

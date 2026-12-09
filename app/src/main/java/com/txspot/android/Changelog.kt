@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.77",
+        date = "2026-12-10",
+        zh = listOf(
+            "从标点页、路线页开始走路，历史里查不到这次使用，设置里的「默认自动停止」也不起作用：同一趟从地图开始就都正常；现在两页开始走路也会记进历史、到时间自动停。",
+            "第一次从标点页、路线页开始走路，不会弹出电池白名单提醒；模拟应用没选上时，审计页的使用统计里也少记一次被拦；现在都和地图页一致了。",
+            "逐页扫查了一轮：标点页与草稿标点——标点列表、删除／上移／下移、清除上一个／全部清除、走路时锁住，除了上面这几处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Starting a walk from the marks or route page left no trace in History and ignored the default auto-stop length, while the same walk started from the map recorded both; both pages now record the walk and stop on time.",
+            "A first start from the marks or route page never showed the battery whitelist hint, and a refused start there never reached the audit stats; both now match the map.",
+            "Swept through the marks page and draft marks once more — the marks list, delete / move up / move down, clearing the last mark or all of them, and the walking lock — and found nothing new besides the fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.76",
         date = "2026-12-10",
         zh = listOf(
