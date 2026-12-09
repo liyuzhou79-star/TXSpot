@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.65",
+        date = "2026-12-10",
+        zh = listOf(
+            "伪装页里自定义速度和每点停留是先输字、再按确认，输好字没按确认就转一下手机，输的字以前会被清空、胶囊还跳回原来的速度；现在输到一半的字和红字提示转屏后都留着，按确认才生效。",
+            "逐页扫查了一轮：设置页语言、图层、模拟、定时、后台常驻、伪装、离线、保护、关于、备份、更新记录，转屏后状态都对了一遍，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "On the disguise page, custom speed and per-stop dwell are typed first and applied on confirm — rotating the phone before confirming used to wipe the typed text and flip the capsule back to the old speed; now the half-typed text and its error hint survive the turn, and nothing applies until confirm is tapped.",
+            "Swept through every settings sub-page once more — language, map layer, mocking, timers, background keep-alive, disguise, offline maps, protection, about, backup, and the changelog — checking each one keeps its state across a rotation, and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.64",
         date = "2026-12-10",
         zh = listOf(

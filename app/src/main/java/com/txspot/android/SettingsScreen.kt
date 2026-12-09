@@ -303,6 +303,39 @@ fun SettingsScreen(
         mutableStateOf(if (disguiseDwellIndex == 4) disguise.dwellSeconds.toString() else "")
     }
     var disguiseCustomDwellError by rememberSaveable { mutableStateOf(false) }
+
+    /**
+     * Re-derive the speed / dwell capsule indices and the
+     * custom input boxes from an applied disguise
+     * (v1.0.65 F1): the two custom boxes are typed first
+     * and only written on confirm, so their index + text
+     * + error live in saveable state — and must only be
+     * re-derived when the applied disguise really
+     * changed, never as a side effect of a rotation or
+     * a sub-page switch.
+     */
+    fun syncDisguiseIndices(next: DisguiseSettings) {
+        disguiseSpeedIndex = when (next.speedMps) {
+            SPEED_WALK_MPS -> 0
+            SPEED_BIKE_MPS -> 1
+            SPEED_CAR_MPS -> 2
+            else -> 3
+        }
+        disguiseCustomSpeedText =
+            if (disguiseSpeedIndex == 3) next.speedMps.toString() else ""
+        disguiseCustomSpeedError = false
+        disguiseDwellIndex = when (next.dwellSeconds) {
+            0 -> 0
+            5 -> 1
+            10 -> 2
+            30 -> 3
+            else -> 4
+        }
+        disguiseCustomDwellText =
+            if (disguiseDwellIndex == 4) next.dwellSeconds.toString() else ""
+        disguiseCustomDwellError = false
+    }
+
     var cacheMb by remember { mutableStateOf(formatCacheMb(0)) }
     // Offline packs: how much is downloaded in total.
     var offlineSummary by remember {
@@ -379,30 +412,23 @@ fun SettingsScreen(
         overlayGranted = canDrawOverlays(context)
         floatBallEnabled = prefs.floatBallEnabled
         ballError = prefs.floatBallLastError
-        disguise = prefs.disguiseSettings()
         // The speed / dwell capsules keep their own index
         // state: re-derive it from the reloaded disguise, or
         // the capsules show the old selection after the marks
-        // page changed the same knobs.
-        disguiseSpeedIndex = when (disguise.speedMps) {
-            SPEED_WALK_MPS -> 0
-            SPEED_BIKE_MPS -> 1
-            SPEED_CAR_MPS -> 2
-            else -> 3
+        // page changed the same knobs. But only when the
+        // reloaded disguise actually changed (v1.0.65 F1):
+        // this effect also re-runs on a rotation and on
+        // every sub-page switch, and an unconditional
+        // re-derive wiped a custom speed / dwell the user
+        // had typed but not confirmed yet — the saveable
+        // text survived the turn, then the effect
+        // overwrote it with the old applied value and
+        // flipped the capsule back.
+        val freshDisguise = prefs.disguiseSettings()
+        if (freshDisguise != disguise) {
+            disguise = freshDisguise
+            syncDisguiseIndices(freshDisguise)
         }
-        disguiseCustomSpeedText =
-            if (disguiseSpeedIndex == 3) disguise.speedMps.toString() else ""
-        disguiseCustomSpeedError = false
-        disguiseDwellIndex = when (disguise.dwellSeconds) {
-            0 -> 0
-            5 -> 1
-            10 -> 2
-            30 -> 3
-            else -> 4
-        }
-        disguiseCustomDwellText =
-            if (disguiseDwellIndex == 4) disguise.dwellSeconds.toString() else ""
-        disguiseCustomDwellError = false
     }
 
     // The ball can fail while this page is already open
@@ -568,7 +594,14 @@ fun SettingsScreen(
         hapticsEnabled = prefs.hapticsEnabled
         defaultAutoStop = prefs.defaultAutoStopMinutes
         autoResume = prefs.autoResumeOnBoot
-        disguise = prefs.disguiseSettings()
+        // An imported backup can carry a different
+        // disguise (v1.0.65 F1): the effect above no
+        // longer re-derives unconditionally, so sync the
+        // capsule indices here, or the disguise page
+        // would keep showing the pre-import selection.
+        val importedDisguise = prefs.disguiseSettings()
+        disguise = importedDisguise
+        syncDisguiseIndices(importedDisguise)
         // The tile swap (if any) is still moving in the
         // background: refresh the cache size async instead
         // of scanning the whole tree on the main thread
