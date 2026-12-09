@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.66",
+        date = "2026-12-10",
+        zh = listOf(
+            "路线页里自定义速度输好开始走、或者保存成配置之后，草稿以前还是记着旧的速度，下次进来得重输一遍；现在开始走、保存的那一刻草稿就记住这个自定义速度，和标点页一样。",
+            "逐页扫查了一轮：全 App 每一个开关和胶囊——语言、图层、模拟间隔、定时、精确闹钟、省电白名单、悬浮窗、悬浮球、伪装、震动、应用锁、指纹、自动上锁、禁截屏、截屏提醒、模拟应用——点下去当场生效、状态和实际行为一致、重启后还在，除了上面这一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "On the route page, starting a walk or saving a config with a custom speed used to leave the draft remembering the old speed, so the custom value had to be typed again next time; now the draft remembers the custom speed the moment it is used, the same as the marks page.",
+            "Swept through every switch and capsule in the app once more — language, map layer, mock interval, timers, exact alarms, battery whitelist, overlay, the floating ball, disguise, haptics, the app lock, fingerprint, auto-lock, screenshot blocking, the screen-watch reminder, and the mock app — each one applies at once, matches what it actually does, and survives a restart, and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.65",
         date = "2026-12-10",
         zh = listOf(

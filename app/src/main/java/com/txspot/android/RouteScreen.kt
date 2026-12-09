@@ -319,6 +319,17 @@ fun RouteScreen(
             customSpeedError = true
             return
         }
+        // A typed custom speed counts as the draft speed
+        // once it is actually used (v1.0.66 F1): the preset
+        // capsules write prefs at once, but the custom box
+        // only fed currentSpeedMps — so a walk started at
+        // 45 came back to the old preset next time the page
+        // opened. Same shape as the marks page, which
+        // writes the custom speed back on start / save.
+        if (speedIndex == 3) {
+            speedMps = speed
+            prefs.draftSpeedMps = speed
+        }
         startRouteWalk(
             RouteWalkRequest(
                 routeId = "draft",
@@ -350,6 +361,13 @@ fun RouteScreen(
         if (speed <= 0) {
             customSpeedError = true
             return
+        }
+        // Same write-back as starting (v1.0.66 F1): a
+        // config saved at a custom speed must leave the
+        // draft remembering it too, not the old preset.
+        if (speedIndex == 3) {
+            speedMps = speed
+            prefs.draftSpeedMps = speed
         }
         val config = newWalkConfig(
             name, KIND_ROUTE, draftStops,
