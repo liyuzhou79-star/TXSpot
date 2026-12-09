@@ -416,6 +416,11 @@ fun FavoritesScreen(
             onConfirm = { name ->
                 favorites = renameFavorite(favorites, place.id, name)
                 prefs.saveFavorites(favorites)
+                // The history row at the same place follows
+                // the new name too (v1.0.79 F1): v1.0.48 F1
+                // only made the *next* use follow it, so the
+                // old name sat in history until then.
+                prefs.saveHistory(renameHistoryPlace(prefs.history(), place.point, name))
                 renamingId = null
                 toast(R.string.name_saved)
             }

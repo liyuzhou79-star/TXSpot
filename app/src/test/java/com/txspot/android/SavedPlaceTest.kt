@@ -114,6 +114,39 @@ class SavedPlaceTest {
     }
 
     @Test
+    fun `renaming a favorite renames the history row at the same place`() {
+        val history = listOf(
+            place("家", 39.9042, 116.4074),
+            place("公司", 31.2304, 121.4737)
+        )
+        val renamed = renameHistoryPlace(
+            history, LocationPoint(39.9042, 116.4074), "新家"
+        )
+        assertEquals("新家", renamed[0].name)
+        assertEquals("公司", renamed[1].name)
+        // The row keeps its id and time: only the name moves.
+        assertEquals("id-家", renamed[0].id)
+    }
+
+    @Test
+    fun `renaming a favorite with no history row changes nothing`() {
+        val history = listOf(place("公司", 31.2304, 121.4737))
+        val renamed = renameHistoryPlace(
+            history, LocationPoint(39.9042, 116.4074), "新家"
+        )
+        assertEquals(listOf("公司"), renamed.map { it.name })
+    }
+
+    @Test
+    fun `renaming a favorite replaces a coordinate label in history`() {
+        val history = listOf(place("39.904200, 116.407400", 39.9042, 116.4074))
+        val renamed = renameHistoryPlace(
+            history, LocationPoint(39.9042, 116.4074), "家"
+        )
+        assertEquals("家", renamed[0].name)
+    }
+
+    @Test
     fun `pin sorts to the front in pin order, unpin returns to the original spot`() {
         val list = listOf(place("a", 1.0, 1.0), place("b", 2.0, 2.0), place("c", 3.0, 3.0))
         assertEquals(listOf("a", "b", "c"), sortFavoritesByPin(list).map { it.name })

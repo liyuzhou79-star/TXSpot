@@ -112,6 +112,25 @@ fun renameFavorite(favorites: List<SavedPlace>, id: String, newName: String): Li
     favorites.map { if (it.id == id) it.copy(name = newName) else it }
 
 /**
+ * A favorite renamed from "家" to "公司" renames the
+ * history row at the same place too (v1.0.79 F1).
+ * v1.0.48 F1 only made the *next* use follow the new
+ * name, so a renamed favorite kept showing its old name
+ * in history until it was used again — and using it from
+ * the history row fed the old name straight back. At
+ * most one row matches: history dedups by place. The new
+ * name is the user's own word for the point, so it
+ * replaces whatever the row said before — a good name
+ * or a coordinate label alike.
+ */
+fun renameHistoryPlace(
+    history: List<SavedPlace>,
+    point: LocationPoint,
+    newName: String
+): List<SavedPlace> =
+    history.map { if (samePlace(it.point, point)) it.copy(name = newName) else it }
+
+/**
  * Pin or unpin one favorite (v1.0.9 F13). Unpinning
  * clears the pin time, so the row falls back to its
  * original spot in the list.

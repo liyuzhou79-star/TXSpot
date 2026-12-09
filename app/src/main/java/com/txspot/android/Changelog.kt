@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.79",
+        date = "2026-12-10",
+        zh = listOf(
+            "收藏里的点改了名字，历史里还留着旧名字，不用一次就一直是旧的；现在改名时历史里同一地点的那行也跟着改名。",
+            "定时到了自动开始模拟，历史里查不到这次使用；现在定时开火也会记进历史，每天定时用的点每天都在历史最前面。",
+            "逐页扫查了一轮：收藏与历史——收藏改名、置顶、删除、搜索、载入、开始走，历史记录与「上次用过」，模板与备份合并，除了上面这两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Renaming a favorite left the old name in History until the place was used again; renaming now renames the history row at the same place too.",
+            "A timer firing never left a trace in History, even though it starts a feed every day; timer starts are now recorded just like manual starts.",
+            "Swept through favorites and history once more — renaming, pinning, deleting, searching, loading, and starting walks, history rows and \"last used\" times, templates, and backup merging — and found nothing new besides the two fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.78",
         date = "2026-12-10",
         zh = listOf(

@@ -323,6 +323,20 @@ class TimerReceiver : BroadcastReceiver() {
                             prefs.defaultAutoStopMinutes * 60_000L
                     }
                     MockService.start(context, timer.point, name = timer.name)
+                    // History (v1.0.79 F2): every manual start
+                    // records the point it fed, but a timer
+                    // firing never did — the most regular use
+                    // of all never showed up in history. Same
+                    // shape as the map's recordUse: the
+                    // timer's name is never blank (a blank
+                    // name is stored as the coordinates), and
+                    // recordHistory's coordinate guard still
+                    // keeps a good name when the timer name
+                    // is only the coordinates.
+                    val now = System.currentTimeMillis()
+                    val entry = newSavedPlace(timer.name, timer.point, now)
+                        .copy(lastUsedAt = now)
+                    prefs.saveHistory(recordHistory(prefs.history(), entry, now))
                     postTimerNotification(
                         context,
                         context.getString(R.string.timer_fired_start_title),
