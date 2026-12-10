@@ -465,6 +465,18 @@ fun offlineDownloadFinalStatus(
     else OfflinePackageStatus.DOWNLOADED
 
 /**
+ * Row to write when a re-download is cancelled while the
+ * pre-download purge was running (v1.1.1 F1): the purge
+ * already dropped tiles, so the row must not stay
+ * DOWNLOADED — but the tiles that survive are still the
+ * previous download's, so keep its progress instead of
+ * zeroing it. Null when there was no previous row.
+ * Pure, unit-tested.
+ */
+fun offlineCancelledPurgeRow(existing: OfflinePackageState?): OfflinePackageState? =
+    existing?.copy(status = OfflinePackageStatus.FAILED)
+
+/**
  * Custom region snapshot JSON (v1.0.47 F3): the same
  * [{"lat":..,"lon":..}] shape Prefs stores the
  * hand-drawn region in, so a delete can remove exactly

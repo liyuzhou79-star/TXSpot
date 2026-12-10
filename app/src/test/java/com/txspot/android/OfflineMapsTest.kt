@@ -517,4 +517,39 @@ class OfflineMapsTest {
             offlineAllLayers(states)
         )
     }
+
+    // Cancelled while the pre-download purge was running
+    // (v1.1.1 F1): the row keeps the previous download's
+    // progress and is marked failed — never zeroed, never
+    // left claiming DOWNLOADED while the purge already
+    // dropped tiles.
+
+    @Test
+    fun cancelledPurgeRowKeepsDownloadedProgress() {
+        val kept = offlineCancelledPurgeRow(
+            row("asia", OfflinePackageStatus.DOWNLOADED)
+                .copy(layers = "standard,satellite", region = "[]")
+        )!!
+        assertEquals(OfflinePackageStatus.FAILED, kept.status)
+        assertEquals(10L, kept.downloadedTiles)
+        assertEquals(20L, kept.totalTiles)
+        assertEquals(30L, kept.downloadedBytes)
+        assertEquals("MEDIUM", kept.level)
+        assertEquals("standard,satellite", kept.layers)
+        assertEquals("[]", kept.region)
+    }
+
+    @Test
+    fun cancelledPurgeRowKeepsPartialProgress() {
+        val kept = offlineCancelledPurgeRow(
+            row("asia", OfflinePackageStatus.FAILED)
+        )!!
+        assertEquals(OfflinePackageStatus.FAILED, kept.status)
+        assertEquals(10L, kept.downloadedTiles)
+    }
+
+    @Test
+    fun cancelledPurgeRowWithoutPreviousRowIsNull() {
+        assertEquals(null, offlineCancelledPurgeRow(null))
+    }
 }

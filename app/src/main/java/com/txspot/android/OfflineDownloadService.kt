@@ -433,6 +433,12 @@ class OfflineDownloadService : Service() {
             // tiles are untouched, and an upgrade or a
             // same-level re-download purges nothing.
             val existingRow = prefs.offlineStates().firstOrNull { it.id == id }
+            // Whether the pre-download purge below actually
+            // started deleting tiles (v1.1.1 F1): only then
+            // does a cancel need to rewrite the row — a
+            // cancel during the enumeration leaves the old
+            // row accurate, so it stays untouched.
+            var purging = false
             val surplusRange = offlineSurplusZoomRange(
                 existingRow?.level ?: "", level
             )
@@ -441,6 +447,7 @@ class OfflineDownloadService : Service() {
                     this, id, surplusRange.first, surplusRange.last, customPoints
                 )
                 val oldLayers = offlineLayersSet(existingRow?.layers ?: "")
+                purging = true
                 for (layer in oldLayers) {
                     if (cancelled.get()) break
                     val manager = offlineCacheManager(this, tileSourceForLayer(layer))
@@ -495,6 +502,7 @@ class OfflineDownloadService : Service() {
                     oldLayers,
                     layers
                 )
+                if (stale.isNotEmpty()) purging = true
                 for ((layer, indices) in stale) {
                     if (cancelled.get()) break
                     val manager = offlineCacheManager(this, tileSourceForLayer(layer))
@@ -506,6 +514,32 @@ class OfflineDownloadService : Service() {
                         }
                     }
                 }
+            }
+            // Cancelled while the pre-download purge was
+            // running (v1.1.1 F1): the row still describes
+            // the previous download — a DOWNLOADING row at
+            // 0 here would wipe its finished progress
+            // while the tiles are still on disk, and the
+            // workers would exit at once and land the row
+            // as FAILED with 0 tiles. Keep the previous
+            // progress and mark the row failed instead, so
+            // the row never claims DOWNLOADED while the
+            // purge already dropped tiles, and the next tap
+            // resumes from the tiles that are there. When
+            // the purge never deleted anything (cancelled
+            // during the enumeration), leave the row alone.
+            if (cancelled.get()) {
+                if (purging) {
+                    offlineCancelledPurgeRow(existingRow)?.let { row ->
+                        setState(
+                            prefs, id, row.status, row.level,
+                            row.downloadedTiles, row.totalTiles,
+                            row.downloadedBytes,
+                            offlineLayersSet(row.layers), row.region
+                        )
+                    }
+                }
+                break
             }
             // One job per (tile, layer): the two workers
             // pull from the same atomic counter.

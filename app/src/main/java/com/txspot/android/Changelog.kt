@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.1",
+        date = "2026-12-10",
+        zh = listOf(
+            "重下离线地图时在通知栏点取消，行不会再被清零：以前重下开始前要先清掉多余的瓦片，取消正好落在这个时候，行会从「已下载」变成「下载失败 0 张」，瓦片明明还在盘上，现在行会留着原来那份进度、显示「部分下载」，再点一次下载就能断点续下。",
+            "逐页扫查了一轮：离线地图——下载／删除／清缓存／换缓存／自定义区域／图层，除了上面一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Cancelling a re-download from the notification no longer zeroes the row: the re-download first clears surplus tiles, and a cancel landing in that window used to turn a finished pack into \"failed, 0 tiles\" while the tiles were still on disk — now the row keeps its previous progress and shows as partially downloaded, so one more tap resumes it.",
+            "Swept through offline maps once more — downloading, deleting, clearing the cache, swapping the cache, the hand-drawn custom region, and layers — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.0",
         date = "2026-12-10",
         zh = listOf(
