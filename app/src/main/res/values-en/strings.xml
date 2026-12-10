@@ -347,6 +347,7 @@
     <string name="backup_import_failed">Could not import the map tiles — your downloaded maps are untouched</string>
     <string name="backup_import_tiles_busy">A map pack is downloading or being deleted — the tiles were not imported this time</string>
     <string name="backup_export_tiles_busy">The map cache is busy right now, so the tiles were left out of this backup</string>
+    <string name="backup_import_busy">An import is already running — try again in a moment</string>
     <string name="settings_haptics_test">Test vibration</string>
     <string name="settings_haptics_test_summary">Tap to buzz twice and check vibration works</string>
     <string name="haptics_tested">Buzzed twice — did you feel it?</string>

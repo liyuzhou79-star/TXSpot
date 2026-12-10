@@ -106,6 +106,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 fun osmdroidCacheDir(context: Context): File = File(context.filesDir, "osmdroid")
 
@@ -380,6 +381,15 @@ fun SettingsScreen(
     // confirming the import brought the data but silently
     // skipped the tiles.
     var pendingTilesPath by rememberSaveable { mutableStateOf<String?>(null) }
+    // One import at a time (v1.1.30 F1): two overlapping
+    // imports each stage tiles in their own dir (v1.1.11
+    // F2), then both write pendingTilesPath / pendingImport
+    // / backupConflicts on Main — the second overwrites
+    // the first, whose data is silently dropped and whose
+    // staged dir is never deleted. A plain AtomicBoolean,
+    // not saveable state: a rotation mid-import must not
+    // resurrect a stale "running" flag.
+    val importInFlight = remember { AtomicBoolean(false) }
     val ioScope = rememberCoroutineScope()
 
     /**
@@ -721,6 +731,15 @@ fun SettingsScreen(
 
     /** Read a backup zip: data first, then tiles if the zip carries any. */
     fun importBackup(uri: Uri) {
+        // One import at a time (v1.1.30 F1): this runs on
+        // Main from the picker callback, so the
+        // compareAndSet is the gate — a second tap while
+        // the first import is still reading the zip only
+        // gets a toast, never a second import.
+        if (!importInFlight.compareAndSet(false, true)) {
+            toast(R.string.backup_import_busy)
+            return
+        }
         ioScope.launch(Dispatchers.IO) {
             // Tiles are only staged in a temp dir here; they
             // move into the live cache in applyImport, after
@@ -777,7 +796,7 @@ fun SettingsScreen(
                     toast(R.string.backup_bad_file)
                 }
             }
-        }
+        }.invokeOnCompletion { importInFlight.set(false) }
     }
 
     /** Write the backup zip to the document the user picked. */

@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.30",
+        date = "2026-12-10",
+        zh = listOf(
+            "备份与恢复又查了一遍：导出与导入、备份合并、瓦片备份互斥、同名覆盖、坏行跳过，都逐项对过了；还修了一个小问题——短时间内连点两次导入，第二路会悄悄盖掉第一路、落下一个没人清理的临时目录，现在一次只导一路，正在导时再点会先提示等一下。"
+        ),
+        en = listOf(
+            "Checked backup and restore once more — exporting and importing, merging backups, tile backup exclusivity, same-name overwrites, and skipping broken rows — and fixed a small issue: tapping import twice in a row used to let the second import silently replace the first and leave behind an orphaned temp folder, so now only one import runs at a time and a second tap just asks you to wait a moment."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.29",
         date = "2026-12-10",
         zh = listOf(

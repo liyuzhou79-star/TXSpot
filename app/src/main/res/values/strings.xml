@@ -347,6 +347,7 @@
     <string name="backup_import_failed">导入地图失败，已保留原来的离线地图</string>
     <string name="backup_import_tiles_busy">正有地图包在下载或删除，瓦片这次没有导进来</string>
     <string name="backup_export_tiles_busy">地图缓存正忙，瓦片这次没有导出去</string>
+    <string name="backup_import_busy">正在导入，请稍后再试</string>
     <string name="settings_haptics_test">测试震动</string>
     <string name="settings_haptics_test_summary">点一下震两下，看看手机震动通不通</string>
     <string name="haptics_tested">震了两下，感觉到了吗</string>
