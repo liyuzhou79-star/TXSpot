@@ -12,15 +12,15 @@ android {
         applicationId = "com.txspot.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 149
-        versionName = "1.1.40"
+        versionCode = 150
+        versionName = "1.1.41"
         // v1.1.40: thirteen languages ship now; only these
         // are packaged, the rest are stripped by aapt.
         // Region variants must be listed explicitly:
         // resConfigs("zh") alone does NOT keep zh-rCN
         // or zh-rTW — the first 1.1.39 build shipped
         // without any Chinese region resources.
-        resConfigs("en", "zh", "zh-rCN", "zh-rTW", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi", "it")
+        resConfigs("en", "zh", "zh-rCN", "zh-rTW", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi", "it", "nl", "pl", "tr", "vi", "in")
     }
 
     // Pinned signing for every build: the keystore committed at

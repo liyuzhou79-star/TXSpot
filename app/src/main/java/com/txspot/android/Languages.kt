@@ -1,7 +1,8 @@
 package com.txspot.android
 
 /**
- * The app's languages (v1.1.40: second batch of six added).
+ * The app's languages (v1.1.41: third batch of five added —
+ * all eighteen languages shipped).
  * Pure Kotlin: no Android imports, so the local test runner
  * can compile it.
  *
@@ -35,7 +36,12 @@ val APP_LANGUAGES: List<AppLanguage> = listOf(
     AppLanguage("ru", "Русский"),
     AppLanguage("ar", "العربية"),
     AppLanguage("hi", "हिन्दी"),
-    AppLanguage("it", "Italiano")
+    AppLanguage("it", "Italiano"),
+    AppLanguage("nl", "Nederlands"),
+    AppLanguage("pl", "Polski"),
+    AppLanguage("tr", "Türkçe"),
+    AppLanguage("vi", "Tiếng Việt"),
+    AppLanguage("in", "Bahasa Indonesia")
 )
 
 /**

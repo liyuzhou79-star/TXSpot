@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.41",
+        date = "2026-12-11",
+        zh = listOf(
+            "语言齐了：最后五种语言也来了——荷兰语、波兰语、土耳其语、越南语、印尼语，设置里的语言列表现在一共十八门；不管你用哪种语言打开，首页、地图、定时、离线地图这些地方都已经是你的语言了。"
+        ),
+        en = listOf(
+            "The language set is now complete: the last five arrived — Dutch, Polish, Turkish, Vietnamese and Indonesian — so the Language list in Settings now holds eighteen. Whichever one you pick, the home screen, the map, timers and offline maps all speak it."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.40",
         date = "2026-12-11",
         zh = listOf(
