@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.37",
+        date = "2026-12-11",
+        zh = listOf(
+            "首页底部那排按钮收小了：「收藏这个地点」不再折成两行，收藏、历史、定时、路线、多标点、定时停六个按钮也都改小了一圈，卡片看着清爽多了；长按地图移图钉、长按加标点时手机会轻轻震一下，震动开关关了就不震。"
+        ),
+        en = listOf(
+            "Tidied up the buttons on the home card: \"Save this place\" no longer wraps onto two lines, and the six shortcut buttons — Favorites, History, Timers, Route, Marks, Auto-stop — are all a little smaller, so the card feels lighter; long-pressing the map to move the pin or add a mark now gives a short buzz, which stays off when the haptics switch is off."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.36",
         date = "2026-12-10",
         zh = listOf(

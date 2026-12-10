@@ -29,6 +29,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,6 +67,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1723,6 +1725,7 @@ fun MapScreen(
                                 } else {
                                     draftStops = updated
                                     prefs.saveDraftRoute(updated)
+                                    hapticLongPress(ctx)
                                 }
                             } else if (marksEditMode) {
                                 // Marking points: a long-press
@@ -1741,9 +1744,11 @@ fun MapScreen(
                                 } else {
                                     draftMarks = updated
                                     prefs.saveDraftMarks(updated)
+                                    hapticLongPress(ctx)
                                 }
                             } else {
                                 moveMarkerTo(LocationPoint(p.latitude, p.longitude), false)
+                                hapticLongPress(ctx)
                             }
                             return true
                         }
@@ -2857,7 +2862,10 @@ fun MapScreen(
 
 /**
  * One cell of the bottom-sheet shortcut grid: icon over a
- * two-line label, so the text is never cut to "…".
+ * two-line label, so the text is never cut to "…". Kept
+ * compact on purpose (v1.1.37): a 20dp icon, 2dp gaps and
+ * 4dp vertical content padding bring the cell to about
+ * 50dp tall, still above the 40dp minimum touch height.
  */
 @Composable
 private fun ShortcutButton(
@@ -2868,19 +2876,20 @@ private fun ShortcutButton(
 ) {
     PressOutlinedButton(
         onClick = onClick,
-        modifier = modifier
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(vertical = 4.dp)
+            modifier = Modifier.padding(vertical = 2.dp)
         ) {
-            Icon(icon, contentDescription = null)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
     }
@@ -3184,33 +3193,44 @@ private fun HomeBottomExpanded(
         ) {
             PressOutlinedButton(
                 onClick = onCoordinateDialog,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 12.dp)
             ) {
-                Icon(Icons.Filled.LocationOn, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
+                Icon(
+                    Icons.Filled.LocationOn,
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.IconSize)
+                )
+                Spacer(Modifier.width(6.dp))
                 Text(
                     stringResource(R.string.input_coordinates),
-                    maxLines = 2
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             PressOutlinedButton(
                 onClick = onToggleFavorite,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 12.dp)
             ) {
                 Icon(
                     if (marksWalking || routeWalking) Icons.Filled.Route
                     else if (currentFavorite != null) Icons.Filled.Star
                     else Icons.Filled.StarBorder,
-                    contentDescription = null
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.IconSize)
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     stringResource(
                         if (marksWalking || routeWalking) R.string.fav_save_walk
                         else if (currentFavorite != null) R.string.fav_saved_label
                         else R.string.fav_save_point
                     ),
-                    maxLines = 2
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

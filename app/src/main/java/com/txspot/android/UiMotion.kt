@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -57,6 +59,18 @@ fun hapticClick(context: Context) {
 fun hapticHeavy(context: Context) {
     if (!Prefs(context).hapticsEnabled) return
     vibrateHeavy(context)
+}
+
+/**
+ * Long-press feedback: a 50 ms pulse, the long-press
+ * standard feel (the HapticFeedbackConstants.LONG_PRESS
+ * short buzz), between the 30 ms tap and the 70 ms
+ * start/stop buzz so the three are tellable apart.
+ * Follows the Settings haptics switch like the others.
+ */
+fun hapticLongPress(context: Context) {
+    if (!Prefs(context).hapticsEnabled) return
+    vibrateLongPress(context)
 }
 
 /**
@@ -158,6 +172,18 @@ private fun vibrateHeavy(context: Context) {
     }
 }
 
+/** A long-press pulse: 50 ms, between a click and a heavy tap. */
+private fun vibrateLongPress(context: Context) {
+    try {
+        val vibrator = vibratorOf(context) ?: return
+        if (!vibrator.hasVibrator()) return
+        vibrator.vibrate(
+            VibrationEffect.createOneShot(50, VibrationEffect.DEFAULT_AMPLITUDE)
+        )
+    } catch (_: Exception) {
+    }
+}
+
 /**
  * Press feedback for a clickable row or card: shrink to 0.96
  * while pressed, spring back on release. The Material 3
@@ -222,6 +248,7 @@ fun PressOutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -231,6 +258,7 @@ fun PressOutlinedButton(
         modifier = modifier.scale(scale),
         enabled = enabled,
         interactionSource = interactionSource,
+        contentPadding = contentPadding,
         content = content
     )
 }
