@@ -1106,6 +1106,26 @@ fun MapScreen(
         // skipped and the new feed dies on its first tick.
         prefs.autoStopAtMillis = sanitizeAutoStopMillis(prefs.autoStopAtMillis, now)
         MockService.start(context, mockPoint, name = name)
+        // The feed starts at mockPoint, which the restart
+        // row can pick far from the pin the user just moved
+        // to (v1.0.97 F1): the pin and the camera used to
+        // stay behind, so the map showed the old point while
+        // the phone was feeding the new one. The one-second
+        // tick only re-points the pin for marks / route
+        // walks; a single-point feed has no such sync. A tap
+        // on Start passes the pin itself, so the guard below
+        // is a no-op there; the permission callback's pending
+        // point is covered the same way.
+        if (!samePlace(point, mockPoint)) {
+            point = mockPoint
+            markerRef?.let { marker ->
+                marker.position = GeoPoint(mockPoint.latitude, mockPoint.longitude)
+                mapViewRef?.invalidate()
+            }
+            mapViewRef?.controller?.animateTo(
+                GeoPoint(mockPoint.latitude, mockPoint.longitude)
+            )
+        }
         mocking = true
         mockingSince = now
         if (prefs.autoStopAtMillis == 0L && prefs.defaultAutoStopMinutes > 0) {

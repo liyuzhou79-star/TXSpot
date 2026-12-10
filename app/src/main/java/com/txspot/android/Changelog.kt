@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.97",
+        date = "2026-12-10",
+        zh = listOf(
+            "点底部栏「上次连接」重新开始后，地图上的图钉会跟着跳回上次那个点：以前图钉还钉在你刚移到的地方，镜头也不动，看图钉以为喂的是那里，其实喂的是上次那个点，现在图钉和镜头都跟过去了。",
+            "逐页扫查了一轮：主界面与底部展开栏——状态行、开始／停止按钮、暂停／继续、上次连接记录、底部展开栏各行、展开／收起，除了上面一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "After tapping \"restart\" on the last connected row in the bottom sheet, the map pin now jumps back to that point: it used to stay where you had just moved it while the feed was actually running at the last point, and now the pin and the camera follow the feed.",
+            "Swept through the home screen and the bottom sheet once more — the status line, the start and stop buttons, pause and resume, the last connected record, every row of the bottom sheet, and expanding and collapsing it — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.96",
         date = "2026-12-10",
         zh = listOf(
