@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.93",
+        date = "2026-12-10",
+        zh = listOf(
+            "「全部下载」那一行重下地图包的时候，图层勾选不再永远只勾标准地图：现在按七个洲里已有的图层来勾，七个洲都下过卫星图，重下时卫星图就是勾着的，不会悄悄丢掉；清除缓存进行中，各行的下载和删除按钮会变灰，清完再恢复。",
+            "逐页扫查了一轮：离线地图——下载、断点续下、删除、重下、缓存上限和剪裁、自定义区域、图层，除了上面两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "When re-downloading all map packs at once, the layer checkboxes no longer always default to the standard map only: they now follow the layers the seven continents already have, so satellite imagery is kept checked when the continents were downloaded with it, instead of being silently dropped. While the tile cache is being cleared, each row's download and delete buttons are greyed out until the wipe finishes.",
+            "Swept through offline maps once more — downloading, resuming, deleting, re-downloading, the cache cap and trim line, custom regions and layers — and found nothing new besides the two fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.92",
         date = "2026-12-10",
         zh = listOf(

@@ -260,7 +260,14 @@ fun OfflineContent(onPickRegion: () -> Unit) {
 
     /** Layers a row already uses (or the standard map when it never downloaded). */
     fun layersOf(id: String): Set<String> =
-        offlineLayersSet(stateOf(id)?.layers ?: "")
+        if (id == OFFLINE_PACKAGE_ALL) {
+            // The "all" row has no state row of its own
+            // (v1.0.93 F1): its layers are the union of
+            // the seven continent rows.
+            offlineAllLayers(states)
+        } else {
+            offlineLayersSet(stateOf(id)?.layers ?: "")
+        }
 
     Text(
         text = stringResource(R.string.offline_cache_total, cacheMb),
@@ -285,7 +292,7 @@ fun OfflineContent(onPickRegion: () -> Unit) {
             estimateFor = { level ->
                 estimateFor(continent.id, level, layersOf(continent.id))
             },
-            downloading = anyDownloading()
+            downloading = anyDownloading() || clearingCache
         )
         Spacer(Modifier.height(12.dp))
     }
@@ -341,7 +348,7 @@ fun OfflineContent(onPickRegion: () -> Unit) {
         estimateFor = { level ->
             estimateFor(OFFLINE_PACKAGE_ALL, level, layersOf(OFFLINE_PACKAGE_ALL))
         },
-        downloading = anyDownloading()
+        downloading = anyDownloading() || clearingCache
     )
     Spacer(Modifier.height(12.dp))
 
@@ -368,7 +375,7 @@ fun OfflineContent(onPickRegion: () -> Unit) {
             estimateFor = { level ->
                 estimateFor(OFFLINE_PACKAGE_CUSTOM, level, layersOf(OFFLINE_PACKAGE_CUSTOM))
             },
-            downloading = anyDownloading()
+            downloading = anyDownloading() || clearingCache
         )
         Spacer(Modifier.height(12.dp))
     }

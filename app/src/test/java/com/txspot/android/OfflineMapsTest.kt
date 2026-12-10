@@ -449,4 +449,47 @@ class OfflineMapsTest {
     fun exportTilesSkippedWhileSwapping() {
         assertTrue(!canCarryTilesInExport(null, null, true))
     }
+
+    // "All at once" layers (v1.0.93 F1): the "all" row
+    // has no state row of its own, so its layers are the
+    // union of the seven continent rows — never a silent
+    // fall back to standard-only.
+
+    @Test
+    fun allLayersUnionOfContinentRows() {
+        val states = listOf(
+            row("asia", OfflinePackageStatus.DOWNLOADED)
+                .copy(layers = "standard,satellite"),
+            row("europe", OfflinePackageStatus.DOWNLOADED)
+                .copy(layers = "standard")
+        )
+        assertEquals(
+            setOf(OFFLINE_LAYER_STANDARD, OFFLINE_LAYER_SATELLITE),
+            offlineAllLayers(states)
+        )
+    }
+
+    @Test
+    fun allLayersStandardWhenNoContinentRows() {
+        assertEquals(setOf(OFFLINE_LAYER_STANDARD), offlineAllLayers(emptyList()))
+    }
+
+    @Test
+    fun allLayersIgnoresCustomRow() {
+        val states = listOf(
+            row(OFFLINE_PACKAGE_CUSTOM, OfflinePackageStatus.DOWNLOADED)
+                .copy(layers = "standard,satellite")
+        )
+        assertEquals(setOf(OFFLINE_LAYER_STANDARD), offlineAllLayers(states))
+    }
+
+    @Test
+    fun allLayersDualWhenAllContinentsDual() {
+        val states = allSeven(OfflinePackageStatus.DOWNLOADED)
+            .map { it.copy(layers = "standard,satellite") }
+        assertEquals(
+            setOf(OFFLINE_LAYER_STANDARD, OFFLINE_LAYER_SATELLITE),
+            offlineAllLayers(states)
+        )
+    }
 }

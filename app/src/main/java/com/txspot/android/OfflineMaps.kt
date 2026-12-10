@@ -64,6 +64,30 @@ fun offlineLayersString(layers: Set<String>): String =
 fun offlineTileLayerTotal(tiles: Long, layers: Set<String>): Long =
     tiles * layers.size.coerceAtLeast(1)
 
+/**
+ * Layers the "all at once" row already uses (v1.0.93 F1).
+ * There is no state row with id "all" — setState only
+ * writes continent rows — so reading the "all" row's
+ * layers straight from the states list always fell back
+ * to standard-only, and re-downloading "all" silently
+ * dropped satellite from every continent (the v1.0.75
+ * F1 bug, on the one row that fix never reached: that
+ * fix pre-selects from the row's own layers, and this
+ * row has no row). Union of the seven continent rows:
+ * a layer any continent still has stays checked, so
+ * nothing is silently dropped; the user can still
+ * uncheck satellite in the dialog to drop it on
+ * purpose. Empty when no continent has a row, or when
+ * the rows carry no layer at all.
+ */
+fun offlineAllLayers(states: List<OfflinePackageState>): Set<String> {
+    val layers = states
+        .filter { it.id in OFFLINE_CONTINENTS.map { c -> c.id } }
+        .flatMap { offlineLayersSet(it.layers) }
+        .toSet()
+    return if (layers.isEmpty()) setOf(OFFLINE_LAYER_STANDARD) else layers
+}
+
 /** Render level = max zoom. Low 0–6, medium 0–8, high 0–9 (never 10: a single z10 is GBs). */
 enum class OfflineLevel(val zoomMin: Int, val zoomMax: Int) {
     LOW(0, 6),
