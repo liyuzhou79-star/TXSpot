@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.17",
+        date = "2026-12-10",
+        zh = listOf(
+            "保护页与应用锁又过了一遍：锁的开／关、改密码、指纹、自动上锁、禁截屏、截屏提醒、PIN 输错锁 30 秒、忘记 PIN，都核过了，没发现新的问题，这版只升了版本号。"
+        ),
+        en = listOf(
+            "Went through the protection page and app lock again — turning the lock on and off, changing the PIN, fingerprint, auto-lock, screenshot blocking, the screenshot reminder, the 30-second lockout after five wrong PINs, and the forgotten-PIN reset — and found nothing new, so this version only bumps the version number."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.16",
         date = "2026-12-10",
         zh = listOf(
