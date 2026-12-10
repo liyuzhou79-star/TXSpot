@@ -485,6 +485,27 @@ fun nextSameSpotMarkIndex(
 }
 
 /**
+ * A ping-pong turn that lands back on the mark the walker
+ * just dwelled on (v1.1.3 F1): the turn dwell must be
+ * skipped, or the end mark sits through two dwells in a
+ * row with no movement between them. A normal arrival
+ * never hits this — the arrival dwell already records
+ * the turned-around direction, so the next step's turn
+ * check is false. Only the same-spot arrival (v1.0.91
+ * F1) leaves the direction untouched: it swaps the index
+ * and the dwell deadline but not [reversed], so the next
+ * step bounces at the end and the turn branch would sit
+ * on the same mark a second time. [dwellUntilMillis] > 0
+ * means a dwell was set on this mark and has just run
+ * out (a mid-leg step always clears it to 0); [endpoint]
+ * -1 means no turn at all. Loop wraps cannot hit this
+ * either: a wrap lands on the other end, never the mark
+ * just sat on.
+ */
+fun skipTurnDwellAtSameMark(index: Int, endpoint: Int, dwellUntilMillis: Long): Boolean =
+    endpoint >= 0 && index == endpoint && dwellUntilMillis > 0
+
+/**
  * Which stop (0-based) the walk crossed while moving from
  * [oldDistance] to [newDistance], or -1 when no stop was
  * crossed. Landing exactly on a stop counts as crossing

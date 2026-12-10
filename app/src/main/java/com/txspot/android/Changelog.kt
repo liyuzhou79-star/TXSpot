@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.3",
+        date = "2026-12-10",
+        zh = listOf(
+            "乒乓走路时，末尾两站落在同一个点上，端点站不会再连坐两份停留：以前走到倒数第二站坐完停留、下一站同点又坐一份，掉头时端点站还要再坐一份，同一站原地不动坐了两倍时间，现在只坐一份就往回走。",
+            "逐页扫查了一轮：标点页与草稿标点——增删改、清除标点／清除上一个、开始走路、转屏，除了上面一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "In ping-pong walks, an end mark sharing its spot with the previous mark no longer sits through two dwells in a row: it used to dwell once as the next mark and again when the walk turned around, sitting still for twice the dwell time — now it dwells once and heads back.",
+            "Swept through the marks page and draft marks once more — adding, moving, deleting, clearing marks, clearing the last one, starting walks, and rotation — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.2",
         date = "2026-12-10",
         zh = listOf(

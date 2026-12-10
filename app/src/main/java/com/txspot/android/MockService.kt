@@ -1015,7 +1015,15 @@ class MockService : Service() {
             wrappedEndpoint >= 0 -> wrappedEndpoint
             else -> -1
         }
-        if ((crossed >= 0 || endpoint >= 0) && disguise.dwellSeconds > 0) {
+        if ((crossed >= 0 || endpoint >= 0) && disguise.dwellSeconds > 0 &&
+            // A turn back onto the mark just dwelled on
+            // (v1.1.3 F1): the same-spot arrival left the
+            // direction untouched, so the bounce at the end
+            // would sit on it a second time. Skip this
+            // dwell and keep walking — the step below
+            // already has the turned-around direction.
+            !skipTurnDwellAtSameMark(state.index, endpoint, state.dwellUntilMillis)
+        ) {
             // Reached a mark: sit on it for the dwell seconds.
             val stopIndex = if (endpoint >= 0) endpoint else crossed
             val atStop = if (endpoint >= 0) {

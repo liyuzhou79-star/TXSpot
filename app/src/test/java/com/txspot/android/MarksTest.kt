@@ -186,6 +186,31 @@ class MarksTest {
     }
 
     @Test
+    fun skipTurnDwellAtSameMark_justDwelledEndMark_skips() {
+        assertTrue(skipTurnDwellAtSameMark(2, 2, 1_700_000_000_000L))
+    }
+
+    @Test
+    fun skipTurnDwellAtSameMark_startEndOnWayBack_skips() {
+        assertTrue(skipTurnDwellAtSameMark(0, 0, 1_700_000_000_000L))
+    }
+
+    @Test
+    fun skipTurnDwellAtSameMark_differentMark_doesNotSkip() {
+        assertFalse(skipTurnDwellAtSameMark(1, 2, 1_700_000_000_000L))
+    }
+
+    @Test
+    fun skipTurnDwellAtSameMark_noTurn_doesNotSkip() {
+        assertFalse(skipTurnDwellAtSameMark(2, -1, 1_700_000_000_000L))
+    }
+
+    @Test
+    fun skipTurnDwellAtSameMark_midLeg_doesNotSkip() {
+        assertFalse(skipTurnDwellAtSameMark(2, 2, 0L))
+    }
+
+    @Test
     fun crossedStopIndex_noCross_isMinusOne() {
         assertEquals(-1, crossedStopIndex(0.0, 100.0, threeMarks))
     }
