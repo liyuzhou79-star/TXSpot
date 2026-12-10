@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.95",
+        date = "2026-12-10",
+        zh = listOf(
+            "逐页扫查了一轮：保护页与应用锁——PIN 设置／改密码／关锁、指纹、锁定倒计时、转屏、切后台自动上锁，没发现新的问题。"
+        ),
+        en = listOf(
+            "Swept through the protection page and app lock once more — setting, changing and turning off the PIN, fingerprint unlock, the lockout countdown, rotation, and auto-lock when the app goes to the background — and found nothing new."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.94",
         date = "2026-12-10",
         zh = listOf(
