@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.96",
+        date = "2026-12-10",
+        zh = listOf(
+            "暂停模拟的时候，悬浮球顶上的时间不再冻住：以前一点暂停，球上的时间就停在暂停那一刻，通知栏和首页却还在往前走，现在三处都是同一个时间。",
+            "逐页扫查了一轮：悬浮球——球显示／恢复、展开卡片、暂停／继续、长按停止、转屏后位置、球开关，除了上面一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "While the feed is paused, the time on the floating ball no longer freezes: it used to stop at the moment of pausing while the notification and the home screen kept counting, and now all three show the same time.",
+            "Swept through the floating ball once more — showing and restoring the ball, the expanded card, pause and resume, long-press to stop, its position after rotation, and the ball switch — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.95",
         date = "2026-12-10",
         zh = listOf(

@@ -62,15 +62,17 @@ class FloatBallTest {
     @Test
     fun elapsed_running() {
         // Started at 1000, now 65_000: 64 seconds connected.
-        assertEquals(64L, ballElapsedSeconds(65_000L, 1_000L, 0L, 0L))
+        assertEquals(64L, ballElapsedSeconds(65_000L, 1_000L))
     }
 
     @Test
-    fun elapsed_pausedFreezes() {
+    fun elapsed_pausedStillWallClock() {
         // Started at 1000, 10 s of earlier pauses, paused
-        // again at 21_000, now 61_000: 60 s wall-clock
-        // minus 50 s paused = 10 s.
-        assertEquals(10L, ballElapsedSeconds(61_000L, 1_000L, 10_000L, 21_000L))
+        // again at 21_000, now 61_000: the ball keeps
+        // wall-clock like the notification and the home
+        // status line (v1.0.59) — 60 s, not 10 s
+        // (v1.0.96 F1).
+        assertEquals(60L, ballElapsedSeconds(61_000L, 1_000L))
     }
 
     @Test

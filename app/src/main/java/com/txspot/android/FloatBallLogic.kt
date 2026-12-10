@@ -69,21 +69,21 @@ fun formatBallDuration(elapsedSeconds: Long): String {
 }
 
 /**
- * Seconds the feed has actually been connected at
- * [nowMillis]: wall-clock since [startedAtMillis] minus
- * all paused stretches. While paused, the stretch since
- * [pausedSinceMillis] (0 when not paused) is excluded
- * too, so the number freezes the moment it pauses.
+ * Connected duration for the ball at [nowMillis]:
+ * wall-clock seconds since [startedAtMillis]. The
+ * minutes stay wall-clock while paused, like the
+ * notification and the home status line (v1.0.59):
+ * pausing freezes the feed, not the clock — the ball
+ * used to subtract the paused stretches, so it froze
+ * at the pause moment while the other two kept
+ * counting (v1.0.96 F1). Negative input (clock skew)
+ * reads as zero.
  */
 fun ballElapsedSeconds(
     nowMillis: Long,
-    startedAtMillis: Long,
-    pausedTotalMillis: Long,
-    pausedSinceMillis: Long
+    startedAtMillis: Long
 ): Long {
-    val pausedPart = pausedTotalMillis +
-        if (pausedSinceMillis > 0) nowMillis - pausedSinceMillis else 0L
-    return ((nowMillis - startedAtMillis - pausedPart) / 1000).coerceAtLeast(0L)
+    return ((nowMillis - startedAtMillis) / 1000).coerceAtLeast(0L)
 }
 
 /**

@@ -171,8 +171,6 @@ data class FloatBallUi(
     val name: String?,
     val speedMps: Double?,
     val startedAtMillis: Long,
-    val pausedTotalMillis: Long,
-    val pausedSinceMillis: Long,
     val isPaused: Boolean,
     val reversed: Boolean
 )
@@ -296,7 +294,7 @@ class FloatBallManager(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var uiState by mutableStateOf(
-        FloatBallUi(FloatBallLine.Mocking, null, null, 0L, 0L, 0L, false, false)
+        FloatBallUi(FloatBallLine.Mocking, null, null, 0L, false, false)
     )
     private var expanded by mutableStateOf(false)
 
@@ -810,10 +808,7 @@ private fun ballDurationText(ui: FloatBallUi, tickNow: Long): String =
     stringResource(
         R.string.float_ball_duration,
         formatBallDuration(
-            ballElapsedSeconds(
-                tickNow, ui.startedAtMillis,
-                ui.pausedTotalMillis, ui.pausedSinceMillis
-            )
+            ballElapsedSeconds(tickNow, ui.startedAtMillis)
         )
     )
 
@@ -991,10 +986,7 @@ private fun FloatBallSingle(
         BallCircle {
             Text(
                 text = formatBallDuration(
-                    ballElapsedSeconds(
-                        tickNow, ui.startedAtMillis,
-                        ui.pausedTotalMillis, ui.pausedSinceMillis
-                    )
+                    ballElapsedSeconds(tickNow, ui.startedAtMillis)
                 ),
                 color = Color.White.copy(alpha = 0.85f),
                 fontSize = 11.sp,

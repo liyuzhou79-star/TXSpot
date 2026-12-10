@@ -368,7 +368,7 @@ class MockService : Service() {
         val reversed = if (isMarksWalking) marksReversed else routeReversed
         return FloatBallUi(
             line, name, speed,
-            feedStartedAtMillis, pausedTotalMillis, pausedSinceMillis,
+            feedStartedAtMillis,
             paused, reversed
         )
     }
