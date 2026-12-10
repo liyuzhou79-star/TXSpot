@@ -229,6 +229,81 @@ class BackupTest {
     }
 
     @Test
+    fun merge_walkConfigSamePointsDifferentName_noDuplicate() {
+        // v1.0.99 F1: the same walk under a different name is
+        // still the same walk — importing it must not leave
+        // two identical rows, or the start paths (which match
+        // by kind + points) would mark and name the first one.
+        val points = listOf(point, LocationPoint(31.2304, 121.4737))
+        val disguise = routeDisguise(SPEED_WALK_MPS, END_STOP)
+        val existing = sampleData().copy(
+            walkConfigs = listOf(
+                newWalkConfig("公司路线", KIND_ROUTE, points, disguise, 1000L)
+            )
+        )
+        val incoming = sampleData().copy(
+            walkConfigs = listOf(
+                newWalkConfig("上班路", KIND_ROUTE, points, disguise, 2000L)
+            )
+        )
+        val (overwritten, countsOver) = mergeBackup(existing, incoming, true)
+        assertEquals(1, overwritten.walkConfigs.size)
+        assertEquals("上班路", overwritten.walkConfigs[0].name)
+        assertEquals(1, countsOver.walkConfigs)
+        val (skipped, countsSkip) = mergeBackup(existing, incoming, false)
+        assertEquals(1, skipped.walkConfigs.size)
+        assertEquals("公司路线", skipped.walkConfigs[0].name)
+        assertEquals(0, countsSkip.walkConfigs)
+    }
+
+    @Test
+    fun merge_walkConfigSamePointsDifferentKind_bothKept() {
+        // Kind is part of the identity: a route walk and a
+        // marks walk over the same points are two walks.
+        val points = listOf(point, LocationPoint(31.2304, 121.4737))
+        val disguise = routeDisguise(SPEED_WALK_MPS, END_STOP)
+        val existing = sampleData().copy(
+            walkConfigs = listOf(
+                newWalkConfig("上班路", KIND_ROUTE, points, disguise, 1000L)
+            )
+        )
+        val incoming = sampleData().copy(
+            walkConfigs = listOf(
+                newWalkConfig("上班标点", KIND_MARKS, points, disguise, 2000L)
+            )
+        )
+        val (merged, counts) = mergeBackup(existing, incoming, true)
+        assertEquals(2, merged.walkConfigs.size)
+        assertEquals(1, counts.walkConfigs)
+    }
+
+    @Test
+    fun merge_walkConfigSameNameDifferentPoints_nameRuleStillApplies() {
+        // Same name, different points: the old name rule —
+        // overwrite replaces, keep skips — still applies.
+        val pointsA = listOf(point, LocationPoint(31.2304, 121.4737))
+        val pointsB = listOf(point, LocationPoint(22.5431, 114.0577))
+        val disguise = routeDisguise(SPEED_WALK_MPS, END_STOP)
+        val existing = sampleData().copy(
+            walkConfigs = listOf(
+                newWalkConfig("上班路", KIND_ROUTE, pointsA, disguise, 1000L)
+            )
+        )
+        val incoming = sampleData().copy(
+            walkConfigs = listOf(
+                newWalkConfig("上班路", KIND_ROUTE, pointsB, disguise, 2000L)
+            )
+        )
+        val (overwritten, _) = mergeBackup(existing, incoming, true)
+        assertEquals(1, overwritten.walkConfigs.size)
+        assertEquals(pointsB, overwritten.walkConfigs[0].points)
+        val (skipped, countsSkip) = mergeBackup(existing, incoming, false)
+        assertEquals(1, skipped.walkConfigs.size)
+        assertEquals(pointsA, skipped.walkConfigs[0].points)
+        assertEquals(0, countsSkip.walkConfigs)
+    }
+
+    @Test
     fun merge_history_deduplicatesByPlace() {
         val existing = sampleData()
         val incoming = sampleData().copy(

@@ -265,6 +265,51 @@ private fun <T> mergeNamed(
 }
 
 /**
+ * Merge walk configs (v1.0.99 F1). Same walk under a
+ * different name is still the same walk: the in-app save
+ * guard (v1.0.48 F2) allows at most one config per kind +
+ * points, and the start paths match by kind + points
+ * (v1.0.88 F1 / v1.0.92 F1) — a second row with the same
+ * points would be marked "used" and named as the first
+ * one. So match by kind + points first, then fall back to
+ * the name rule the other tables use: same name, different
+ * points replaces on overwrite and is skipped on keep.
+ * A brand-new walk appends while there is room.
+ */
+fun mergeWalkConfigs(
+    existing: List<WalkConfig>,
+    incoming: List<WalkConfig>,
+    overwrite: Boolean,
+    onApplied: () -> Unit
+): List<WalkConfig> {
+    var out = existing.toMutableList()
+    for (item in incoming) {
+        val pointsIndex = out.indexOfFirst {
+            it.kind == item.kind && sameWalkPoints(it.points, item.points)
+        }
+        if (pointsIndex >= 0) {
+            if (overwrite) {
+                out[pointsIndex] = item
+                onApplied()
+            }
+            continue
+        }
+        val nameIndex = if (item.name.isBlank()) -1
+        else out.indexOfFirst { it.name == item.name }
+        if (nameIndex >= 0) {
+            if (overwrite) {
+                out[nameIndex] = item
+                onApplied()
+            }
+        } else if (out.size < MAX_WALK_CONFIGS) {
+            out.add(item)
+            onApplied()
+        }
+    }
+    return out
+}
+
+/**
  * Merge an imported backup into the current data. Same-name
  * items are replaced when [overwrite] is true, kept when
  * false. History merges by place (a place already in
@@ -328,8 +373,8 @@ fun mergeBackup(
     val templates = mergeNamed(
         existing.templates, incoming.templates, { it.name }, MAX_TEMPLATES, overwrite
     ) { templatesApplied++ }
-    val walkConfigs = mergeNamed(
-        existing.walkConfigs, incoming.walkConfigs, { it.name }, MAX_WALK_CONFIGS, overwrite
+    val walkConfigs = mergeWalkConfigs(
+        existing.walkConfigs, incoming.walkConfigs, overwrite
     ) { walkConfigsApplied++ }
     val timers = mergeNamed(
         existing.timers, incoming.timers, { it.name }, MAX_TIMERS, overwrite

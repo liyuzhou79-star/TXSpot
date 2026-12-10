@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.99",
+        date = "2026-12-10",
+        zh = listOf(
+            "导入备份时，同一条走路换了个名字不会再变成两条：以前本机存着「公司路线」，再导一份同点列、叫「上班路」的备份，收藏路线栏里会出现两条一模一样的走路，从路线页开始走还会把「上次用过」记到另一条上，现在导入时认出来是同一条，不再重复。",
+            "逐页扫查了一轮：收藏、历史与模板——收藏改名／置顶／去重、历史跟进、走路配置「上次用过」、模板载入，除了上面一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Importing a backup no longer duplicates a walk that was only renamed: if the phone already had a walk and the backup carried the same walk under another name, the favorites route tab used to show two identical walks, and starting one from its page recorded \"last used\" on the other one — now the import recognises it as the same walk.",
+            "Swept through favorites, history, and templates once more — renaming and pinning favorites, deduplication, history follow-ups, the walk configs' \"last used\" time, and loading templates — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.98",
         date = "2026-12-10",
         zh = listOf(
