@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.38",
+        date = "2026-12-11",
+        zh = listOf(
+            "「路线」和「多标点」合成一个「动态路线」了：首页只剩一个入口，进去后顶上可以切换「路线」和「多标点」，两种走法、保存的配置和收藏都原样不动。"
+        ),
+        en = listOf(
+            "Route and Multi-mark are now one Dynamic route: a single entry on the home card, with a switch at the top of the page between Route and Multi-mark — both ways of walking, and all saved walks and favorites, work exactly as before."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.37",
         date = "2026-12-11",
         zh = listOf(

@@ -130,6 +130,7 @@
     <string name="timers_summary">%1$d timers set</string>
     <string name="go_to_timers">Open timers</string>
     <string name="route">Route</string>
+    <string name="dynamic_route">Dynamic route</string>
     <string name="route_stops">Current route</string>
     <string name="route_stops_note">Long-press the map to add stops, at most 100.</string>
     <string name="route_empty_title">No stops yet</string>
@@ -139,7 +140,7 @@
     <string name="route_stops_count">%1$d stops added</string>
     <string name="route_edit_hint">Long-press the map to add a stop</string>
     <string name="route_done_editing">Done</string>
-    <string name="go_to_routes">Open routes</string>
+    <string name="go_to_dynamic_route">Open dynamic route</string>
     <string name="route_speed">Speed</string>
     <string name="speed_walk">Walk 1.4 m/s</string>
     <string name="speed_bike">Cycle 4 m/s</string>
@@ -308,7 +309,6 @@
     <string name="fav_saved_label">Saved</string>
     <string name="fav_walk_name_title">Name this walk</string>
     <string name="fav_tab_coords">Coordinates</string>
-    <string name="fav_tab_routes">Routes</string>
     <string name="fav_pin">Pin to top</string>
     <string name="fav_unpin">Unpin</string>
     <string name="fav_pinned">Pinned to top</string>

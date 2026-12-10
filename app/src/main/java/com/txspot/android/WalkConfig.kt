@@ -33,6 +33,22 @@ const val KIND_ROUTE = "route"
 const val KIND_MARKS = "marks"
 const val MAX_WALK_CONFIGS = 20
 
+/**
+ * Which mode the merged dynamic-route page opens in
+ * (v1.1.38): the requested mode when it names a real
+ * mode, otherwise the last-used mode when that names
+ * one, otherwise the route mode. The home button asks
+ * for the last-used mode by passing it in as the
+ * request; a stale saved value can never strand the
+ * page on a mode that does not exist.
+ */
+fun resolveDynamicMode(requested: String, lastMode: String): String =
+    when {
+        requested == KIND_ROUTE || requested == KIND_MARKS -> requested
+        lastMode == KIND_ROUTE || lastMode == KIND_MARKS -> lastMode
+        else -> KIND_ROUTE
+    }
+
 fun newWalkConfig(
     name: String,
     kind: String,

@@ -235,7 +235,7 @@ fun FavoritesScreen(
                     selected = tab == 1,
                     onClick = { switchTab(1) },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                    label = { Text(stringResource(R.string.fav_tab_routes)) }
+                    label = { Text(stringResource(R.string.dynamic_route)) }
                 )
             }
             OutlinedTextField(

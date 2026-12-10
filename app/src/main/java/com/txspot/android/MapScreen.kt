@@ -53,7 +53,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.PinDrop
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Route
@@ -388,8 +387,11 @@ fun MapScreen(
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenTimers: () -> Unit,
-    onOpenRoutes: () -> Unit,
-    onOpenMarks: () -> Unit,
+    // Merged dynamic-route entry (v1.1.38): one button
+    // opens the merged page in the given mode; the home
+    // button passes the last-used mode back in.
+    onOpenDynamic: (String) -> Unit,
+    dynamicMode: String,
     onOpenAudit: () -> Unit,
     routeEditMode: Boolean,
     onRouteEditModeChange: (Boolean) -> Unit,
@@ -2072,8 +2074,8 @@ fun MapScreen(
                                     Text(stringResource(R.string.route_done_editing))
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                Button(onClick = onOpenRoutes) {
-                                    Text(stringResource(R.string.go_to_routes))
+                                Button(onClick = { onOpenDynamic(KIND_ROUTE) }) {
+                                    Text(stringResource(R.string.go_to_dynamic_route))
                                 }
                             }
                         }
@@ -2674,8 +2676,8 @@ fun MapScreen(
                                 onOpenFavorites = onOpenFavorites,
                                 onOpenHistory = onOpenHistory,
                                 onOpenTimers = onOpenTimers,
-                                onOpenRoutes = onOpenRoutes,
-                                onOpenMarks = onOpenMarks,
+                                onOpenDynamic = onOpenDynamic,
+                                dynamicMode = dynamicMode,
                                 onAutoStop = { showAutoStopDialog = true }
                             )
                         }
@@ -3122,8 +3124,8 @@ private fun HomeBottomExpanded(
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenTimers: () -> Unit,
-    onOpenRoutes: () -> Unit,
-    onOpenMarks: () -> Unit,
+    onOpenDynamic: (String) -> Unit,
+    dynamicMode: String,
     onAutoStop: () -> Unit
 ) {
     Column {
@@ -3263,14 +3265,8 @@ private fun HomeBottomExpanded(
         ) {
             ShortcutButton(
                 icon = Icons.Filled.Route,
-                label = stringResource(R.string.route),
-                onClick = onOpenRoutes,
-                modifier = Modifier.weight(1f)
-            )
-            ShortcutButton(
-                icon = Icons.Filled.PinDrop,
-                label = stringResource(R.string.marks),
-                onClick = onOpenMarks,
+                label = stringResource(R.string.dynamic_route),
+                onClick = { onOpenDynamic(dynamicMode) },
                 modifier = Modifier.weight(1f)
             )
             if (mocking) {

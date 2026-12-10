@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocation
 import androidx.compose.material.icons.filled.Delete
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,7 +41,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -157,9 +154,20 @@ fun clearDraftRoute(context: Context): Int {
     return count
 }
 
+/**
+ * The route half of the merged dynamic-route page
+ * (v1.1.38): the same content the standalone route
+ * page used to show, minus its own scaffold and top
+ * bar — DynamicRouteScreen provides those, plus the
+ * mode switch. All state lives here, so switching
+ * modes drops only transient state; the draft is
+ * written to prefs on every change and re-read on
+ * re-entry, so no stop is ever lost by switching.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RouteScreen(
+fun RouteScreenContent(
+    modifier: Modifier = Modifier,
     onBack: () -> Unit,
     onEditOnMap: () -> Unit
 ) {
@@ -475,25 +483,9 @@ fun RouteScreen(
     BackHandler(onBack = onBack)
 
     SwipeBackPage(onBack = onBack) {
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.route)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back)
-                        )
-                    }
-                }
-            )
-        }
-    ) { padding ->
         LazyColumn(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxSize()
-                .padding(padding)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -839,7 +831,6 @@ fun RouteScreen(
 
             item { Spacer(Modifier.height(16.dp)) }
         }
-    }
     }
 
     if (showClearConfirm) {

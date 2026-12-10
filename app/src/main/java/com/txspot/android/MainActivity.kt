@@ -90,13 +90,20 @@ class MainActivity : FragmentActivity() {
                 var screen by rememberSaveable { mutableStateOf("home") }
                 // Route edit mode: long-pressing the map adds a
                 // stop to the draft route instead of moving the
-                // pin. Turned on from the route page's "add stops
-                // on the map" button; only lives for this run.
+                // pin. Turned on from the dynamic route page's
+                // "add stops on the map" button (route mode);
+                // only lives for this run.
                 var routeEditMode by rememberSaveable { mutableStateOf(false) }
                 // Marks edit mode: the same idea for multi-mark
                 // mode — a long-press adds a mark (up to 100)
-                // instead of moving the pin.
+                // instead of moving the pin. Turned on from the
+                // dynamic route page's "add marks on the map"
+                // button (marks mode); only lives for this run.
                 var marksEditMode by rememberSaveable { mutableStateOf(false) }
+                // Dynamic route mode (v1.1.38): which half of
+                // the merged page the home button opens — the
+                // last-used mode, route by default.
+                var dynamicMode by rememberSaveable { mutableStateOf(KIND_ROUTE) }
                 // Offline region pick mode: tapping the map adds
                 // a point to the custom offline region instead
                 // of moving the pin (v1.0.8 F8).
@@ -184,12 +191,13 @@ class MainActivity : FragmentActivity() {
                                 prefs.saveDraftRoute(walk.points)
                                 prefs.draftSpeedMps = walk.disguise.speedMps
                                 prefs.draftEndMode = walk.disguise.endMode
-                                go("routes")
+                                dynamicMode = KIND_ROUTE
                             } else {
                                 prefs.saveDraftMarks(walk.points)
                                 prefs.saveDisguiseSettings(walk.disguise)
-                                go("marks")
+                                dynamicMode = KIND_MARKS
                             }
+                            go("dynamic")
                         }
                     )
                     "history" -> HistoryScreen(
@@ -215,17 +223,12 @@ class MainActivity : FragmentActivity() {
                         onEnterAudit = { go("audit") },
                         onBack = { go("home") }
                     )
-                    "routes" -> RouteScreen(
+                    "dynamic" -> DynamicRouteScreen(
+                        initialMode = dynamicMode,
                         onBack = { go("home") },
                         onEditOnMap = {
-                            routeEditMode = true
-                            go("home")
-                        }
-                    )
-                    "marks" -> MarksScreen(
-                        onBack = { go("home") },
-                        onEditOnMap = {
-                            marksEditMode = true
+                            if (dynamicMode == KIND_ROUTE) routeEditMode = true
+                            else marksEditMode = true
                             go("home")
                         },
                         onOpenDisguise = {
@@ -242,8 +245,10 @@ class MainActivity : FragmentActivity() {
                         onOpenFavorites = { go("favorites") },
                         onOpenHistory = { go("history") },
                         onOpenTimers = { go("timers") },
-                        onOpenRoutes = { go("routes") },
-                        onOpenMarks = { go("marks") },
+                        onOpenDynamic = { mode ->
+                            dynamicMode = resolveDynamicMode(mode, dynamicMode)
+                            go("dynamic")
+                        },
                         onOpenAudit = {
                             // Shizuku gate (v1.0.34 F2): an
                             // authorized phone goes straight to
@@ -262,6 +267,7 @@ class MainActivity : FragmentActivity() {
                         onRouteEditModeChange = { routeEditMode = it },
                         marksEditMode = marksEditMode,
                         onMarksEditModeChange = { marksEditMode = it },
+                        dynamicMode = dynamicMode,
                         offlinePickMode = offlinePickMode,
                         onOfflinePickDone = { points ->
                             offlinePickMode = false

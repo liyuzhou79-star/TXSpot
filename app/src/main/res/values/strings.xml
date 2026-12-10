@@ -130,6 +130,7 @@
     <string name="timers_summary">已设 %1$d 个定时</string>
     <string name="go_to_timers">去定时页</string>
     <string name="route">路线</string>
+    <string name="dynamic_route">动态路线</string>
     <string name="route_stops">当前路线</string>
     <string name="route_stops_note">回地图长按加站，最多 100 个。</string>
     <string name="route_empty_title">还没有站点</string>
@@ -139,7 +140,7 @@
     <string name="route_stops_count">已加 %1$d 站</string>
     <string name="route_edit_hint">长按地图加站</string>
     <string name="route_done_editing">完成</string>
-    <string name="go_to_routes">去路线页</string>
+    <string name="go_to_dynamic_route">去动态路线</string>
     <string name="route_speed">速度</string>
     <string name="speed_walk">走路 1.4 m/s</string>
     <string name="speed_bike">骑行 4 m/s</string>
@@ -308,7 +309,6 @@
     <string name="fav_saved_label">已收藏</string>
     <string name="fav_walk_name_title">给这条线路起个名字</string>
     <string name="fav_tab_coords">座标</string>
-    <string name="fav_tab_routes">路线</string>
     <string name="fav_pin">置顶</string>
     <string name="fav_unpin">取消置顶</string>
     <string name="fav_pinned">已置顶</string>
