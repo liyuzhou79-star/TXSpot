@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.33",
+        date = "2026-12-10",
+        zh = listOf(
+            "地图和搜索又查了一遍：手势、跟随锁定、图层切换、搜索建议、坐标确认、搜索失败，都逐项对过了；这一轮没发现新的问题，什么都没改。"
+        ),
+        en = listOf(
+            "Went through the map and search once more — gestures, the follow lock, layer switching, search suggestions, coordinate entry, and search failures — and found nothing new to fix this round."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.32",
         date = "2026-12-10",
         zh = listOf(
