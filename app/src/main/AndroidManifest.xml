@@ -57,9 +57,14 @@
     <!-- App protection (v1.0.8 F9): fingerprint unlock. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Screen-watch (v1.0.8 F9): reading new screenshots /
-         saved recordings out of MediaStore. Android 13+ uses
-         the media permission, older versions the storage one. -->
+         saved recordings out of MediaStore. Android 13+ split
+         media access: images need READ_MEDIA_IMAGES, videos
+         need READ_MEDIA_VIDEO (v1.1.36 F1 — without the video
+         one, saved recordings were silently never spotted
+         while the page still said "granted"). Older versions
+         use the single storage permission. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />

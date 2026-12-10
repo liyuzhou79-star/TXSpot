@@ -160,4 +160,38 @@ class AppProtectionTest {
         )
         assertEquals("new", pickScreenWatchCandidate(rows, "", now)?.key)
     }
+
+    @Test
+    fun mediaPermissionsOldSdkUseStorage() {
+        assertEquals(
+            listOf("android.permission.READ_EXTERNAL_STORAGE"),
+            requiredMediaPermissions(29)
+        )
+        assertEquals(
+            listOf("android.permission.READ_EXTERNAL_STORAGE"),
+            requiredMediaPermissions(32)
+        )
+    }
+
+    @Test
+    fun mediaPermissionsApi33NeedImagesAndVideo() {
+        assertEquals(
+            listOf(
+                "android.permission.READ_MEDIA_IMAGES",
+                "android.permission.READ_MEDIA_VIDEO"
+            ),
+            requiredMediaPermissions(33)
+        )
+    }
+
+    @Test
+    fun mediaPermissionsNewerSdkNeedImagesAndVideo() {
+        assertEquals(
+            listOf(
+                "android.permission.READ_MEDIA_IMAGES",
+                "android.permission.READ_MEDIA_VIDEO"
+            ),
+            requiredMediaPermissions(36)
+        )
+    }
 }

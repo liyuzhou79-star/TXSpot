@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.36",
+        date = "2026-12-10",
+        zh = listOf(
+            "保护页与应用锁又查了一遍：六组开关、PIN 对话框、锁屏键盘、指纹、条款弹窗，都逐项对过了；还修了一个小问题——录屏提醒在新系统上一直没拿到读视频的权限，录好的屏发现不了，现在媒体权限要图片和视频两项都给了才算开。"
+        ),
+        en = listOf(
+            "Went through the protection page and app lock once more — the six switch groups, the PIN dialog, the lock-screen keypad, fingerprint, and the terms popup — and fixed one small thing: on newer Android the recording reminder never had permission to read videos, so saved recordings went unnoticed; the media permission now counts as granted only when both photos and videos are allowed."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.35",
         date = "2026-12-10",
         zh = listOf(

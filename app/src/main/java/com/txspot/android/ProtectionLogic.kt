@@ -99,6 +99,28 @@ fun isScreenRecordingName(name: String, path: String): Boolean {
         hay.contains("录屏")
 }
 
+/**
+ * Media permissions the screen watch needs, by SDK (v1.1.36
+ * F1). Android 13 (API 33) split media access: images need
+ * READ_MEDIA_IMAGES, videos need READ_MEDIA_VIDEO. Older
+ * versions use the single READ_EXTERNAL_STORAGE. The watch
+ * reads both the Images and the Video MediaStore, so on 33+
+ * both grants are required — checking only the images one
+ * left saved recordings silently undetected (the video query
+ * just returns no rows, no error) while the protection page
+ * still said "granted". Plain string literals, no android.*
+ * imports, so the local JVM tests can compile this file.
+ */
+fun requiredMediaPermissions(sdkInt: Int): List<String> =
+    if (sdkInt >= 33) {
+        listOf(
+            "android.permission.READ_MEDIA_IMAGES",
+            "android.permission.READ_MEDIA_VIDEO"
+        )
+    } else {
+        listOf("android.permission.READ_EXTERNAL_STORAGE")
+    }
+
 /** One recent media row, newest first, for the screen-watch picker (v1.0.57 F2). */
 data class ScreenWatchRow(
     val key: String,

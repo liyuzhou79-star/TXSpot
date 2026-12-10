@@ -306,17 +306,18 @@ private fun openAppDetailsSettings(context: android.content.Context) {
     }
 }
 
-/** The media permission this Android version needs for the screen watch. */
-private fun mediaPermissionName(): String =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Manifest.permission.READ_MEDIA_IMAGES
-    } else {
-        Manifest.permission.READ_EXTERNAL_STORAGE
-    }
-
+/**
+ * The media permission the screen watch needs (v1.1.36 F1):
+ * every permission requiredMediaPermissions lists for this
+ * SDK — on Android 13+ that is images AND video, not just
+ * images. The protection page and the audit page share this
+ * one check, so one fix covers both rows.
+ */
 fun mediaPermissionGranted(context: android.content.Context): Boolean =
-    ContextCompat.checkSelfPermission(context, mediaPermissionName()) ==
-        PackageManager.PERMISSION_GRANTED
+    requiredMediaPermissions(Build.VERSION.SDK_INT).all { permission ->
+        ContextCompat.checkSelfPermission(context, permission) ==
+            PackageManager.PERMISSION_GRANTED
+    }
 
 fun notificationPermissionGranted(context: android.content.Context): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
