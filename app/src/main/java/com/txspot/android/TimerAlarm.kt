@@ -350,15 +350,39 @@ class TimerReceiver : BroadcastReceiver() {
                     )
                 }
             } else {
-                try {
-                    MockService.stop(context)
-                } catch (_: Exception) {
-                }
-                postTimerNotification(
-                    context,
-                    context.getString(R.string.timer_fired_stop_title),
-                    context.getString(R.string.timer_fired_stop)
+                // Stop timer (v1.0.85 F1): only stop — and
+                // only say so — when something is actually
+                // running. A stop timer that fires after the
+                // feed was already stopped by hand, by its
+                // auto-stop, by a finished walk, or by the
+                // watchdog used to post "timer stopped /
+                // already stopped" about a stop that never
+                // happened. The four signs match the
+                // START_STICKY restore check in Background:
+                // the service alive in this process, or a
+                // feed record still on disk. A record with
+                // a dead service still counts — the stop
+                // clears that stale record, so the timer did
+                // real work. With nothing running, don't even
+                // start the service to stop nothing (the same
+                // guard refreshBall uses, v1.0.43).
+                val wasRunning = shouldNotifyTimerStop(
+                    MockService.isRunning,
+                    prefs.activeMock() != null,
+                    prefs.activeRouteWalk() != null,
+                    prefs.activeMarksWalk() != null
                 )
+                if (wasRunning) {
+                    try {
+                        MockService.stop(context)
+                    } catch (_: Exception) {
+                    }
+                    postTimerNotification(
+                        context,
+                        context.getString(R.string.timer_fired_stop_title),
+                        context.getString(R.string.timer_fired_stop)
+                    )
+                }
             }
         } catch (_: Exception) {
             // A timer firing must never crash the app.

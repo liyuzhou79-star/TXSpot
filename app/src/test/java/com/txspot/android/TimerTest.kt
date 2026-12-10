@@ -274,4 +274,29 @@ class TimerTest {
             )
         )
     }
+
+    @Test
+    fun notifyTimerStop_nothingRunning_isFalse() {
+        assertTrue(!shouldNotifyTimerStop(false, false, false, false))
+    }
+
+    @Test
+    fun notifyTimerStop_serviceAlive_isTrue() {
+        assertTrue(shouldNotifyTimerStop(true, false, false, false))
+    }
+
+    @Test
+    fun notifyTimerStop_singlePointRecord_isTrue() {
+        assertTrue(shouldNotifyTimerStop(false, true, false, false))
+    }
+
+    @Test
+    fun notifyTimerStop_routeWalkRecord_isTrue() {
+        assertTrue(shouldNotifyTimerStop(false, false, true, false))
+    }
+
+    @Test
+    fun notifyTimerStop_marksWalkRecord_isTrue() {
+        assertTrue(shouldNotifyTimerStop(false, false, false, true))
+    }
 }

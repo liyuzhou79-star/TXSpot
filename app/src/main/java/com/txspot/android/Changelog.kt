@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.85",
+        date = "2026-12-10",
+        zh = listOf(
+            "设了一个「停止模拟」的定时，到了时间却发现模拟早就停了——以前这时通知栏还会冒一条「定时停止」，像定时刚停了它一样；现在没在模拟时这条通知不发了，正在模拟时照旧发。",
+            "逐页扫查了一轮：通知与后台行为——常驻通知、看门狗通知、截屏提醒、定时通知、滑掉后台重进恢复，除了上面这处，没发现新的问题。"
+        ),
+        en = listOf(
+            "With a \"stop mocking\" timer set, its time could arrive after the feed was already stopped — and the notification still claimed the timer had just stopped it. That notice no longer appears when nothing is running; while a feed is running it still does.",
+            "Swept through notifications and background behaviour once more — the persistent notification, the watchdog notice, screenshot reminders, timer notices, and coming back after swiping the app away — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.84",
         date = "2026-12-10",
         zh = listOf(

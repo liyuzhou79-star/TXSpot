@@ -194,6 +194,28 @@ fun timerScheduleChanged(old: MockTimer, new: MockTimer): Boolean =
         old.repeatDaily != new.repeatDaily || old.enabled != new.enabled
 
 /**
+ * Pure: should a stop timer say anything when it fires?
+ * A stop timer that fires while nothing is running would
+ * otherwise post "timer stopped / already stopped" about
+ * a stop that never happened (v1.0.85 F1) — the feed may
+ * have been stopped by hand, by its auto-stop, by a
+ * finished walk, or by the watchdog long before the
+ * timer's time came. Any one of the four signs counts:
+ * the service is alive in this process, or a feed record
+ * is still on disk (single point, route walk, or marks
+ * walk — a record with a dead service is still a stop
+ * the timer performs, clearing the stale record). The
+ * receiver reads the four signs before stopping, so a
+ * "nothing running" firing stays silent.
+ */
+fun shouldNotifyTimerStop(
+    isRunning: Boolean,
+    hasMock: Boolean,
+    hasRouteWalk: Boolean,
+    hasMarksWalk: Boolean
+): Boolean = isRunning || hasMock || hasRouteWalk || hasMarksWalk
+
+/**
  * The point a timer stores. A start timer keeps its
  * point; a stop timer has no point of its own — it stops
  * whatever is running — so it stores (0.0, 0.0), the
