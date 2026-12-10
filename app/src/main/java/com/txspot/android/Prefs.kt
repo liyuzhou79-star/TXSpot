@@ -14,9 +14,14 @@ class Prefs(context: Context) {
         context.getSharedPreferences("txspot", Context.MODE_PRIVATE)
 
     companion object {
-        const val LANGUAGE_SYSTEM = "system"
-        const val LANGUAGE_ZH = "zh"
+        const val LANGUAGE_SYSTEM = LANGUAGE_SYSTEM_CODE
+        const val LANGUAGE_ZH_CN = "zh-CN"
+        const val LANGUAGE_ZH_TW = "zh-TW"
         const val LANGUAGE_EN = "en"
+        const val LANGUAGE_JA = "ja"
+        const val LANGUAGE_KO = "ko"
+        const val LANGUAGE_FR = "fr"
+        const val LANGUAGE_DE = "de"
 
         const val LAYER_OSM = "osm"
         const val LAYER_ESRI = "esri"
@@ -26,9 +31,15 @@ class Prefs(context: Context) {
         const val DEFAULT_ZOOM = 12.0
     }
 
+    /**
+     * Stored language code. Read and write both go through
+     * [normalizeLanguageCode]: an old "zh" reads back as
+     * "zh-CN", and an unknown code (a hand-edited backup, a
+     * language from a newer build) never sticks.
+     */
     var language: String
-        get() = prefs.getString("language", LANGUAGE_SYSTEM) ?: LANGUAGE_SYSTEM
-        set(value) = prefs.edit().putString("language", value).apply()
+        get() = normalizeLanguageCode(prefs.getString("language", LANGUAGE_SYSTEM))
+        set(value) = prefs.edit().putString("language", normalizeLanguageCode(value)).apply()
 
     var tileLayer: String
         get() = prefs.getString("tile_layer", LAYER_OSM) ?: LAYER_OSM

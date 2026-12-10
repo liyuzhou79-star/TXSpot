@@ -12,10 +12,11 @@ android {
         applicationId = "com.txspot.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 147
-        versionName = "1.1.38"
-        // Step 1 scaffold: only the two languages the app ships.
-        resConfigs("en", "zh")
+        versionCode = 148
+        versionName = "1.1.39"
+        // v1.1.39: seven languages ship now; only these
+        // are packaged, the rest are stripped by aapt.
+        resConfigs("en", "zh", "ja", "ko", "fr", "de")
     }
 
     // Pinned signing for every build: the keystore committed at

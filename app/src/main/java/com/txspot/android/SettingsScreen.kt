@@ -74,6 +74,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -1013,22 +1014,30 @@ fun SettingsScreen(
                 title = stringResource(R.string.language),
                 onBack = { sub = SUB_MAIN }
             ) {
-                CapsuleRow(
-                    options = listOf(
-                        stringResource(R.string.language_system) to (language == Prefs.LANGUAGE_SYSTEM),
-                        stringResource(R.string.language_zh) to (language == Prefs.LANGUAGE_ZH),
-                        stringResource(R.string.language_en) to (language == Prefs.LANGUAGE_EN)
-                    ),
-                    onSelect = { index ->
-                        language = when (index) {
-                            0 -> Prefs.LANGUAGE_SYSTEM
-                            1 -> Prefs.LANGUAGE_ZH
-                            else -> Prefs.LANGUAGE_EN
-                        }
+                // v1.1.39: the three-way capsule is now a radio
+                // list — one row per shipped language, in its
+                // own name, plus "follow the system" on top.
+                // Tapping a row applies it at once.
+                LanguageRadioRow(
+                    label = stringResource(R.string.language_system),
+                    selected = language == Prefs.LANGUAGE_SYSTEM,
+                    onSelect = {
+                        language = Prefs.LANGUAGE_SYSTEM
                         prefs.language = language
                         onLanguageChanged()
                     }
                 )
+                for (appLanguage in APP_LANGUAGES) {
+                    LanguageRadioRow(
+                        label = appLanguage.autonym,
+                        selected = language == appLanguage.code,
+                        onSelect = {
+                            language = appLanguage.code
+                            prefs.language = language
+                            onLanguageChanged()
+                        }
+                    )
+                }
                 SubNote(stringResource(R.string.language_note))
             }
             SUB_LAYER -> SubPage(
@@ -1937,11 +1946,8 @@ fun SharedTransitionScope.SettingsMainPage(
     onOpen: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val languageSummary = when (language) {
-        Prefs.LANGUAGE_ZH -> stringResource(R.string.language_zh)
-        Prefs.LANGUAGE_EN -> stringResource(R.string.language_en)
-        else -> stringResource(R.string.language_system)
-    }
+    val languageSummary = languageAutonym(language)
+        ?: stringResource(R.string.language_system)
     val layerSummary = if (tileLayer == Prefs.LAYER_OSM) {
         stringResource(R.string.layer_standard)
     } else {
@@ -2243,6 +2249,43 @@ fun CapsuleRow(
                 Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+}
+
+/**
+ * One row in the language picker (v1.1.39): an official M3
+ * RadioButton plus the language's own name. The whole row
+ * is tappable; tapping applies the language at once.
+ */
+@Composable
+fun LanguageRadioRow(
+    label: String,
+    selected: Boolean,
+    onSelect: () -> Unit
+) {
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                hapticClick(context)
+                onSelect()
+            }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = {
+                hapticClick(context)
+                onSelect()
+            }
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(start = 8.dp)
+        )
     }
 }
 

@@ -6,7 +6,7 @@ import java.util.Locale
 
 /** Apply the saved language by wrapping the base context. */
 fun wrapContextWithLanguage(base: Context): Context {
-    val code = Prefs(base).language
+    val code = normalizeLanguageCode(Prefs(base).language)
     if (code == Prefs.LANGUAGE_SYSTEM) return base
     val locale = Locale.forLanguageTag(code)
     Locale.setDefault(locale)

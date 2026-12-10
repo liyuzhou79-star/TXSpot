@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.39",
+        date = "2026-12-11",
+        zh = listOf(
+            "App 现在会说六种新语言了：简体中文、日语、韩语、法语、德语，还有繁體中文自己的独立版本；设置里的「语言」改成了一张列表，想用哪种点一下就换，整个 App 立刻跟着变，不用退出重进。"
+        ),
+        en = listOf(
+            "The app now speaks six more languages — Simplified Chinese, Japanese, Korean, French, German, plus Traditional Chinese as its own entry — and the Language setting is now a list: tap one and the whole app switches at once, no need to leave and come back."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.38",
         date = "2026-12-11",
         zh = listOf(
