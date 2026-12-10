@@ -18,10 +18,10 @@ val CHANGELOG: List<ChangelogEntry> = listOf(
         version = "1.1.16",
         date = "2026-12-10",
         zh = listOf(
-            "逐页扫查了一轮：权限审计页——门页、摘要卡、完整页、GPS 卡、截屏卡、伪造投递统计、Shizuku 门与配对、AppOps 采样，开关接线与归因，没发现新的问题，这版只升了版本号。"
+            "权限审计页再扫了一轮：门页五态、摘要卡三数、完整页、GPS 卡、截屏卡、三张统计卡、采样与归因、门事件去重，都核过了，没发现新的问题，这版只升了版本号。"
         ),
         en = listOf(
-            "Swept through the permission audit page once more — the gate page, summary card, full page, GPS card, screenshot card, mock-feed stats, the Shizuku gate and pairing, and AppOps sampling — checking switch wiring and attribution, and found nothing new, so this version only bumps the version number."
+            "Swept through the permission audit page again — the five gate states, the three-number summary, the full page, the GPS card, the screenshot card, the three stats cards, sampling and attribution, and gate-event dedup — and found nothing new, so this version only bumps the version number."
         )
     ),
     ChangelogEntry(
