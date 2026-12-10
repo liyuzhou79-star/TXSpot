@@ -12,8 +12,8 @@ android {
         applicationId = "com.txspot.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 151
-        versionName = "1.1.42"
+        versionCode = 152
+        versionName = "1.1.43"
         // v1.1.40: thirteen languages ship now; only these
         // are packaged, the rest are stripped by aapt.
         // Region variants must be listed explicitly:

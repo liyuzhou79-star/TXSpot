@@ -15,6 +15,22 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.43",
+        date = "2026-12-11",
+        zh = listOf(
+            "写给一直用 TXSpot 的你：从 1.1.43 开始，TXSpot 要转维护了。",
+            "维护的意思很简单：不再加新功能了，但 App 照常用。真有严重问题——比如闪退、位置喂不出去——还会修；只是不会再一版接一版地加东西了。",
+            "回头看这一轮，做了不少：路线和多标点合成了一个动态路线；一下子支持了十八种语言；首页的按钮收小了，「收藏这个地点」也不再折成两行；长按地图标点时手机会轻轻震一下；连 GitHub 上的仓库页都换了新样子。",
+            "谢谢你一路用下来。TXSpot 还在，会一直在。"
+        ),
+        en = listOf(
+            "A note to everyone who uses TXSpot: from 1.1.43 on, TXSpot is moving into maintenance.",
+            "That simply means no new features — but the app keeps working exactly as it does now. If something serious breaks, like a crash or locations that won't feed, it will still be fixed; we just won't keep adding new things version after version.",
+            "Looking back at this round: Route and Multi-mark became one Dynamic route; the app now speaks eighteen languages; the home buttons got smaller and \"Save this place\" fits on one line; long-pressing the map to add a mark gives a short buzz; even the GitHub repo page got a new look.",
+            "Thank you for sticking with it. TXSpot is still here, and it will stay."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.42",
         date = "2026-12-11",
         zh = listOf(

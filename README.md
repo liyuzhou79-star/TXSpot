@@ -1,4 +1,8 @@
 <p align="center">
+  <a href="README.en.md">English</a> | 简体中文
+</p>
+
+<p align="center">
   <img src="docs/icon.webp" width="120" alt="TXSpot icon">
 </p>
 
@@ -10,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/liyuzhou79-star/TXSpot/releases/tag/v1.1.42"><img src="https://img.shields.io/badge/version-1.1.42-7B61FF" alt="Version 1.1.42"></a>
+  <a href="https://github.com/liyuzhou79-star/TXSpot/releases/tag/v1.1.43"><img src="https://img.shields.io/badge/version-1.1.43-7B61FF" alt="Version 1.1.43"></a>
   <a href="https://github.com/liyuzhou79-star/TXSpot/releases"><img src="https://img.shields.io/github/downloads/liyuzhou79-star/TXSpot/total" alt="Downloads"></a>
   <a href="https://github.com/liyuzhou79-star/TXSpot/actions/workflows/build.yaml"><img src="https://img.shields.io/github/actions/workflow/status/liyuzhou79-star/TXSpot/build.yaml?branch=main&label=build" alt="Build status"></a>
   <img src="https://img.shields.io/badge/Android-10%2B-3DDC84" alt="Android 10+">
@@ -60,7 +64,7 @@ TXSpot 是一个完全开源（GPL-3.0）的假定位应用。它走 Android 系
 
 到 [Releases](https://github.com/liyuzhou79-star/TXSpot/releases) 打开最新发布页下载 APK。
 
-**当前最新版本：[1.1.42](https://github.com/liyuzhou79-star/TXSpot/releases/tag/v1.1.42)**（约 4.9 MB，包名 `com.txspot.android`，最低 Android 10）。每个版本都用同一把固定签名钥匙签署，可直接覆盖安装。
+**当前最新版本：[1.1.43](https://github.com/liyuzhou79-star/TXSpot/releases/tag/v1.1.43)**（约 4.9 MB，包名 `com.txspot.android`，最低 Android 10）。每个版本都用同一把固定签名钥匙签署，可直接覆盖安装。
 
 App 内置检查更新（设置页手动检查），有新版时会提醒。
 
