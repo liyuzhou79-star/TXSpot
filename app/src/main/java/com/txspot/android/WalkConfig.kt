@@ -187,6 +187,30 @@ fun markWalkConfigUsedForWalk(
 }
 
 /**
+ * The saved name of the walk a page draft matches
+ * (v1.0.92 F1): loading a saved walk from favorites
+ * drops its name at load time — the draft is just
+ * points — so starting it from its own page recorded
+ * history and showed the notification under the first
+ * stop's coordinates instead of the saved name, while
+ * starting it straight from favorites used the name.
+ * Same unique key as markWalkConfigUsedForWalk
+ * (v1.0.88 F1): the save guard allows at most one
+ * config per kind + points, so the match is unique;
+ * a draft edited after loading matches nothing and
+ * keeps the coordinate name. Null when nothing
+ * matches.
+ */
+fun walkConfigNameForWalk(
+    configs: List<WalkConfig>,
+    kind: String,
+    points: List<LocationPoint>
+): String? =
+    configs.firstOrNull {
+        it.kind == kind && sameWalkPoints(it.points, points)
+    }?.name
+
+/**
  * Pin or unpin one walk config (v1.0.9 F13). Unpinning
  * clears the pin time, so the row falls back to its
  * original spot in the list.

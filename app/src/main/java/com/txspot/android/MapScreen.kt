@@ -1337,6 +1337,19 @@ fun MapScreen(
         beginMocking(mockPoint, name)
     }
 
+    /**
+     * The name a draft marks walk starts under (v1.0.92
+     * F1): same name-drop as the route page — a walk
+     * loaded from favorites carries no name into the
+     * draft, so the banner starts used to show the first
+     * mark's coordinates in history and the notification.
+     * Match by kind + points; an edited draft keeps the
+     * coordinates.
+     */
+    fun draftMarksWalkName(): String =
+        walkConfigNameForWalk(prefs.walkConfigs(), KIND_MARKS, draftMarks)
+            ?: formatPoint(draftMarks.first())
+
     /** Start a marks walk from the map, through both gates. */
     fun startMarksWalk(points: List<LocationPoint>, disguise: DisguiseSettings, name: String, configId: String? = null) {
         if (points.isEmpty()) {
@@ -2006,7 +2019,7 @@ fun MapScreen(
                                             startMarksWalk(
                                                 draftMarks,
                                                 prefs.disguiseSettings(),
-                                                formatPoint(draftMarks.first())
+                                                draftMarksWalkName()
                                             )
                                         }
                                     },
@@ -2532,7 +2545,7 @@ fun MapScreen(
                                                 startMarksWalk(
                                                     draftMarks,
                                                     prefs.disguiseSettings(),
-                                                    formatPoint(draftMarks.first())
+                                                    draftMarksWalkName()
                                                 )
                                             }
                                         } else {
@@ -2697,7 +2710,7 @@ fun MapScreen(
                     startMarksWalk(
                         draftMarks,
                         prefs.disguiseSettings(),
-                        formatPoint(draftMarks.first())
+                        draftMarksWalkName()
                     )
                 }) {
                     Text(stringResource(R.string.confirm))

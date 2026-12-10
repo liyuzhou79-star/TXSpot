@@ -196,6 +196,34 @@ class WalkConfigTest {
     }
 
     @Test
+    fun nameForWalk_matchByKindAndPoints_returnsName() {
+        val route = newWalkConfig("上班路", KIND_ROUTE, threePoints, disguise, 1L)
+        val marks = newWalkConfig("遛弯", KIND_MARKS, threePoints, disguise, 2L)
+        val configs = listOf(route, marks)
+        assertEquals(
+            "上班路",
+            walkConfigNameForWalk(configs, KIND_ROUTE, threePoints)
+        )
+        assertEquals(
+            "遛弯",
+            walkConfigNameForWalk(configs, KIND_MARKS, threePoints)
+        )
+    }
+
+    @Test
+    fun nameForWalk_noMatch_returnsNull() {
+        val route = newWalkConfig("上班路", KIND_ROUTE, threePoints, disguise, 1L)
+        // Same points, wrong kind: a marks draft must not
+        // borrow the route config's name.
+        assertNull(walkConfigNameForWalk(listOf(route), KIND_MARKS, threePoints))
+        // Edited after loading: the draft is no longer the
+        // saved walk, so it keeps the coordinate name.
+        val edited = threePoints.dropLast(1) + LocationPoint(0.0, 0.03)
+        assertNull(walkConfigNameForWalk(listOf(route), KIND_ROUTE, edited))
+        assertNull(walkConfigNameForWalk(emptyList(), KIND_ROUTE, threePoints))
+    }
+
+    @Test
     fun migration_runsOnEmptyTableWhenNeverRun() {
         assertTrue(
             shouldRunWalkConfigMigration(migrated = false, existing = emptyList())

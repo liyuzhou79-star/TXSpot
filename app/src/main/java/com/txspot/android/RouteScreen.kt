@@ -389,9 +389,16 @@ fun RouteScreen(
         startRouteWalk(
             RouteWalkRequest(
                 routeId = "draft",
-                // The draft has no saved name; the notification
-                // shows the first stop instead.
-                name = formatPoint(draftStops.first()),
+                // The name of the saved walk this draft
+                // came from, when it still matches one
+                // (v1.0.92 F1): loading from favorites
+                // drops the name, so the history and the
+                // notification used to show the first
+                // stop's coordinates instead. An edited
+                // draft matches nothing and keeps them.
+                name = walkConfigNameForWalk(
+                    prefs.walkConfigs(), KIND_ROUTE, draftStops
+                ) ?: formatPoint(draftStops.first()),
                 stops = draftStops,
                 speedMps = speed,
                 endMode = endMode

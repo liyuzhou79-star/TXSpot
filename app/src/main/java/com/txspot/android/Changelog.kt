@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.92",
+        date = "2026-12-10",
+        zh = listOf(
+            "从收藏里载入一条走路、再从路线页或标点页开始走的时候，历史和通知上显示的是第一个点的坐标，不是这条走路保存时的名字；现在显示的是名字，改过站的草稿照旧显示坐标。",
+            "逐页扫查了一轮：路线页与走路配置——路线增删改、站数上限、速度和到终点胶囊、自定义速度和停留、走路配置的保存／载入／删除，除了上面一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "When a saved walk was loaded from favorites and then started from the route or marks page, history and the notification showed the first stop's coordinates instead of the walk's saved name. The saved name is shown now; a draft edited after loading still shows the coordinates.",
+            "Swept through the route page and walk configs once more — adding, moving and deleting stops, the stop limit, speed and end-mode capsules, custom speed and dwell, saving, loading and deleting walk configs — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.91",
         date = "2026-12-10",
         zh = listOf(
