@@ -16,7 +16,11 @@ android {
         versionName = "1.1.39"
         // v1.1.39: seven languages ship now; only these
         // are packaged, the rest are stripped by aapt.
-        resConfigs("en", "zh", "ja", "ko", "fr", "de")
+        // Region variants must be listed explicitly:
+        // resConfigs("zh") alone does NOT keep zh-rCN
+        // or zh-rTW — the first 1.1.39 build shipped
+        // without any Chinese region resources.
+        resConfigs("en", "zh", "zh-rCN", "zh-rTW", "ja", "ko", "fr", "de")
     }
 
     // Pinned signing for every build: the keystore committed at
