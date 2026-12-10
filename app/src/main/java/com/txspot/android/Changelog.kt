@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.20",
+        date = "2026-12-10",
+        zh = listOf(
+            "收藏、历史与模板又过了一遍：收藏点改名与置顶、路线载入与开始、历史去重、模板保存守门、备份合并，都核过了；修了导入备份后「已导入」条数会把没落地的历史多算进去的问题。"
+        ),
+        en = listOf(
+            "Went through favorites, history, and templates again — renaming and pinning saved places, loading and starting saved walks, history dedup, the template save guard, and backup merging — and fixed the import count: history rows dropped by the 20-row cap no longer count as imported."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.19",
         date = "2026-12-10",
         zh = listOf(

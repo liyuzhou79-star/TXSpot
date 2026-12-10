@@ -358,14 +358,23 @@ fun mergeBackup(
     }
 
     var history = existing.history.toMutableList()
+    val addedHistory = ArrayList<SavedPlace>()
     for (item in incoming.history) {
         if (history.any { samePlace(it.point, item.point) }) continue
         history.add(item)
-        historyApplied++
+        addedHistory.add(item)
     }
     history = history.sortedWith(
         compareByDescending<SavedPlace> { it.lastUsedAt ?: it.createdAt }
     ).take(MAX_HISTORY).toMutableList()
+    // v1.1.20 F1: only incoming rows that survived the
+    // 20-row cap count as imported — the loop above used
+    // to count every add, but the cap drops the oldest
+    // incoming rows, and the "已导入 N 项" toast must not
+    // claim rows that never landed.
+    historyApplied = addedHistory.count { added ->
+        history.any { samePlace(it.point, added.point) }
+    }
 
     val routes = mergeNamed(
         existing.routes, incoming.routes, { it.name }, MAX_SAVED_ROUTES, overwrite

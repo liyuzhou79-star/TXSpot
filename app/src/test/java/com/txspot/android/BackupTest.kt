@@ -315,6 +315,48 @@ class BackupTest {
     }
 
     @Test
+    fun merge_history_cap_dropsOldIncoming_notCounted() {
+        // v1.1.20 F1: the import toast counts merged rows,
+        // so only incoming rows that actually landed may
+        // count — an incoming row older than the 20 rows
+        // already on the phone is added by the loop and
+        // then dropped by the cap, and must not be claimed.
+        val existingHistory = (0 until 20).map { i ->
+            SavedPlace(
+                "hist-$i", "旧$i", 30.0 + i * 0.01, 120.0,
+                1000L + i, 2000L + i * 1000L
+            )
+        }
+        val incomingRow = SavedPlace("hist-in", "更旧", 39.9, 116.4, 500L, 1000L)
+        val existing = sampleData().copy(history = existingHistory)
+        val incoming = sampleData().copy(history = listOf(incomingRow))
+        val (merged, counts) = mergeBackup(existing, incoming, true)
+        assertEquals(20, merged.history.size)
+        assertTrue(merged.history.none { it.id == "hist-in" })
+        assertEquals(0, counts.history)
+    }
+
+    @Test
+    fun merge_history_newIncoming_survivesCap_counted() {
+        // The flip side of v1.1.20 F1: an incoming row
+        // newer than the rows on the phone survives the
+        // cap and still counts as imported.
+        val existingHistory = (0 until 20).map { i ->
+            SavedPlace(
+                "hist-$i", "旧$i", 30.0 + i * 0.01, 120.0,
+                1000L + i, 2000L + i * 1000L
+            )
+        }
+        val incomingRow = SavedPlace("hist-in", "最新", 39.9, 116.4, 500L, 99999L)
+        val existing = sampleData().copy(history = existingHistory)
+        val incoming = sampleData().copy(history = listOf(incomingRow))
+        val (merged, counts) = mergeBackup(existing, incoming, true)
+        assertEquals(20, merged.history.size)
+        assertTrue(merged.history.any { it.id == "hist-in" })
+        assertEquals(1, counts.history)
+    }
+
+    @Test
     fun formatBackupSize_buckets() {
         assertEquals("0 B", formatBackupSize(0))
         assertEquals("512 B", formatBackupSize(512))
