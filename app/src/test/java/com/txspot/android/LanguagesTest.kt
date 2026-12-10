@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** v1.1.39: the language table and stored-code migration. */
+/** v1.1.40: the language table and stored-code migration. */
 class LanguagesTest {
 
     @Test
@@ -16,7 +16,7 @@ class LanguagesTest {
 
     @Test
     fun `shipped codes pass through unchanged`() {
-        for (code in listOf("zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de")) {
+        for (code in listOf("zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi", "it")) {
             assertEquals(code, normalizeLanguageCode(code))
         }
     }
@@ -33,14 +33,14 @@ class LanguagesTest {
         assertEquals("system", normalizeLanguageCode("xx"))
         // Not shipped yet in this version: no silent fallback
         // to a half-present language, back to system instead.
-        assertEquals("system", normalizeLanguageCode("es"))
+        assertEquals("system", normalizeLanguageCode("nl"))
         assertEquals("system", normalizeLanguageCode("zh-HK"))
     }
 
     @Test
-    fun `table holds exactly the seven shipped languages`() {
+    fun `table holds exactly the thirteen shipped languages`() {
         assertEquals(
-            listOf("zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de"),
+            listOf("zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi", "it"),
             APP_LANGUAGES.map { it.code }
         )
         assertEquals(APP_LANGUAGES.size, APP_LANGUAGES.map { it.code }.toSet().size)
@@ -75,12 +75,18 @@ class LanguagesTest {
         assertEquals("한국어", languageAutonym("ko"))
         assertEquals("Français", languageAutonym("fr"))
         assertEquals("Deutsch", languageAutonym("de"))
+        assertEquals("Español", languageAutonym("es"))
+        assertEquals("Português", languageAutonym("pt"))
+        assertEquals("Русский", languageAutonym("ru"))
+        assertEquals("العربية", languageAutonym("ar"))
+        assertEquals("हिन्दी", languageAutonym("hi"))
+        assertEquals("Italiano", languageAutonym("it"))
     }
 
     @Test
     fun `autonym is null for system and unknown codes`() {
         assertNull(languageAutonym("system"))
         assertNull(languageAutonym("xx"))
-        assertNull(languageAutonym("es"))
+        assertNull(languageAutonym("nl"))
     }
 }

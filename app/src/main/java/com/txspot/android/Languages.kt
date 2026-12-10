@@ -1,13 +1,14 @@
 package com.txspot.android
 
 /**
- * The app's languages (v1.1.39). Pure Kotlin: no Android
- * imports, so the local test runner can compile it.
+ * The app's languages (v1.1.40: second batch of six added).
+ * Pure Kotlin: no Android imports, so the local test runner
+ * can compile it.
  *
  * A language only belongs here once its strings.xml ships:
  * a listed language without resources would silently fall
  * back to the default, and the picker would be a lie.
- * The next batches only add rows to [APP_LANGUAGES].
+ * The next batch only adds rows to [APP_LANGUAGES].
  */
 
 /** One supported UI language: stored code + its own name. */
@@ -28,7 +29,13 @@ val APP_LANGUAGES: List<AppLanguage> = listOf(
     AppLanguage("ja", "日本語"),
     AppLanguage("ko", "한국어"),
     AppLanguage("fr", "Français"),
-    AppLanguage("de", "Deutsch")
+    AppLanguage("de", "Deutsch"),
+    AppLanguage("es", "Español"),
+    AppLanguage("pt", "Português"),
+    AppLanguage("ru", "Русский"),
+    AppLanguage("ar", "العربية"),
+    AppLanguage("hi", "हिन्दी"),
+    AppLanguage("it", "Italiano")
 )
 
 /**

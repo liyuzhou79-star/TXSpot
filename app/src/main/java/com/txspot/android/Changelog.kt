@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.40",
+        date = "2026-12-11",
+        zh = listOf(
+            "又多了六种语言：西班牙语、葡萄牙语、俄语、阿拉伯语、印地语、意大利语，设置里的语言列表现在一共十三门；切到阿拉伯语时整个界面会左右翻转过来排，按钮和文字都跟着镜像，不会错位。"
+        ),
+        en = listOf(
+            "Six more languages joined: Spanish, Portuguese, Russian, Arabic, Hindi and Italian — the Language list in Settings now holds thirteen. Switch to Arabic and the whole interface mirrors right-to-left, buttons and text included, so nothing lands out of place."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.39",
         date = "2026-12-11",
         zh = listOf(
