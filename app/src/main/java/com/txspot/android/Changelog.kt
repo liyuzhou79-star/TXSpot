@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.10",
+        date = "2026-12-10",
+        zh = listOf(
+            "逐页扫查了一轮：收藏、历史与模板——收藏点／路线改名／置顶／载入、历史记录、模板保存／载入、备份合并，没发现新的问题，这版只升了版本号。"
+        ),
+        en = listOf(
+            "Swept through favorites, history, and templates once more — renaming, pinning, and loading saved places and walks, history records, template saving and loading, and backup merging — and found nothing new, so this version only bumps the version number."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.9",
         date = "2026-12-10",
         zh = listOf(
