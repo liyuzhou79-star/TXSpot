@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.27",
+        date = "2026-12-10",
+        zh = listOf(
+            "悬浮球又过了一遍：开关当场生效、展开卡、拖动、暂停／恢复／停止、长按白环、转屏重夹、锁屏、失败记录与地图横幅，全都核对了一遍；这一轮没发现新的问题，什么都没改。"
+        ),
+        en = listOf(
+            "Went through the floating ball once more — the switch taking effect at once, the expanded card, dragging, pause / resume / stop, the long-press ring, the rotation re-clamp, the lock screen, and the failure note with the map banner — and found nothing new wrong, so nothing changed in this one."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.26",
         date = "2026-12-10",
         zh = listOf(
