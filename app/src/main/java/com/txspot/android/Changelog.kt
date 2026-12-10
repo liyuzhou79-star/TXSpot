@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.81",
+        date = "2026-12-10",
+        zh = listOf(
+            "下载离线地图的时候导入一份带瓦片的备份，会把整份离线地图缓存换掉，下载到一半的瓦片丢了、行还写着已下载；现在这种时候只导数据、瓦片这次不导，等下完再导。",
+            "逐页扫查了一轮：设置页——语言、图层、模拟、伪装、定时、后台常驻、离线地图、保护、关于、备份，除了上面这处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Importing a backup that carries map tiles while a pack was downloading swapped the whole offline cache away — the half-downloaded tiles were gone while the row still claimed the pack complete; the tiles are now skipped this time and only the data is imported.",
+            "Swept through the settings pages once more — language, map layer, mocking, disguise, timers, background keep-alive, offline maps, protection, about, and backup — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.80",
         date = "2026-12-10",
         zh = listOf(

@@ -520,6 +520,34 @@ fun SettingsScreen(
         ioScope.launch(Dispatchers.IO) {
             try {
                 if (staged.exists() && staged.listFiles()?.isNotEmpty() == true) {
+                    if (OfflineDownloadService.currentJob != null ||
+                        OfflineDownloadService.deletingJob != null
+                    ) {
+                        // A download or a delete is running:
+                        // swapping the live cache under it
+                        // mixes the two trees (v1.0.81 F1).
+                        // The download keeps writing into
+                        // the imported tree while its
+                        // pre-swap tiles are deleted with
+                        // the old tree, and its final row
+                        // still claims the pack complete; a
+                        // delete eats the just-imported
+                        // tiles by path. Skip the tiles this
+                        // time — the data part of the import
+                        // already landed, and the local rows
+                        // stay true to the tiles actually on
+                        // disk (v1.0.63 F1). Checked here,
+                        // after the (slow) copy to tmp, not
+                        // at the call site: a job can start
+                        // while the copy runs, and skipping
+                        // here still saves the live tree it
+                        // just wrote into. The finally below
+                        // still clears the staged temp dir.
+                        withContext(Dispatchers.Main) {
+                            toast(R.string.backup_import_tiles_busy)
+                        }
+                        return@launch
+                    }
                     val target = osmdroidCacheDir(context)
                     val tmpTarget = File(context.filesDir, "osmdroid-import-tmp")
                     val backupTarget = File(context.filesDir, "osmdroid-import-backup")
