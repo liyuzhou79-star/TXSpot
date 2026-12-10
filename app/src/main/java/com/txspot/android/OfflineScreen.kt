@@ -401,6 +401,23 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     // that calls it.
     LaunchedEffect(clearingCache) {
         if (!clearingCache) return@LaunchedEffect
+        // Re-check the tile flags before touching
+        // anything (v1.1.32 F1): an import's swap can
+        // have started in the gap between the tap and
+        // this effect, and the states-first write below
+        // would then be overwritten by the swap's rows
+        // while the delete still eats the new tree.
+        if (!canStartCacheWipe(
+                OfflineDownloadService.currentJob,
+                OfflineDownloadService.deletingJob,
+                OfflineDownloadService.tilesSwapping,
+                OfflineDownloadService.tilesExporting
+            )
+        ) {
+            toast(R.string.offline_tile_busy)
+            clearingCache = false
+            return@LaunchedEffect
+        }
         // States first (v1.1.13 F1): an interrupted
         // wipe then leaves honest rows (NOT_DOWNLOADED)
         // with orphan tiles on disk — counted in the
@@ -437,7 +454,28 @@ fun OfflineContent(onPickRegion: () -> Unit) {
             // completion instead of silently dropping it.
             // The button stays disabled until it lands,
             // so a second tap cannot start a second wipe.
+            // A backup import or export can be moving
+            // the tile tree while this page is open
+            // (v1.1.32 F1): the wipe snapshots the tree's
+            // paths and deletes them, so a swap that
+            // renames the tree in mid-wipe makes it delete
+            // the freshly imported tiles while the swap
+            // then writes rows claiming DOWNLOADED. Refuse
+            // at the door, like downloads and deletes do
+            // (v1.0.89 F1/F2) — the button is already
+            // disabled while a job or a delete runs, so
+            // only the two tile flags are new here.
             if (clearingCache) return@OutlinedButton
+            if (!canStartCacheWipe(
+                    OfflineDownloadService.currentJob,
+                    OfflineDownloadService.deletingJob,
+                    OfflineDownloadService.tilesSwapping,
+                    OfflineDownloadService.tilesExporting
+                )
+            ) {
+                toast(R.string.offline_tile_busy)
+                return@OutlinedButton
+            }
             clearingCache = true
         },
         // A running download would have the tiles pulled

@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.32",
+        date = "2026-12-10",
+        zh = listOf(
+            "离线地图再查了一轮：下载、瓦片缓存、自定义区域、清余、图层切换，都逐项对过了；还修了一个小问题——导备份换瓦片的时候点清除缓存，会把刚换进来的瓦片删掉、行却还说已下载，现在缓存正忙的时候点清除会先弹一句提示、等安静了再清。"
+        ),
+        en = listOf(
+            "Went through offline maps once more — downloads, the tile cache, custom regions, surplus cleanup, and layer switching — and fixed a small issue: clearing the cache while a backup import was swapping the tile tree could delete the freshly imported tiles while the rows still claimed they were downloaded; clearing now waits with a busy note until the cache is quiet."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.31",
         date = "2026-12-10",
         zh = listOf(

@@ -632,3 +632,29 @@ fun canStartTileSwap(
     tilesSwapping: Boolean
 ): Boolean =
     currentJob == null && deletingJob == null && !tilesSwapping
+
+/**
+ * Whether a cache wipe may start (v1.1.32 F1). The
+ * wipe is the fourth actor on the same shared tree
+ * (filesDir/osmdroid) — downloads, deletes and the
+ * backup swap/export all refuse at their own doors,
+ * but the wipe never checked the two tile flags: it
+ * snapshots the tree's paths with listFiles(), and a
+ * swap that renames the tree in mid-wipe makes those
+ * paths point at the freshly imported tiles, so the
+ * wipe deletes the new tree while the swap then writes
+ * rows that claim DOWNLOADED. A wipe that starts
+ * mid-export walks the same way into a zip that fails
+ * halfway. Same four-way shape as [canStartTileJob]:
+ * the button already refuses while a job or a delete
+ * runs, so the two flags are the part this gate adds.
+ * Pure, unit-tested.
+ */
+fun canStartCacheWipe(
+    currentJob: String?,
+    deletingJob: String?,
+    tilesSwapping: Boolean,
+    tilesExporting: Boolean
+): Boolean =
+    currentJob == null && deletingJob == null &&
+        !tilesSwapping && !tilesExporting

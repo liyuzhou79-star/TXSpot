@@ -475,6 +475,38 @@ class OfflineMapsTest {
         assertTrue(!canStartTileSwap(null, null, true))
     }
 
+    // A cache wipe (v1.1.32 F1): the wipe snapshots the
+    // tree's paths and deletes them, so it must refuse
+    // while a backup is swapping or exporting the shared
+    // tile tree — a swap landing mid-wipe makes the wipe
+    // delete the freshly imported tiles under rows that
+    // claim DOWNLOADED — and while a job or a delete runs.
+
+    @Test
+    fun cacheWipeAllowedWhenAllClear() {
+        assertTrue(canStartCacheWipe(null, null, false, false))
+    }
+
+    @Test
+    fun cacheWipeRefusedWhileDownloading() {
+        assertTrue(!canStartCacheWipe("asia", null, false, false))
+    }
+
+    @Test
+    fun cacheWipeRefusedWhileDeleting() {
+        assertTrue(!canStartCacheWipe(null, "asia", false, false))
+    }
+
+    @Test
+    fun cacheWipeRefusedWhileSwapping() {
+        assertTrue(!canStartCacheWipe(null, null, true, false))
+    }
+
+    @Test
+    fun cacheWipeRefusedWhileExporting() {
+        assertTrue(!canStartCacheWipe(null, null, false, true))
+    }
+
     // "All at once" layers (v1.0.93 F1): the "all" row
     // has no state row of its own, so its layers are the
     // union of the seven continent rows — never a silent
