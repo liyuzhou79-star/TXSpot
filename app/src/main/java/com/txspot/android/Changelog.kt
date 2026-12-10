@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.35",
+        date = "2026-12-10",
+        zh = listOf(
+            "权限审计页又过了一遍：门页五态、Shizuku 配对、GPS 真归因、使用统计三张卡、被拦记录，都逐项对过了；这一轮没发现新的问题，什么都没改。"
+        ),
+        en = listOf(
+            "Went through the permission audit page once more — the gate page's five states, Shizuku pairing, GPS attribution, the three usage-stat cards, and the blocked list — and found nothing new to fix this round."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.34",
         date = "2026-12-10",
         zh = listOf(
