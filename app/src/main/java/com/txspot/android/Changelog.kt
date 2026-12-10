@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.11",
+        date = "2026-12-10",
+        zh = listOf(
+            "备份更稳了：连点两次导出，瓦片不会再被第二份导出打断；连导两份带瓦片的备份，瓦片也不会再互相串门。",
+            "逐页扫查了一轮：备份与恢复——备份导出／导入、瓦片互斥、走路配置合并、自定义区域、老备份兼容，除了上面两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Backups are sturdier now: tapping export twice in a row no longer lets the second export interrupt the first one's tiles, and importing two tile-carrying backups back to back no longer mixes their tiles.",
+            "Swept through backup and restore once more — exporting and importing backups, tile exclusivity, walk-config merging, custom regions, and old-backup compatibility — and found nothing new besides the two fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.10",
         date = "2026-12-10",
         zh = listOf(

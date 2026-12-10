@@ -726,7 +726,21 @@ fun SettingsScreen(
             // move into the live cache in applyImport, after
             // the user confirms — cancelling the conflict
             // dialog must change nothing at all (v1.0.7 F1).
-            val tmp = File(context.cacheDir, "txspot-import-tiles")
+            // One staging dir per import (v1.1.11 F2): two
+            // imports used to share one dir, so the second
+            // import's delete-and-restage could wipe the
+            // first import's staged tiles while
+            // applyPendingTiles was still copying them —
+            // the swap then landed a tree with missing (or
+            // mixed) tiles under rows claiming the packs
+            // complete, the v1.1.0 F1 failure through the
+            // staging dir instead of the swap tmp dir. A
+            // unique dir per import means a second import
+            // never touches the first one's staged files;
+            // pendingTilesPath already carries the path, and
+            // the cancel / exception paths delete exactly
+            // this dir.
+            val tmp = File(context.cacheDir, "txspot-import-tiles-${System.nanoTime()}")
             try {
                 val json = context.contentResolver.openInputStream(uri)?.use { input ->
                     readBackupZip(input, null)
@@ -779,27 +793,47 @@ fun SettingsScreen(
             // before the flag is caught here, one that
             // comes after it is refused at the service door.
             // A swap already renaming is caught the same
-            // way. The flag is cleared in the finally
-            // below, on every path out of here.
+            // way. Only this call may clear the flag in the
+            // finally below (v1.1.11 F1, same ownership
+            // rule as the swap flag in applyPendingTiles,
+            // v1.1.0 F1): the export button has no busy
+            // state and a tile export takes seconds, so two
+            // exports can overlap — the second one's
+            // finally used to clear the flag while the first
+            // was still walking the tree, letting a download
+            // start mid-walk and land a half-written tile
+            // in the first zip.
             var carryTiles = backupIncludeCache
             var tilesSkipped = false
+            var raisedFlag = false
             try {
                 if (carryTiles) {
-                    OfflineDownloadService.tilesExporting = true
-                    if (!canCarryTilesInExport(
+                    if (OfflineDownloadService.tilesExporting) {
+                        // Another export is already walking
+                        // the tree: export the data only, the
+                        // same "tiles this time" shape as the
+                        // busy skip below.
+                        carryTiles = false
+                        tilesSkipped = true
+                    } else {
+                        OfflineDownloadService.tilesExporting = true
+                        raisedFlag = true
+                        if (!canCarryTilesInExport(
                             OfflineDownloadService.currentJob,
                             OfflineDownloadService.deletingJob,
                             OfflineDownloadService.tilesSwapping
                         )
-                    ) {
-                        // The cache is busy: export the data
-                        // only, the same "tiles this time"
-                        // shape as the import busy skip
-                        // (v1.0.81 F1). The data is the part
-                        // that cannot be re-downloaded.
-                        OfflineDownloadService.tilesExporting = false
-                        carryTiles = false
-                        tilesSkipped = true
+                        ) {
+                            // The cache is busy: export the data
+                            // only, the same "tiles this time"
+                            // shape as the import busy skip
+                            // (v1.0.81 F1). The data is the part
+                            // that cannot be re-downloaded.
+                            OfflineDownloadService.tilesExporting = false
+                            raisedFlag = false
+                            carryTiles = false
+                            tilesSkipped = true
+                        }
                     }
                 }
                 val json = buildBackupJson(
@@ -818,7 +852,12 @@ fun SettingsScreen(
             } catch (_: Exception) {
                 withContext(Dispatchers.Main) { toast(R.string.backup_export_failed) }
             } finally {
-                OfflineDownloadService.tilesExporting = false
+                // Only clear a flag this call raised
+                // (v1.1.11 F1): a second export that found
+                // the flag already up — or that bailed at the
+                // busy check — must not clear the first
+                // export's flag while it is still walking.
+                if (raisedFlag) OfflineDownloadService.tilesExporting = false
             }
         }
     }
