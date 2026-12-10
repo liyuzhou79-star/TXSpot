@@ -38,6 +38,20 @@ fun floatBallLine(
 }
 
 /**
+ * Should an open walk card fold itself (v1.0.84 F1)?
+ * A timer firing "开始模拟" tops a running walk — the
+ * feed flips to a single point while the service (and
+ * the ball manager) stay alive — so an expanded card
+ * would linger over a feed that has no station and no
+ * direction. Only the expanded-plus-single-point
+ * combination is stale: a walk switching to another
+ * walk keeps a walk card, and a folded ball is already
+ * the single-point ball.
+ */
+fun shouldCollapseBallCard(expanded: Boolean, line: FloatBallLine): Boolean =
+    expanded && line is FloatBallLine.Mocking
+
+/**
  * Connected duration for the top of the single-point
  * ball: "05:32", past an hour "1:05:32". Negative input
  * (clock skew) reads as zero.

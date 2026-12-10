@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.84",
+        date = "2026-12-10",
+        zh = listOf(
+            "走路线时把悬浮球边上的菜单展开，这时一个「开始模拟」的定时开火把走路顶掉了，展开的走路菜单会赖在单点模拟上，站名是空的、速度写 0.0；现在切到单点模拟时菜单自己收起来，球变回圆球。",
+            "逐页扫查了一轮：悬浮球——出现与恢复、展开菜单、箭头方向、暂停与继续、转屏后的位置、开关当场生效，除了上面这处，没发现新的问题。"
+        ),
+        en = listOf(
+            "With the floating ball's walk menu open, a \"start mocking\" timer firing replaced the walk — but the expanded walk menu stayed over the single-point feed, with an empty station name and a speed of 0.0. The menu now folds itself away and the ball goes back to round.",
+            "Swept through the floating ball once more — showing and restoring, the expanded menu, arrow direction, pause and resume, position after rotation, and the switch taking effect at once — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.83",
         date = "2026-12-10",
         zh = listOf(

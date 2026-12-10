@@ -237,4 +237,29 @@ class FloatBallTest {
             expandedBallWindowPosition(100, 100, 500, 400, 263, 788, 473, true)
         )
     }
+
+    // Stale expanded card (v1.0.84 F1): a timer firing
+    // "开始模拟" tops a running walk, so the feed flips
+    // to a single point while the manager stays alive —
+    // an open walk card must fold itself.
+
+    @Test
+    fun collapse_expandedSinglePoint_folds() {
+        assertTrue(shouldCollapseBallCard(true, FloatBallLine.Mocking))
+    }
+
+    @Test
+    fun collapse_expandedWalk_stays() {
+        assertFalse(
+            shouldCollapseBallCard(true, FloatBallLine.RouteStation(2, 5))
+        )
+        assertFalse(
+            shouldCollapseBallCard(true, FloatBallLine.MarksIndex(1, 3))
+        )
+    }
+
+    @Test
+    fun collapse_foldedSinglePoint_nothingToFold() {
+        assertFalse(shouldCollapseBallCard(false, FloatBallLine.Mocking))
+    }
 }

@@ -341,6 +341,15 @@ class FloatBallManager(
     /** Push new content; shows the ball the first time it is called. */
     fun update(ui: FloatBallUi) {
         uiState = ui
+        // A timer firing "开始模拟" tops a running walk
+        // (established behavior): the feed flips to a
+        // single point while this manager stays alive, so
+        // an open walk card would linger over a feed with
+        // no station and no direction — duration line
+        // with a dangling "· ", speed "0.0 m/s", a
+        // meaningless direction arrow. Fold it; the
+        // window goes back on the anchor with it.
+        if (shouldCollapseBallCard(expanded, ui.line)) collapse()
         // The screen size can change under a live ball
         // (v1.0.30 F1): the manager is built once per
         // feed and the service survives a rotation, so the
