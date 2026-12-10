@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.42",
+        date = "2026-12-11",
+        zh = listOf(
+            "仓库页面换了新样子：打开 GitHub 上的 TXSpot 仓库，图标、功能介绍、截图都齐了，照着新写的说明三步就能上手；这版还把动态路线、语言切换和首页按钮又从头到尾查了一遍，没发现新的问题，什么都没改。"
+        ),
+        en = listOf(
+            "The GitHub repo page got a new look: open the TXSpot repository and you will find the icon, a proper feature tour and screenshots, with a three-step guide to get going. This version also re-checked the dynamic route page, the language switcher and the home buttons end to end and found nothing new, so nothing else changed."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.41",
         date = "2026-12-11",
         zh = listOf(
