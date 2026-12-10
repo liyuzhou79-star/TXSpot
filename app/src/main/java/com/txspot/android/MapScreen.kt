@@ -1128,9 +1128,16 @@ fun MapScreen(
         }
         mocking = true
         mockingSince = now
-        if (prefs.autoStopAtMillis == 0L && prefs.defaultAutoStopMinutes > 0) {
-            prefs.autoStopAtMillis = now + prefs.defaultAutoStopMinutes * 60_000L
-        }
+        // A deadline the previous feed got from the
+        // default is replaced with a fresh one (v1.1.2
+        // F1); only a deadline the user set by hand in
+        // the home dialog survives a feed change.
+        val (freshStopAt, freshFromDefault) = freshAutoStopAtMillis(
+            prefs.autoStopAtMillis, prefs.autoStopFromDefault,
+            prefs.defaultAutoStopMinutes, now
+        )
+        prefs.autoStopAtMillis = freshStopAt
+        prefs.autoStopFromDefault = freshFromDefault
         recordUse(mockPoint, name)
         // First successful start: point at the battery
         // whitelist once, so the system does not kill the
@@ -1158,9 +1165,16 @@ fun MapScreen(
         )
         mocking = true
         mockingSince = now
-        if (prefs.autoStopAtMillis == 0L && prefs.defaultAutoStopMinutes > 0) {
-            prefs.autoStopAtMillis = now + prefs.defaultAutoStopMinutes * 60_000L
-        }
+        // A deadline the previous feed got from the
+        // default is replaced with a fresh one (v1.1.2
+        // F1); only a deadline the user set by hand in
+        // the home dialog survives a feed change.
+        val (freshStopAt, freshFromDefault) = freshAutoStopAtMillis(
+            prefs.autoStopAtMillis, prefs.autoStopFromDefault,
+            prefs.defaultAutoStopMinutes, now
+        )
+        prefs.autoStopAtMillis = freshStopAt
+        prefs.autoStopFromDefault = freshFromDefault
         recordUse(request.points.first(), request.name)
         // Only now has the walk really started (v1.0.60
         // F1): the favorites page used to mark the config
@@ -1199,9 +1213,16 @@ fun MapScreen(
         )
         mocking = true
         mockingSince = now
-        if (prefs.autoStopAtMillis == 0L && prefs.defaultAutoStopMinutes > 0) {
-            prefs.autoStopAtMillis = now + prefs.defaultAutoStopMinutes * 60_000L
-        }
+        // A deadline the previous feed got from the
+        // default is replaced with a fresh one (v1.1.2
+        // F1); only a deadline the user set by hand in
+        // the home dialog survives a feed change.
+        val (freshStopAt, freshFromDefault) = freshAutoStopAtMillis(
+            prefs.autoStopAtMillis, prefs.autoStopFromDefault,
+            prefs.defaultAutoStopMinutes, now
+        )
+        prefs.autoStopAtMillis = freshStopAt
+        prefs.autoStopFromDefault = freshFromDefault
         recordUse(request.stops.first(), request.name)
         // Only now has the walk really started (v1.0.60
         // F1): see beginMarksWalk above — a refused start
@@ -2691,11 +2712,17 @@ fun MapScreen(
                 showAutoStopDialog = false
                 if (minutes == null) {
                     prefs.autoStopAtMillis = 0L
+                    prefs.autoStopFromDefault = false
                     autoStopRemaining = null
                     toast(R.string.auto_stop_off)
                 } else {
                     prefs.autoStopAtMillis =
                         System.currentTimeMillis() + minutes * 60_000L
+                    // Hand-set (v1.1.2 F1): a deadline the
+                    // user typed here survives the next
+                    // feed change, unlike one the default
+                    // applied at a start.
+                    prefs.autoStopFromDefault = false
                     autoStopRemaining = minutes
                     Toast.makeText(
                         context,

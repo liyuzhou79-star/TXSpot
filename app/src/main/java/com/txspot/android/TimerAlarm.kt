@@ -325,13 +325,21 @@ class TimerReceiver : BroadcastReceiver() {
                     // kept it instead of the default and
                     // stopped early. The map's begin* paths
                     // already apply the default after the
-                    // start for the same reason.
-                    if (prefs.autoStopAtMillis == 0L &&
-                        prefs.defaultAutoStopMinutes > 0
-                    ) {
-                        prefs.autoStopAtMillis = System.currentTimeMillis() +
-                            prefs.defaultAutoStopMinutes * 60_000L
-                    }
+                    // start for the same reason. And a
+                    // deadline the feed being topped got
+                    // from the default is replaced with a
+                    // fresh one (v1.1.2 F1) — only a
+                    // deadline the user set by hand in the
+                    // home dialog survives a feed change.
+                    val (freshStopAt, freshFromDefault) =
+                        freshAutoStopAtMillis(
+                            prefs.autoStopAtMillis,
+                            prefs.autoStopFromDefault,
+                            prefs.defaultAutoStopMinutes,
+                            System.currentTimeMillis()
+                        )
+                    prefs.autoStopAtMillis = freshStopAt
+                    prefs.autoStopFromDefault = freshFromDefault
                     // History (v1.0.79 F2): every manual start
                     // records the point it fed, but a timer
                     // firing never did — the most regular use

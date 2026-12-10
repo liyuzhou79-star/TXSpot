@@ -194,6 +194,31 @@ fun timerScheduleChanged(old: MockTimer, new: MockTimer): Boolean =
         old.repeatDaily != new.repeatDaily || old.enabled != new.enabled
 
 /**
+ * Pure: the auto-stop deadline a feed that just started
+ * gets, and whether it came from the default (v1.1.2 F1).
+ * A deadline the previous feed got from the default must
+ * not survive into the new feed — the setting promises
+ * the default length on every start — so it is replaced
+ * by a fresh default, or cleared when the default is
+ * "none". A deadline the user set by hand in the home
+ * auto-stop dialog is an explicit instruction to stop at
+ * that time, so it survives a feed change untouched.
+ * Returns the deadline to store plus its provenance.
+ */
+fun freshAutoStopAtMillis(
+    currentAutoStopAtMillis: Long,
+    fromDefault: Boolean,
+    defaultMinutes: Int,
+    now: Long
+): Pair<Long, Boolean> {
+    if (currentAutoStopAtMillis != 0L && !fromDefault) {
+        return currentAutoStopAtMillis to false
+    }
+    val fresh = if (defaultMinutes > 0) now + defaultMinutes * 60_000L else 0L
+    return fresh to true
+}
+
+/**
  * Pure: should a stop timer say anything when it fires?
  * A stop timer that fires while nothing is running would
  * otherwise post "timer stopped / already stopped" about

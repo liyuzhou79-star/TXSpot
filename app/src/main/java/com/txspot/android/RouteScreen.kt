@@ -294,18 +294,27 @@ fun RouteScreen(
         // the marks page (F2) — the map's start paths
         // apply the setting's default length, this page
         // never did, so a walk started here ran until
-        // stopped by hand. A per-session auto-stop
-        // already set is left alone — only the default
-        // is filled in. The service only drops an
-        // already-past time, it never adds the default.
+        // stopped by hand. The service only drops an
+        // already-past time, it never adds the default —
+        // and the default is applied after the start
+        // (v1.1.2 F1, same as the map's paths and the
+        // timer receiver since v1.0.90): a start that
+        // fails must not leave a fresh deadline behind.
         prefs.autoStopAtMillis = sanitizeAutoStopMillis(prefs.autoStopAtMillis, now)
-        if (prefs.autoStopAtMillis == 0L && prefs.defaultAutoStopMinutes > 0) {
-            prefs.autoStopAtMillis = now + prefs.defaultAutoStopMinutes * 60_000L
-        }
         MockService.startRoute(
             context, request.routeId, request.name,
             request.stops, request.speedMps, request.endMode
         )
+        // A deadline the previous feed got from the
+        // default is replaced with a fresh one (v1.1.2
+        // F1); only a deadline the user set by hand in
+        // the home dialog survives a feed change.
+        val (freshStopAt, freshFromDefault) = freshAutoStopAtMillis(
+            prefs.autoStopAtMillis, prefs.autoStopFromDefault,
+            prefs.defaultAutoStopMinutes, now
+        )
+        prefs.autoStopAtMillis = freshStopAt
+        prefs.autoStopFromDefault = freshFromDefault
         // History (v1.0.77 F3): the map's start paths
         // record the first stop; this page never did.
         recordUse(request.stops.first(), request.name)

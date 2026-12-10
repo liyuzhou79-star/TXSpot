@@ -299,4 +299,65 @@ class TimerTest {
     fun notifyTimerStop_marksWalkRecord_isTrue() {
         assertTrue(shouldNotifyTimerStop(false, false, false, true))
     }
+
+    // freshAutoStopAtMillis (v1.1.2 F1): a feed that just
+    // started gets a fresh default unless the user set the
+    // deadline by hand in the home dialog.
+
+    @Test
+    fun freshAutoStop_noDeadline_appliesDefault() {
+        val now = nowAt(10, 0)
+        assertEquals(
+            nowAt(11, 0) to true,
+            freshAutoStopAtMillis(0L, false, 60, now)
+        )
+    }
+
+    @Test
+    fun freshAutoStop_noDeadline_noDefault_staysClear() {
+        val now = nowAt(10, 0)
+        assertEquals(0L to true, freshAutoStopAtMillis(0L, true, 0, now))
+    }
+
+    @Test
+    fun freshAutoStop_staleDefaultDeadline_isReplaced() {
+        // Previous feed started 10:00 with default 60
+        // (deadline 11:00); a timer tops it at 10:30 —
+        // the new feed gets a fresh 60, not the old 11:00.
+        val now = nowAt(10, 30)
+        assertEquals(
+            nowAt(11, 30) to true,
+            freshAutoStopAtMillis(nowAt(11, 0), true, 60, now)
+        )
+    }
+
+    @Test
+    fun freshAutoStop_staleDefaultDeadline_defaultNone_isCleared() {
+        val now = nowAt(10, 30)
+        assertEquals(
+            0L to true,
+            freshAutoStopAtMillis(nowAt(11, 0), true, 0, now)
+        )
+    }
+
+    @Test
+    fun freshAutoStop_handSetDeadline_isKept() {
+        // The user set "stop in 30 minutes" in the home
+        // dialog while a feed ran; a timer topping it
+        // must not move that deadline to the default.
+        val now = nowAt(10, 30)
+        assertEquals(
+            nowAt(11, 0) to false,
+            freshAutoStopAtMillis(nowAt(11, 0), false, 60, now)
+        )
+    }
+
+    @Test
+    fun freshAutoStop_handSetDeadline_defaultNone_isKept() {
+        val now = nowAt(10, 30)
+        assertEquals(
+            nowAt(11, 0) to false,
+            freshAutoStopAtMillis(nowAt(11, 0), false, 0, now)
+        )
+    }
 }

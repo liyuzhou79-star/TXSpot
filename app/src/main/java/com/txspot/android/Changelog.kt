@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.2",
+        date = "2026-12-10",
+        zh = listOf(
+            "新开始的一趟不再继承上一趟的自动停止时间：以前手动开始后、默认 60 分钟还没到，一个开始定时开火顶掉它，新走路会在旧走路的截止时间提前停，只跑了半程，现在新走路按默认时长重新计时；主页弹窗里手设的「30 分钟后自动停止」不受影响，照旧在那个时间停。",
+            "逐页扫查了一轮：定时与闹钟——定时列表、编辑页、开火、重排、时区、过期，除了上面一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "A fresh feed no longer inherits the previous feed's auto-stop time: a start timer firing over a running feed used to stop the new feed at the old feed's deadline, halfway through its run — now the new feed gets the full default length again. A stop time set by hand in the home dialog still stands and stops at the time you picked.",
+            "Swept through timers and alarms once more — the list, the editor, firing, re-scheduling, timezones, and expired timers — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.1",
         date = "2026-12-10",
         zh = listOf(

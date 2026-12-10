@@ -159,6 +159,20 @@ class Prefs(context: Context) {
         set(value) = prefs.edit().putLong("auto_stop_at", value).apply()
 
     /**
+     * Whether the auto-stop deadline above came from the
+     * default length (true) or was set by hand in the home
+     * auto-stop dialog (false). A fresh feed replaces a
+     * default-derived deadline with a fresh default, but
+     * leaves a hand-set one alone (v1.1.2 F1). False on
+     * old installs: a stored deadline of unknown origin is
+     * treated as hand-set and kept once — it self-heals
+     * when it passes or the feed stops.
+     */
+    var autoStopFromDefault: Boolean
+        get() = prefs.getBoolean("auto_stop_from_default", false)
+        set(value) = prefs.edit().putBoolean("auto_stop_from_default", value).apply()
+
+    /**
      * Default auto-stop length in minutes (0 = none, else
      * 5/10/30/60). Applied at every manual start; the home
      * screen dialog can override it for one session.
