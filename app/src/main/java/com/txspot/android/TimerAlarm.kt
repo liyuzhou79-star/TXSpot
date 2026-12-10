@@ -305,24 +305,33 @@ class TimerReceiver : BroadcastReceiver() {
                     return
                 }
                 try {
+                    // An already-past time left behind by a
+                    // reboot is dropped first, or the new
+                    // feed would die on its first tick.
+                    prefs.autoStopAtMillis = sanitizeAutoStopMillis(
+                        prefs.autoStopAtMillis, System.currentTimeMillis()
+                    )
+                    MockService.start(context, timer.point, name = timer.name)
                     // Same rule as a manual start: no
                     // per-session length set means the
                     // default auto-stop from Settings applies,
                     // so a timer-started feed does not run
-                    // forever. An already-past time left
-                    // behind by a reboot is dropped first,
-                    // or the new feed would die on its
-                    // first tick.
-                    prefs.autoStopAtMillis = sanitizeAutoStopMillis(
-                        prefs.autoStopAtMillis, System.currentTimeMillis()
-                    )
+                    // forever — but only after the start
+                    // succeeded (v1.0.90 F1). The old code
+                    // wrote the default before starting, so
+                    // a start that failed (no exact-alarm
+                    // grant, background start refused) left
+                    // a fresh deadline behind: the next feed
+                    // kept it instead of the default and
+                    // stopped early. The map's begin* paths
+                    // already apply the default after the
+                    // start for the same reason.
                     if (prefs.autoStopAtMillis == 0L &&
                         prefs.defaultAutoStopMinutes > 0
                     ) {
                         prefs.autoStopAtMillis = System.currentTimeMillis() +
                             prefs.defaultAutoStopMinutes * 60_000L
                     }
-                    MockService.start(context, timer.point, name = timer.name)
                     // History (v1.0.79 F2): every manual start
                     // records the point it fed, but a timer
                     // firing never did — the most regular use

@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.90",
+        date = "2026-12-10",
+        zh = listOf(
+            "一次开始定时开火失败（比如没给精确闹钟授权）之后，下次手动开始模拟会提前停——失败那次留下的停止时间被下次沿用了；现在只有启动成功了才写停止时间，启动失败什么都不留，下次按设置的时长走满。",
+            "逐页扫查了一轮：定时与闹钟——一次／每日定时、开关、编辑、过期、时区／改时钟、精确闹钟授权、开机恢复、Doze，除了上面一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "After a start timer failed to fire (for example without the exact-alarm grant), the next manual feed stopped early — it inherited the stop time the failed firing had left behind. The stop time is now only written once the start has succeeded, so a failed firing leaves nothing behind and the next feed runs its full set length.",
+            "Swept through timers and alarms once more — one-off and daily timers, switches, editing, expiry, timezone and clock changes, exact-alarm grant, boot restore, Doze — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.89",
         date = "2026-12-10",
         zh = listOf(
