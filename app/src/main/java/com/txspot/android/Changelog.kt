@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.82",
+        date = "2026-12-10",
+        zh = listOf(
+            "搜地名的时候转一下手机，搜索会被打断、页面却写「没找到」；现在转屏后搜索会接着跑回来，结果正常显示。跟随锁开着时长按移图钉，地图以前不跟过去，现在会滑到新图钉上。",
+            "逐页扫查了一轮：地图与搜索——图层切换、缩放、手势、搜坐标、搜地名、搜索结果、图钉跟随，除了上面这两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Rotating the phone mid-search killed the search while the page claimed \"nothing found\"; the search now resumes after a rotation and the results come back. With follow locked, long-pressing to move the pin left the map behind; it now glides to the new pin.",
+            "Swept through the map and search once more — layer switch, zoom, gestures, coordinate search, place search, search results, and pin follow — and found nothing new besides the two fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.81",
         date = "2026-12-10",
         zh = listOf(

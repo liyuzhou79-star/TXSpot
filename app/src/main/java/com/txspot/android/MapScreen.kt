@@ -424,7 +424,12 @@ fun MapScreen(
     var paused by remember { mutableStateOf(false) }
     var mockSelected by remember { mutableStateOf(MockManager.isMockAppSelected(context)) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
+    // "Searching" survives a rotation too (v1.0.82 F1):
+    // the query and the results already did, but the flag
+    // did not — a search killed mid-flight by a rotation
+    // came back as "nothing found" for a search that never
+    // ran. The restart effect below re-runs it.
+    var searching by rememberSaveable { mutableStateOf(false) }
     // The results survive a rotation with the query
     // (v1.0.37 F1): the box kept its text but the list
     // vanished, so the page wrongly said "no results".
@@ -438,6 +443,45 @@ fun MapScreen(
     // (v1.0.45 F3). Saveable so the line survives a
     // rotation together with the empty result list.
     var searchFailed by rememberSaveable { mutableStateOf(false) }
+
+    // Run one search for a query (v1.0.82 F1): the debounce,
+    // the coordinate shortcut and the place search live here
+    // once, so the text field and the rotation restart below
+    // can never drift apart. Declared up here, before every
+    // effect and lambda that calls it — a local function used
+    // before its declaration does not compile.
+    fun runSearch(query: String) {
+        searchJob?.cancel()
+        searching = true
+        // The old failure line must go the moment a new
+        // search starts (v1.0.56 F2): otherwise "searching…"
+        // and "could not reach the server" sit on the screen
+        // together until the new search finishes.
+        searchFailed = false
+        searchJob = scope.launch {
+            delay(400)
+            // The hint promises "or type latitude,longitude":
+            // a coordinate jumps straight there, no network
+            // needed (v1.0.45 F2).
+            val coordinate = parseCoordinateQuery(query)
+            if (coordinate != null) {
+                searchResults = listOf(
+                    SearchResult(
+                        formatPoint(coordinate),
+                        context.getString(R.string.search_coordinate),
+                        coordinate
+                    )
+                )
+                searchFailed = false
+            } else {
+                val results = searchPlaces(query)
+                searchResults = results ?: emptyList()
+                searchFailed = results == null
+            }
+            searching = false
+        }
+    }
+
     var showCoordinateDialog by rememberSaveable { mutableStateOf(false) }
     var tileLayer by remember { mutableStateOf(prefs.tileLayer) }
     var favorites by remember { mutableStateOf(prefs.favorites()) }
@@ -783,6 +827,19 @@ fun MapScreen(
         resumeLastSeen = resumeLast
     }
 
+    // A rotation killed the in-flight search (v1.0.82 F1):
+    // the query and the "searching" line survived through
+    // saveable, but the job died with the old composition —
+    // restart it for the current query instead of showing
+    // "nothing found" for a search that never ran. On a
+    // fresh start searching is false, so this does nothing;
+    // a finished or failed search leaves it false too.
+    LaunchedEffect(Unit) {
+        if (searching && searchQuery.isNotBlank()) {
+            runSearch(searchQuery)
+        }
+    }
+
     // Returning from system settings (developer options,
     // app settings) does not rerun LaunchedEffect, so the
     // mock-app flag would stay stale: the guide card stays
@@ -1004,7 +1061,13 @@ fun MapScreen(
             marker.position = GeoPoint(newPoint.latitude, newPoint.longitude)
             mapViewRef?.invalidate()
         }
-        if (animate) {
+        if (animate || followLocked) {
+            // Follow lock means the screen center stays on
+            // the pin (v1.0.82 F2): a hand-moved pin must
+            // pull the map with it, or the button would
+            // still claim "locked" while the pin sits
+            // off-center. Walks return above, so this only
+            // ever fires for a single-point feed.
             mapViewRef?.controller?.animateTo(
                 GeoPoint(newPoint.latitude, newPoint.longitude)
             )
@@ -1764,39 +1827,7 @@ fun MapScreen(
                                 searching = false
                                 searchFailed = false
                             } else {
-                                searching = true
-                                // The old failure line must go
-                                // the moment a new search starts
-                                // (v1.0.56 F2): otherwise
-                                // "searching…" and "could not
-                                // reach the server" sit on the
-                                // screen together until the new
-                                // search finishes.
-                                searchFailed = false
-                                searchJob = scope.launch {
-                                    delay(400)
-                                    // The hint promises "or type
-                                    // latitude,longitude": a
-                                    // coordinate jumps straight
-                                    // there, no network needed
-                                    // (v1.0.45 F2).
-                                    val coordinate = parseCoordinateQuery(value)
-                                    if (coordinate != null) {
-                                        searchResults = listOf(
-                                            SearchResult(
-                                                formatPoint(coordinate),
-                                                context.getString(R.string.search_coordinate),
-                                                coordinate
-                                            )
-                                        )
-                                        searchFailed = false
-                                    } else {
-                                        val results = searchPlaces(value)
-                                        searchResults = results ?: emptyList()
-                                        searchFailed = results == null
-                                    }
-                                    searching = false
-                                }
+                                runSearch(value)
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
