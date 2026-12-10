@@ -1911,6 +1911,23 @@ fun MapScreen(
                                     ) {
                                         TextButton(
                                             onClick = {
+                                                // Cancel the in-flight
+                                                // search too (v1.0.94
+                                                // F1): the same hole
+                                                // v1.0.72 F1 closed for
+                                                // the X button and the
+                                                // magnifier — tapping a
+                                                // result while a newer
+                                                // search is still running
+                                                // used to let it write
+                                                // its results / failure
+                                                // back into the closed
+                                                // box, and reopening
+                                                // showed them under an
+                                                // empty query.
+                                                searchJob?.cancel()
+                                                searching = false
+                                                searchFailed = false
                                                 moveMarkerTo(result.point, true)
                                                 searchActive = false
                                                 searchQuery = ""

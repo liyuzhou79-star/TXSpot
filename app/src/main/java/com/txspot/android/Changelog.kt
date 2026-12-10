@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.94",
+        date = "2026-12-10",
+        zh = listOf(
+            "搜地名的时候，点一条搜索结果、地图跳过去之后，再打开搜索框，空的搜索框下面不再挂着上一次搜出来的结果：以前点结果时正在跑的那一次搜索没停下来，搜完会把结果写进已经关掉的搜索框里，现在点结果也会先把那次搜索停掉。",
+            "逐页扫查了一轮：地图与搜索——地图手势、图层切换、跟随锁定、长按选点、搜索防抖与取消、坐标搜索，除了上面一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "When searching for a place and tapping a result to jump the map there, reopening the search no longer shows the previous search's results under an empty query: tapping a result used to leave the search that was still running, which then wrote its results back into the closed search box. Tapping a result now stops that search first.",
+            "Swept through the map and search once more — map gestures, layer switching, follow lock, long-press to pick a point, search debounce and cancelling, coordinate search — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.93",
         date = "2026-12-10",
         zh = listOf(
