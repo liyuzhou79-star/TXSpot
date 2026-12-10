@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.86",
+        date = "2026-12-10",
+        zh = listOf(
+            "暂停模拟时，别的 App 拿到的是真定位，但审计页 GPS 卡上却把那段时间的访问写成「假定位」；现在暂停会把那段伪造时间断开，暂停期间的访问按真定位算，继续之后照旧是假定位。",
+            "逐页扫查了一轮：权限审计页——门页摘要卡、三张统计卡、Shizuku 门、GPS 真归因、权限申请、被拦记录，除了上面这处，没发现新的问题。"
+        ),
+        en = listOf(
+            "While a feed was paused, other apps got real location again — but the audit page's GPS card still labelled visits in that window as mock location. Pausing now breaks the mock window, so visits during a pause count as real location, and visits after resuming count as mock again.",
+            "Swept through the permission audit page once more — the gate summary, the three stats cards, the Shizuku gate, GPS attribution, permission requests, and blocked records — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.85",
         date = "2026-12-10",
         zh = listOf(

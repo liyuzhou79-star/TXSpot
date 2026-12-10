@@ -473,11 +473,21 @@ class MockService : Service() {
                     Prefs(this).saveActiveMarksWalk(marksWalk)
                 }
             }
+            // A fresh mock window opens here (v1.0.86 F1):
+            // the pause closed the old one, and the mock
+            // is live again from this resume.
+            Prefs(this).openMockWindow()
             recordMockFeedResult(MockManager.start(this, point))
             lastTickElapsed = SystemClock.elapsedRealtime()
         } else {
             paused = true
             pausedSinceMillis = System.currentTimeMillis()
+            // The mock window closes here (v1.0.86 F1):
+            // pause removes the test providers, so other
+            // apps see real location again — an access
+            // during the pause must not be attributed to
+            // mock. Resume opens a fresh window below.
+            Prefs(this).closeMockWindow()
             MockManager.stop(this)
         }
         isPaused = paused

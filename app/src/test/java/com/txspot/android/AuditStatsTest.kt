@@ -253,6 +253,26 @@ class AuditStatsTest {
     }
 
     @Test
+    fun classifyPauseGapIsReal() {
+        // Pause sequence (v1.0.86 F1): the window opened
+        // at 1000 is closed at the pause (5000), and a
+        // fresh one opens at the resume (20000). The gap
+        // is 15 seconds — wider than the two 5-second
+        // tolerances put together — so an access inside
+        // the pause is real location, and one after the
+        // resume is mock again.
+        val paused = closeMockWindow(listOf(MockWindow(1000L, 0L)), 5000L)
+        assertEquals(listOf(MockWindow(1000L, 5000L)), paused)
+        val resumed = openMockWindow(paused, 20000L, 4000L)
+        assertEquals(
+            listOf(MockWindow(1000L, 5000L), MockWindow(20000L, 0L)),
+            resumed
+        )
+        assertEquals(GPS_REAL, classifyMockAccess(12000L, resumed, true, 4000L, 30000L))
+        assertEquals(GPS_MOCKED, classifyMockAccess(25000L, resumed, true, 4000L, 30000L))
+    }
+
+    @Test
     fun classifyAfterLastWindowIsReal() {
         assertEquals(
             GPS_REAL,
