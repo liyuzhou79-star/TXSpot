@@ -346,6 +346,7 @@
     <string name="backup_export_failed">Export failed. Please try again.</string>
     <string name="backup_import_failed">Could not import the map tiles — your downloaded maps are untouched</string>
     <string name="backup_import_tiles_busy">A map pack is downloading or being deleted — the tiles were not imported this time</string>
+    <string name="backup_export_tiles_busy">The map cache is busy right now, so the tiles were left out of this backup</string>
     <string name="settings_haptics_test">Test vibration</string>
     <string name="settings_haptics_test_summary">Tap to buzz twice and check vibration works</string>
     <string name="haptics_tested">Buzzed twice — did you feel it?</string>
@@ -462,6 +463,7 @@
     <string name="offline_downloading_other">Another pack is downloading — wait for it to finish</string>
     <string name="offline_delete_busy">Another map pack is downloading — try deleting again in a moment</string>
     <string name="offline_download_delete_busy">A map pack is being deleted — try downloading again in a moment</string>
+    <string name="offline_tile_busy">The map cache is busy right now, try again in a moment</string>
     <string name="continent_asia">Asia</string>
     <string name="continent_europe">Europe</string>
     <string name="continent_north_america">North America</string>

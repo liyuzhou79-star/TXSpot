@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.89",
+        date = "2026-12-10",
+        zh = listOf(
+            "导入带瓦片的备份时，如果正好在下载离线地图，下载好的瓦片可能被换缓存换走，离线页却还写着已下载；现在换缓存前会等下载／删除／导出先停下，忙的时候这次只导数据，瓦片下次再导。",
+            "导出带离线地图的备份时，如果正好在下载离线地图，备份里可能混进写了一半的坏瓦片；现在缓存忙的时候导出只导数据，瓦片这次不导出去。",
+            "逐页扫查了一轮：备份与恢复——导出／导入、备份带瓦片／带自定义区域、定时列表闹钟重排、离线行一致性，除了上面两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Importing a backup with map tiles while a map pack was downloading could lose the tiles the download had just written while the offline page still said downloaded. The tile swap now waits for downloads, deletes and exports to finish, and skips the tiles this time when the cache is busy.",
+            "Exporting a backup with offline maps while a map pack was downloading could pack a half-written tile into the backup. When the cache is busy the export now leaves the tiles out and exports the data only.",
+            "Swept through backup and restore once more — export and import, backups with tiles and custom regions, timer alarm re-arming, offline row consistency — and found nothing new besides the two fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.88",
         date = "2026-12-10",
         zh = listOf(

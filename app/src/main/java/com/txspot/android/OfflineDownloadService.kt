@@ -93,6 +93,33 @@ class OfflineDownloadService : Service() {
         var deletingJob: String? = null
             private set
 
+        /**
+         * A backup import is swapping the live tile tree
+         * (v1.0.89 F1): SettingsScreen raises this for the
+         * rename phase only, after the slow copy, and
+         * clears it in the finally. A download or a delete
+         * that starts mid-swap writes into — or deletes
+         * from — a tree that is being renamed away: its
+         * tiles land in the backup tree and are deleted
+         * with it, while its counter already counted them
+         * and its final row still claims DOWNLOADED.
+         */
+        @Volatile
+        var tilesSwapping: Boolean = false
+
+        /**
+         * A backup export is walking the live tile tree
+         * into a zip (v1.0.89 F2): SettingsScreen raises
+         * this around writeBackupZip and clears it in the
+         * finally. A download that starts mid-walk writes
+         * a tile straight to its final path while the
+         * export copies it — half a tile lands in the zip,
+         * and loadTile trusts mere existence, so the
+         * broken tile counts as downloaded forever.
+         */
+        @Volatile
+        var tilesExporting: Boolean = false
+
         fun startPackage(
             context: Context,
             packageId: String,
@@ -239,6 +266,20 @@ class OfflineDownloadService : Service() {
                     toastMain(R.string.offline_delete_busy)
                     return START_NOT_STICKY
                 }
+                if (!canStartTileJob(currentJob, deletingJob, tilesSwapping, tilesExporting)) {
+                    // A backup is swapping or exporting the
+                    // tile tree (v1.0.89 F1/F2): deleting by
+                    // path now would eat the imported tiles
+                    // at the same indices. No job is running,
+                    // so the service never went foreground —
+                    // stop it, or the startForegroundService
+                    // that woke it dies with
+                    // ForegroundServiceDidNotStartInTime
+                    // about 5 s later (v1.0.15 F1).
+                    toastMain(R.string.offline_tile_busy)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 deletingJob = id
                 startForeground(NOTIFICATION_ID, buildNotification(id, 0, 1, deleting = true))
                 jobThread = Thread {
@@ -306,6 +347,19 @@ class OfflineDownloadService : Service() {
             // the UI checks the network before opening
             // the level dialog, but the network can drop
             // while the dialog is open.
+            stopSelf()
+            return
+        }
+        if (!canStartTileJob(currentJob, deletingJob, tilesSwapping, tilesExporting)) {
+            // A backup is swapping or exporting the tile
+            // tree (v1.0.89 F1/F2): writing tiles into it
+            // now would land them in a tree that is being
+            // renamed away or copied half-written into a
+            // zip. The two job checks above already
+            // returned, so no job holds the foreground —
+            // stopSelf for the same reason as the
+            // no-network branch just above.
+            toastMain(R.string.offline_tile_busy)
             stopSelf()
             return
         }

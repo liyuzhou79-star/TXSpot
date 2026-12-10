@@ -539,3 +539,39 @@ fun allOfflinePackageStatus(states: List<OfflinePackageState>): OfflinePackageSt
         else -> OfflinePackageStatus.NOT_DOWNLOADED
     }
 }
+
+/**
+ * Whether a download or a delete may start right now
+ * (v1.0.89 F1/F2). The tile cache is one shared tree
+ * (filesDir/osmdroid): a backup import swaps it, a
+ * backup export walks it, and a download writes tiles
+ * straight into it with no temp file — the three must
+ * never run at once. The swap and the export each raise
+ * their @Volatile flag for the whole critical section
+ * (see OfflineDownloadService.tilesSwapping /
+ * tilesExporting); a job that finds a flag raised waits
+ * for the user to tap again. Pure, unit-tested.
+ */
+fun canStartTileJob(
+    currentJob: String?,
+    deletingJob: String?,
+    tilesSwapping: Boolean,
+    tilesExporting: Boolean
+): Boolean =
+    currentJob == null && deletingJob == null &&
+        !tilesSwapping && !tilesExporting
+
+/**
+ * Whether a backup export may carry the tiles (v1.0.89
+ * F2). Same shared tree as above, checked after the
+ * export raises tilesExporting — so its own flag is not
+ * part of the check: a job already running, or a swap
+ * already renaming, means tiles this time, data only.
+ * Pure, unit-tested.
+ */
+fun canCarryTilesInExport(
+    currentJob: String?,
+    deletingJob: String?,
+    tilesSwapping: Boolean
+): Boolean =
+    currentJob == null && deletingJob == null && !tilesSwapping

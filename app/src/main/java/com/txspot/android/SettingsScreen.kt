@@ -554,6 +554,36 @@ fun SettingsScreen(
                     tmpTarget.deleteRecursively()
                     backupTarget.deleteRecursively()
                     staged.copyRecursively(tmpTarget)
+                    // The gate above ran before this slow copy
+                    // (v1.0.81 F1): a download or a delete can
+                    // have started while it ran, and the service
+                    // has no idea a swap is coming. Raise the
+                    // flag FIRST, then re-check — a job that
+                    // started before the flag is caught by the
+                    // re-check, one that comes after it is
+                    // refused at the service door (v1.0.89 F1).
+                    // The flag is cleared in the finally below,
+                    // on every path out of here.
+                    OfflineDownloadService.tilesSwapping = true
+                    if (OfflineDownloadService.currentJob != null ||
+                        OfflineDownloadService.deletingJob != null ||
+                        OfflineDownloadService.tilesExporting
+                    ) {
+                        // A job that started during the copy, or
+                        // an export that started walking the tree
+                        // while the copy ran: renaming now would
+                        // pull the tree out from under either of
+                        // them. The live cache stays untouched,
+                        // the data part of the import already
+                        // landed, and the user can import the
+                        // tiles again once the tree is quiet.
+                        OfflineDownloadService.tilesSwapping = false
+                        tmpTarget.deleteRecursively()
+                        withContext(Dispatchers.Main) {
+                            toast(R.string.backup_import_tiles_busy)
+                        }
+                        return@launch
+                    }
                     if (target.exists() && !target.renameTo(backupTarget)) {
                         throw IllegalStateException("tile swap failed")
                     }
@@ -578,6 +608,11 @@ fun SettingsScreen(
                     toast(R.string.backup_import_failed)
                 }
             } finally {
+                // The swap flag (v1.0.89 F1) is cleared on
+                // every path out — landed, skipped, or
+                // failed — or no download could ever start
+                // again until the process died.
+                OfflineDownloadService.tilesSwapping = false
                 staged.deleteRecursively()
                 // Already on IO here: scan the (possibly new)
                 // cache on this thread, only the assignment
@@ -700,19 +735,56 @@ fun SettingsScreen(
     /** Write the backup zip to the document the user picked. */
     fun exportBackup(uri: Uri) {
         ioScope.launch(Dispatchers.IO) {
+            // A download writing tiles straight to their
+            // final paths while the export walks the cache
+            // would land half a tile in the zip (v1.0.89
+            // F2) — and the rows were snapshotted before
+            // the walk, so a download finishing mid-export
+            // unpairs rows and tiles too. Raise the flag
+            // FIRST, then re-check: a job that started
+            // before the flag is caught here, one that
+            // comes after it is refused at the service door.
+            // A swap already renaming is caught the same
+            // way. The flag is cleared in the finally
+            // below, on every path out of here.
+            var carryTiles = backupIncludeCache
+            var tilesSkipped = false
             try {
+                if (carryTiles) {
+                    OfflineDownloadService.tilesExporting = true
+                    if (!canCarryTilesInExport(
+                            OfflineDownloadService.currentJob,
+                            OfflineDownloadService.deletingJob,
+                            OfflineDownloadService.tilesSwapping
+                        )
+                    ) {
+                        // The cache is busy: export the data
+                        // only, the same "tiles this time"
+                        // shape as the import busy skip
+                        // (v1.0.81 F1). The data is the part
+                        // that cannot be re-downloaded.
+                        OfflineDownloadService.tilesExporting = false
+                        carryTiles = false
+                        tilesSkipped = true
+                    }
+                }
                 val json = buildBackupJson(
                     collectBackupData(prefs).copy(exportedAt = System.currentTimeMillis())
                 )
                 context.contentResolver.openOutputStream(uri)?.use { out ->
                     writeBackupZip(
                         out, json,
-                        if (backupIncludeCache) osmdroidCacheDir(context) else null
+                        if (carryTiles) osmdroidCacheDir(context) else null
                     )
                 } ?: throw IllegalStateException("no output stream")
-                withContext(Dispatchers.Main) { toast(R.string.backup_exported) }
+                withContext(Dispatchers.Main) {
+                    toast(R.string.backup_exported)
+                    if (tilesSkipped) toast(R.string.backup_export_tiles_busy)
+                }
             } catch (_: Exception) {
                 withContext(Dispatchers.Main) { toast(R.string.backup_export_failed) }
+            } finally {
+                OfflineDownloadService.tilesExporting = false
             }
         }
     }

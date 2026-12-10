@@ -397,4 +397,56 @@ class OfflineMapsTest {
             allOfflinePackageStatus(listOf(row("asia", OfflinePackageStatus.DOWNLOADING)))
         )
     }
+
+    // Tile-cache mutual exclusion (v1.0.89 F1/F2): a
+    // download or a delete may only start when no job is
+    // running and no backup is swapping or exporting the
+    // shared tile tree; an export may only carry the
+    // tiles when no job is running and no swap is
+    // renaming the tree.
+
+    @Test
+    fun tileJobAllowedWhenAllClear() {
+        assertTrue(canStartTileJob(null, null, false, false))
+    }
+
+    @Test
+    fun tileJobRefusedWhileDownloading() {
+        assertTrue(!canStartTileJob("asia", null, false, false))
+    }
+
+    @Test
+    fun tileJobRefusedWhileDeleting() {
+        assertTrue(!canStartTileJob(null, "asia", false, false))
+    }
+
+    @Test
+    fun tileJobRefusedWhileSwapping() {
+        assertTrue(!canStartTileJob(null, null, true, false))
+    }
+
+    @Test
+    fun tileJobRefusedWhileExporting() {
+        assertTrue(!canStartTileJob(null, null, false, true))
+    }
+
+    @Test
+    fun exportTilesAllowedWhenAllClear() {
+        assertTrue(canCarryTilesInExport(null, null, false))
+    }
+
+    @Test
+    fun exportTilesSkippedWhileDownloading() {
+        assertTrue(!canCarryTilesInExport("asia", null, false))
+    }
+
+    @Test
+    fun exportTilesSkippedWhileDeleting() {
+        assertTrue(!canCarryTilesInExport(null, "asia", false))
+    }
+
+    @Test
+    fun exportTilesSkippedWhileSwapping() {
+        assertTrue(!canCarryTilesInExport(null, null, true))
+    }
 }
