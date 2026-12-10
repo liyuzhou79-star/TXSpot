@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.8",
+        date = "2026-12-10",
+        zh = listOf(
+            "逐页扫查了一轮：悬浮球——开关、展开卡片、横版纯图标、XX 收回、箭头方向、转屏、锁屏外操作、暂停时长、定时顶掉走路，开关接线与球的各处逻辑，没发现新的问题，这版只升了版本号。"
+        ),
+        en = listOf(
+            "Swept through the floating ball once more — the switch, the expanded card, the wide icon-only layout, the XX to fold it, the arrow direction, rotation, use outside the lock screen, the paused duration, and timers topping a walk — checking switch wiring and the ball's logic throughout, and found nothing new, so this version only bumps the version number."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.7",
         date = "2026-12-10",
         zh = listOf(
