@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.5",
+        date = "2026-12-10",
+        zh = listOf(
+            "逐页扫查了一轮：设置页与各二级页——语言、图层、模拟间隔、定时、后台、伪装、离线、保护、关于、备份、更新日志，开关接线与转屏，没发现新的问题，这版只升了版本号。"
+        ),
+        en = listOf(
+            "Swept through the settings page and its sub-pages once more — language, map layer, mock interval, timers, background, disguise, offline maps, protection, about, backup, and the changelog — checking switch wiring and rotation, and found nothing new, so this version only bumps the version number."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.4",
         date = "2026-12-10",
         zh = listOf(
