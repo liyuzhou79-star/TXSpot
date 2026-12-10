@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.12",
+        date = "2026-12-10",
+        zh = listOf(
+            "撤掉「闹钟与提醒」授权后，定时不会再悄悄全死：以前授权一撤，系统就把已排的精确闹钟全取消了，定时列表里的开关却还亮着，开始定时不响、停止定时也不响，喂点一直跑到手动停，现在每次回到 App 都会把缺失的闹钟补排回来，没授权就按不精确的排，定时照常响。",
+            "逐页扫查了一轮：定时与闹钟——定时列表、编辑页、开火、停止、精确闹钟授权、时区与改时钟、Doze，除了上面一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Revoking the exact-alarm permission no longer silently kills every timer: the system cancels the scheduled exact alarms when the permission is revoked, yet the switches in the timer list stayed on — start timers never fired, stop timers never fired, and a feed kept running until stopped by hand. Now every return to the app re-arms any missing alarms, falling back to inexact ones without the permission, so timers keep firing.",
+            "Swept through timers and alarms once more — the list, the editor, firing, stopping, the exact-alarm permission, timezones and clock changes, and Doze — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.11",
         date = "2026-12-10",
         zh = listOf(

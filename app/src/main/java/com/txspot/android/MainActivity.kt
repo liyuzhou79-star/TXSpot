@@ -318,6 +318,19 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         val prefs = Prefs(this)
+        // Timers live in AlarmManager, not in prefs:
+        // revoking the exact-alarm grant cancels the
+        // scheduled exact alarms, and the system only
+        // broadcasts on grant, never on revoke (v1.0.71
+        // F1) — so a revoke while this process stays alive
+        // (a running feed holds it in the foreground) left
+        // every timer switched on in the list with no alarm
+        // behind it until the next process start. Re-arm
+        // the missing ones on every resume, the same pair
+        // onCreate runs: rearmMissing only fills gaps and
+        // never disturbs an alarm already pending delivery.
+        disableExpiredOneOffTimers(this)
+        TimerScheduler.rearmMissing(this)
         // Screenshots of this app go black while the switch is on.
         applyBlockScreenshots(this, prefs.blockScreenshots)
         // Back from the background: lock when the timeout says so.
