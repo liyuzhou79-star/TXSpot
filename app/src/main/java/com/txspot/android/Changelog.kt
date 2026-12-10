@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.13",
+        date = "2026-12-10",
+        zh = listOf(
+            "清缓存更稳了：以前点完清缓存、马上离开离线页，瓦片删干净了、行却还写着已下载，地图上那片会一直空白，直到重下一次，现在行先改成没下载、再删瓦片，中途离开也不会再谎报。",
+            "逐页扫查了一轮：离线地图——下载、重下、清余、清缓存、档位、图层、自定义区域、备份瓦片互斥，除了上面一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Clearing the cache is sturdier now: tapping clear and leaving the offline page right away used to delete every tile while the rows still claimed the packs were downloaded, leaving blank map tiles until the next download. Now the rows are cleared first and the tiles after, so leaving mid-wipe can no longer leave a false claim behind.",
+            "Swept through offline maps once more — downloads, re-downloads, stale-tile cleanup, clearing the cache, detail levels, layers, custom regions, and backup tile exclusivity — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.12",
         date = "2026-12-10",
         zh = listOf(

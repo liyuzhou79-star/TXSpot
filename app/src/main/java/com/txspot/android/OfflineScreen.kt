@@ -387,18 +387,32 @@ fun OfflineContent(onPickRegion: () -> Unit) {
     // this effect, so a rotation re-runs it to
     // completion instead of silently dropping it —
     // deleting twice is safe (deleteRecursively is
-    // idempotent), and the empty-states write lands
-    // either way. Placed after the helper functions
-    // above: a local function must be declared before
-    // any lambda that calls it.
+    // idempotent). Leaving the page mid-wipe cancels
+    // this effect too, and the empty-states write
+    // must come FIRST (v1.1.13 F1): the delete loop
+    // below is blocking code with no suspension
+    // point, so it still runs to completion after a
+    // cancel, but the save after it never runs
+    // (cancellation is delivered when withContext
+    // returns) — the old order left the tree empty
+    // while the rows still claimed DOWNLOADED. Placed
+    // after the helper functions above: a local
+    // function must be declared before any lambda
+    // that calls it.
     LaunchedEffect(clearingCache) {
         if (!clearingCache) return@LaunchedEffect
+        // States first (v1.1.13 F1): an interrupted
+        // wipe then leaves honest rows (NOT_DOWNLOADED)
+        // with orphan tiles on disk — counted in the
+        // cache total, shown on the map like any cache,
+        // removed by the next clear — and a re-download
+        // resumes from them.
+        prefs.saveOfflineStates(emptyList())
+        refreshStates()
         withContext(Dispatchers.IO) {
             osmdroidCacheDir(context).listFiles()
                 ?.forEach { it.deleteRecursively() }
         }
-        prefs.saveOfflineStates(emptyList())
-        refreshStates()
         refreshCache()
         toast(R.string.cache_cleared)
         clearingCache = false
