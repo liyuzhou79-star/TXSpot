@@ -599,3 +599,24 @@ fun canCarryTilesInExport(
     tilesSwapping: Boolean
 ): Boolean =
     currentJob == null && deletingJob == null && !tilesSwapping
+
+/**
+ * Whether a backup import may start swapping the tile
+ * tree (v1.1.0 F1). Same shared tree as above, checked at
+ * the door of applyPendingTiles: a second import that
+ * arrives while the first is still copying into the
+ * shared tmp dir (osmdroid-import-tmp) would delete the
+ * first copy's half-written tree and the first copy
+ * never revisits those files — its rename then lands a
+ * tree with missing tiles under rows that claim the
+ * packs complete. The flag only goes up before the copy
+ * (see SettingsScreen.applyPendingTiles), so a second
+ * swap sees it here and waits for the user to import
+ * again once the tree is quiet. Pure, unit-tested.
+ */
+fun canStartTileSwap(
+    currentJob: String?,
+    deletingJob: String?,
+    tilesSwapping: Boolean
+): Boolean =
+    currentJob == null && deletingJob == null && !tilesSwapping

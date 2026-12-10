@@ -518,31 +518,48 @@ fun SettingsScreen(
         val staged = pendingTilesPath?.let { File(it) } ?: return
         pendingTilesPath = null
         ioScope.launch(Dispatchers.IO) {
+            // Only this call may clear the swap flag (v1.1.0
+            // F1): the gate below can now bail because
+            // ANOTHER swap raised it, and the finally must
+            // not clear a flag this call never raised — or
+            // a third swap would walk straight through the
+            // open gate while the first is still copying.
+            var raisedFlag = false
             try {
                 if (staged.exists() && staged.listFiles()?.isNotEmpty() == true) {
-                    if (OfflineDownloadService.currentJob != null ||
-                        OfflineDownloadService.deletingJob != null
+                    if (!canStartTileSwap(
+                            OfflineDownloadService.currentJob,
+                            OfflineDownloadService.deletingJob,
+                            OfflineDownloadService.tilesSwapping
+                        )
                     ) {
-                        // A download or a delete is running:
-                        // swapping the live cache under it
-                        // mixes the two trees (v1.0.81 F1).
-                        // The download keeps writing into
-                        // the imported tree while its
-                        // pre-swap tiles are deleted with
-                        // the old tree, and its final row
-                        // still claims the pack complete; a
-                        // delete eats the just-imported
-                        // tiles by path. Skip the tiles this
-                        // time — the data part of the import
+                        // A download, a delete, or another
+                        // import's swap is running: swapping
+                        // the live cache under any of them
+                        // mixes the two trees (v1.0.81 F1 /
+                        // v1.1.0 F1). The download keeps
+                        // writing into the imported tree
+                        // while its pre-swap tiles are
+                        // deleted with the old tree, and its
+                        // final row still claims the pack
+                        // complete; a delete eats the
+                        // just-imported tiles by path; a
+                        // second swap deletes the shared tmp
+                        // dir this swap is still copying
+                        // into, and the first copy never
+                        // revisits the files it already
+                        // wrote. Skip the tiles this time —
+                        // the data part of the import
                         // already landed, and the local rows
                         // stay true to the tiles actually on
                         // disk (v1.0.63 F1). Checked here,
-                        // after the (slow) copy to tmp, not
-                        // at the call site: a job can start
-                        // while the copy runs, and skipping
-                        // here still saves the live tree it
-                        // just wrote into. The finally below
-                        // still clears the staged temp dir.
+                        // after the (slow) read of the zip,
+                        // not at the call site: a job can
+                        // start while the zip is read, and
+                        // skipping here still saves the live
+                        // tree it just wrote into. The
+                        // finally below still clears the
+                        // staged temp dir.
                         withContext(Dispatchers.Main) {
                             toast(R.string.backup_import_tiles_busy)
                         }
@@ -551,20 +568,34 @@ fun SettingsScreen(
                     val target = osmdroidCacheDir(context)
                     val tmpTarget = File(context.filesDir, "osmdroid-import-tmp")
                     val backupTarget = File(context.filesDir, "osmdroid-import-backup")
+                    // Raise the swap flag BEFORE the slow
+                    // copy (v1.1.0 F1): the flag is the
+                    // only thing a second import checks at
+                    // its gate, and two swaps share one tmp
+                    // dir — the second one's delete would
+                    // wipe the first copy's half-written
+                    // tree. A download or an export that
+                    // starts while the copy runs is refused
+                    // at its own door the same way, with
+                    // the same busy toast. The flag is
+                    // cleared in the finally below, on
+                    // every path out of here.
+                    OfflineDownloadService.tilesSwapping = true
+                    raisedFlag = true
                     tmpTarget.deleteRecursively()
                     backupTarget.deleteRecursively()
                     staged.copyRecursively(tmpTarget)
                     // The gate above ran before this slow copy
                     // (v1.0.81 F1): a download or a delete can
                     // have started while it ran, and the service
-                    // has no idea a swap is coming. Raise the
-                    // flag FIRST, then re-check — a job that
-                    // started before the flag is caught by the
-                    // re-check, one that comes after it is
-                    // refused at the service door (v1.0.89 F1).
-                    // The flag is cleared in the finally below,
-                    // on every path out of here.
-                    OfflineDownloadService.tilesSwapping = true
+                    // has no idea a swap is coming. The flag
+                    // went up before the copy, so a job that
+                    // started after it is refused at the
+                    // service door — only one that started
+                    // before the flag is caught by this
+                    // re-check (v1.0.89 F1). An export that
+                    // started walking the tree while the copy
+                    // ran is caught the same way.
                     if (OfflineDownloadService.currentJob != null ||
                         OfflineDownloadService.deletingJob != null ||
                         OfflineDownloadService.tilesExporting
@@ -609,10 +640,13 @@ fun SettingsScreen(
                 }
             } finally {
                 // The swap flag (v1.0.89 F1) is cleared on
-                // every path out — landed, skipped, or
-                // failed — or no download could ever start
-                // again until the process died.
-                OfflineDownloadService.tilesSwapping = false
+                // every path out where this call raised it
+                // — landed, skipped, or failed — or no
+                // download could ever start again until the
+                // process died. A call that bailed at the
+                // gate never raised it, so it must not
+                // clear another swap's flag (v1.1.0 F1).
+                if (raisedFlag) OfflineDownloadService.tilesSwapping = false
                 staged.deleteRecursively()
                 // Already on IO here: scan the (possibly new)
                 // cache on this thread, only the assignment

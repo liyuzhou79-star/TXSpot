@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.0",
+        date = "2026-12-10",
+        zh = listOf(
+            "连着导两份带瓦片的备份，第二份不会再把第一份正在换的瓦片换坏：以前第一份还没换完就导第二份，第二份会把共用的临时目录整个删掉再拷自己的，第一份已经拷好的瓦片没了、又不会再拷一遍，换完行却照写已下载，地图那片空白、续下也不会补，现在第二份会在门口被拦住、提示地图缓存正忙，瓦片这次不导，等一会儿再导就行。",
+            "逐页扫查了一轮：备份与恢复——备份导出／导入、冲突框、瓦片换缓存、定时重排、自定义区域，除了上面一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Importing two tile-carrying backups back to back no longer corrupts the first one's tile swap: the second import used to wipe the shared temp dir the first was still copying into, and the first copy never revisited the files it had already written, so the swap landed with missing tiles under rows that still claimed the packs complete — now the second import is stopped at the door with a busy notice, and its tiles are skipped this time.",
+            "Swept through backup and restore once more — exporting and importing backups, the conflict dialog, swapping the tile cache, re-arming timers, and the hand-drawn custom region — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.99",
         date = "2026-12-10",
         zh = listOf(

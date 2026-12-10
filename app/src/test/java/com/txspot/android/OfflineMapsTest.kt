@@ -450,6 +450,31 @@ class OfflineMapsTest {
         assertTrue(!canCarryTilesInExport(null, null, true))
     }
 
+    // A second import's swap (v1.1.0 F1): the gate must
+    // refuse while another swap is still copying into
+    // the shared tmp dir, or the two copies corrupt each
+    // other — and while a download or a delete runs.
+
+    @Test
+    fun tileSwapAllowedWhenAllClear() {
+        assertTrue(canStartTileSwap(null, null, false))
+    }
+
+    @Test
+    fun tileSwapRefusedWhileDownloading() {
+        assertTrue(!canStartTileSwap("asia", null, false))
+    }
+
+    @Test
+    fun tileSwapRefusedWhileDeleting() {
+        assertTrue(!canStartTileSwap(null, "asia", false))
+    }
+
+    @Test
+    fun tileSwapRefusedWhileSwapping() {
+        assertTrue(!canStartTileSwap(null, null, true))
+    }
+
     // "All at once" layers (v1.0.93 F1): the "all" row
     // has no state row of its own, so its layers are the
     // union of the seven continent rows — never a silent
