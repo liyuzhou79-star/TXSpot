@@ -177,6 +177,22 @@ fun canEnableTimer(timer: MockTimer, now: Long): Boolean =
     timer.repeatDaily || nextFireMillis(timer, now) >= 0
 
 /**
+ * Pure: may this timer be saved as edited? An enabled
+ * one-off timer whose time today already passed has no
+ * next fire time — saving it would leave the switch on
+ * for a timer that can never fire (v1.0.54 F3), and a
+ * stale editor snapshot of a timer that already fired
+ * would come back as switched on with no alarm behind
+ * it (v1.0.78). A switched-off one-off with a past time
+ * can never fire again, so saving it — a rename, a new
+ * point — is harmless: refusing it made a spent timer
+ * un-renameable without also moving its time (v1.1.31
+ * F1). Daily timers always have a next fire time.
+ */
+fun canSaveTimer(timer: MockTimer, now: Long): Boolean =
+    !timer.enabled || timer.repeatDaily || nextFireMillis(timer, now) >= 0
+
+/**
  * Pure: did the alarm itself change between two saves of
  * the same timer? The alarm carries only the timer id —
  * the receiver reads the name / point / action fresh from

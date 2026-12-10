@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.31",
+        date = "2026-12-10",
+        zh = listOf(
+            "定时与闹钟又查了一轮：新建、编辑、删除与重排、闹钟授权、自动停止、走路中补排，都逐项对过了；还修了一个小问题——响过的一次定时改个名字都存不了，点保存只会说时间已过，现在关掉的定时改名字、改地点都能正常保存了，亮着的过期定时照旧拦着。"
+        ),
+        en = listOf(
+            "Went through timers and alarms once more — creating, editing, deleting and re-arming timers, the alarm permission, auto-stop, and re-arming while walking — and fixed a small issue: a one-off timer that already fired couldn't even be renamed, since saving only said the time had passed; a switched-off timer can now be renamed or re-pointed normally, while a switched-on expired one is still refused as before."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.30",
         date = "2026-12-10",
         zh = listOf(

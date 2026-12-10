@@ -231,6 +231,37 @@ class TimerTest {
         assertTrue(!canEnableTimer(timerAt(9, 0, false), nowAt(10, 0)))
     }
 
+    // v1.1.31 F1: the editor's save guard used to refuse
+    // ANY one-off timer with a past time — including one
+    // that already fired and was switched off by the
+    // receiver, so a spent timer could not even be
+    // renamed without also moving its time. A switched-off
+    // timer can never fire again, so saving it is
+    // harmless; only an enabled one-off with a past time
+    // is refused (saving that would resurrect a stale
+    // editor snapshot as switched on, v1.0.78).
+    @Test
+    fun canSave_disabledOneOffAfterTime_isTrue() {
+        assertTrue(
+            canSaveTimer(timerAt(9, 0, false).copy(enabled = false), nowAt(10, 0))
+        )
+    }
+
+    @Test
+    fun canSave_enabledOneOffAfterTime_isFalse() {
+        assertTrue(!canSaveTimer(timerAt(9, 0, false), nowAt(10, 0)))
+    }
+
+    @Test
+    fun canSave_enabledOneOffBeforeTime_isTrue() {
+        assertTrue(canSaveTimer(timerAt(11, 0, false), nowAt(10, 0)))
+    }
+
+    @Test
+    fun canSave_dailyAfterTime_isTrue() {
+        assertTrue(canSaveTimer(timerAt(9, 0, true), nowAt(10, 0)))
+    }
+
     // v1.0.78 F1: only the hour, the minute, the repeat
     // flag and the switch decide whether the alarm has to
     // be cancelled and re-scheduled — the name, the point

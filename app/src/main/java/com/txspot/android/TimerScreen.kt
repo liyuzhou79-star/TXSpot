@@ -468,9 +468,15 @@ fun TimerEditorScreen(
                 repeatDaily = repeatDaily
             )
         }
-        if (!candidate.repeatDaily &&
-            nextFireMillis(candidate, System.currentTimeMillis()) < 0
-        ) {
+        // A spent one-off timer (switched off by the
+        // receiver after it fired) has a past fire time
+        // but can never fire again — refusing to save it
+        // would make it un-renameable without also moving
+        // its time (v1.1.31 F1). Only an enabled one-off
+        // with a past time is refused: saving that would
+        // resurrect a stale editor snapshot as switched on
+        // with no alarm behind it (v1.0.78).
+        if (!canSaveTimer(candidate, System.currentTimeMillis())) {
             timePassed = true
             toast(R.string.timer_time_passed)
             return
