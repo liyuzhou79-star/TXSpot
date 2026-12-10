@@ -601,6 +601,21 @@ fun MapScreen(
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var markerRef by remember { mutableStateOf<Marker?>(null) }
 
+    // v1.1.14 F1: when our own code last moved the camera.
+    // MapListener.onScroll cannot tell a programmatic
+    // animateTo from the user's finger, so a scroll that
+    // arrives inside the animation window is ignored.
+    var lastProgrammaticAnimateAt by remember { mutableStateOf(0L) }
+
+    /** Move the camera and remember we did (v1.1.14 F1). */
+    fun animateMapTo(point: LocationPoint, zoom: Double? = null) {
+        lastProgrammaticAnimateAt = System.currentTimeMillis()
+        val controller = mapViewRef?.controller ?: return
+        val geo = GeoPoint(point.latitude, point.longitude)
+        if (zoom != null) controller.animateTo(geo, zoom, null)
+        else controller.animateTo(geo)
+    }
+
     fun toast(res: Int) {
         Toast.makeText(context, context.getString(res), Toast.LENGTH_SHORT).show()
     }
@@ -653,9 +668,7 @@ fun MapScreen(
                 point = seed.currentPoint
                 // Re-entering means seeing the running feed:
                 // move the camera to where the walk is.
-                mapViewRef?.controller?.animateTo(
-                    GeoPoint(seed.currentPoint.latitude, seed.currentPoint.longitude)
-                )
+                animateMapTo(seed.currentPoint)
             }
             RunningDisplayKind.MARKS -> {
                 marksWalking = true
@@ -665,9 +678,7 @@ fun MapScreen(
                 marksWalkIndex = seed.index
                 marksWalkReversed = seed.reversed
                 point = seed.currentPoint
-                mapViewRef?.controller?.animateTo(
-                    GeoPoint(seed.currentPoint.latitude, seed.currentPoint.longitude)
-                )
+                animateMapTo(seed.currentPoint)
             }
             RunningDisplayKind.POINT -> {
                 point = seed.currentPoint
@@ -801,12 +812,7 @@ fun MapScreen(
             lastConnected = prefs.lastConnected()
             lastConnected?.let { record ->
                 point = record.displayPoint()
-                mapViewRef?.controller?.animateTo(
-                    GeoPoint(
-                        record.displayPoint().latitude,
-                        record.displayPoint().longitude
-                    )
-                )
+                animateMapTo(record.displayPoint())
             }
         }
         // The process may have been killed while a feed was
@@ -907,9 +913,7 @@ fun MapScreen(
                     }
                     if (followLocked) {
                         MockService.currentMarksPoint?.let { walked ->
-                            mapViewRef?.controller?.animateTo(
-                                GeoPoint(walked.latitude, walked.longitude)
-                            )
+                            animateMapTo(walked)
                         }
                     }
                 } else if (marksWalking && marksSeenWalking) {
@@ -948,9 +952,7 @@ fun MapScreen(
                     }
                     if (followLocked) {
                         MockService.currentRoutePoint?.let { walked ->
-                            mapViewRef?.controller?.animateTo(
-                                GeoPoint(walked.latitude, walked.longitude)
-                            )
+                            animateMapTo(walked)
                         }
                     }
                 } else if (routeWalking && routeSeenWalking) {
@@ -1055,6 +1057,17 @@ fun MapScreen(
             ).show()
             return
         }
+        // Drawing an offline region (v1.1.14 F2): the map
+        // is a canvas, not the pin. Single-tap and
+        // long-press already divert in pick mode; this
+        // covers the search-result / coordinate / favorites
+        // handoff paths that call moveMarkerTo — a jump to
+        // look at a place must not move the pin or
+        // re-point a running feed. Camera only.
+        if (offlinePickMode) {
+            animateMapTo(newPoint)
+            return
+        }
         point = newPoint
         prefs.saveLastPoint(newPoint)
         markerRef?.let { marker ->
@@ -1068,9 +1081,7 @@ fun MapScreen(
             // still claim "locked" while the pin sits
             // off-center. Walks return above, so this only
             // ever fires for a single-point feed.
-            mapViewRef?.controller?.animateTo(
-                GeoPoint(newPoint.latitude, newPoint.longitude)
-            )
+            animateMapTo(newPoint)
         }
         // If a feed is already running, the pin and the feed must
         // never disagree: re-point the service at the new point.
@@ -1122,9 +1133,7 @@ fun MapScreen(
                 marker.position = GeoPoint(mockPoint.latitude, mockPoint.longitude)
                 mapViewRef?.invalidate()
             }
-            mapViewRef?.controller?.animateTo(
-                GeoPoint(mockPoint.latitude, mockPoint.longitude)
-            )
+            animateMapTo(mockPoint)
         }
         mocking = true
         mockingSince = now
@@ -1639,7 +1648,30 @@ fun MapScreen(
                     // setZoom runs before this listener is
                     // registered, so it does not write itself.)
                     mapView.addMapListener(object : MapListener {
-                        override fun onScroll(event: ScrollEvent): Boolean = false
+                        override fun onScroll(event: ScrollEvent): Boolean {
+                            // A manual drag breaks the follow lock
+                            // (v1.1.14 F1): until now the lock
+                            // stayed lit while the map no longer
+                            // followed the pin in single-point
+                            // mode — the 1-second tick only
+                            // re-centers during a walk, and this
+                            // listener did nothing at all. A
+                            // scroll inside the animation window
+                            // after one of our own animateTo
+                            // calls is ignored, and a walk keeps
+                            // its snap-back: the tick re-centers
+                            // every second, so the guard never
+                            // opens while walking.
+                            if (followLocked &&
+                                !MockService.isMarksWalking &&
+                                !MockService.isRouteWalking &&
+                                System.currentTimeMillis() -
+                                    lastProgrammaticAnimateAt > 2_000
+                            ) {
+                                followLocked = false
+                            }
+                            return false
+                        }
                         override fun onZoom(event: ZoomEvent): Boolean {
                             prefs.lastZoom = event.zoomLevel
                             return false
@@ -2433,14 +2465,9 @@ fun MapScreen(
                                     followLocked = true
                                     hapticClick(context)
                                     if (!marksWalking && !routeWalking) {
-                                        mapViewRef?.controller?.animateTo(
-                                            GeoPoint(point.latitude, point.longitude),
-                                            17.0, null
-                                        )
+                                        animateMapTo(point, 17.0)
                                     } else {
-                                        mapViewRef?.controller?.animateTo(
-                                            GeoPoint(point.latitude, point.longitude)
-                                        )
+                                        animateMapTo(point)
                                     }
                                 }
                             },

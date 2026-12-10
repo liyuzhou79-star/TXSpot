@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.14",
+        date = "2026-12-10",
+        zh = listOf(
+            "单点模拟时手动拖一下地图，跟随锁现在会自动解开：以前锁亮着、地图却不再跟图钉，图钉可能被拖出屏幕，只能再点按钮两次关了重开，现在拖图就解开，地图停在拖到的位置，再点锁又跟回去；走路时拖图还是 1 秒内弹回图钉，锁不解。",
+            "离线圈地时搜地名点一条结果、或在坐标框里确认，现在只会把地图跳过去，不会再把图钉也移过去、更不会把正在跑的喂点改指到那去，画区域就是画区域。",
+            "逐页扫查了一轮：地图与搜索——缩放、跟随、长按、搜索防抖与取消、坐标、图层切换、标点拖动，除了上面两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "In single-point mode, dragging the map by hand now unlocks follow on its own: the lock used to stay lit while the map stopped following the pin, possibly dragging the pin off-screen, and the only way back was tapping the button twice to switch it off and on again. Now a drag unlocks it and the map stays where you dragged it; tapping the lock again follows the pin once more. While walking, a drag still snaps back to the pin within a second and the lock stays on.",
+            "While drawing an offline region, picking a search result or confirming a coordinate now only moves the map there — it no longer moves the pin too, and it can no longer re-point a running feed to that place. Drawing a region is just drawing a region.",
+            "Swept through maps and search once more — zoom, follow, long-press, search debounce and cancellation, coordinates, layer switching, and moving marks — and found nothing new besides the two fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.13",
         date = "2026-12-10",
         zh = listOf(
