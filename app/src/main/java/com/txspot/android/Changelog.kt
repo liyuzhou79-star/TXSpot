@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.83",
+        date = "2026-12-10",
+        zh = listOf(
+            "锁屏上输错 5 次、30 秒锁定倒计时走完，「密码不对」那行红字会自己又冒出来；现在倒计时归零后页面干干净净，什么都不显示。",
+            "逐页扫查了一轮：保护页与应用锁——PIN、指纹、禁截屏、录屏提醒、自动上锁、忘记 PIN，除了上面这处，没发现新的问题。"
+        ),
+        en = listOf(
+            "After five wrong PINs, once the 30-second lockout countdown ended, the \"wrong PIN\" line popped back up on its own; the lock screen is now clean when the countdown ends.",
+            "Swept through the protection page and app lock once more — PIN, fingerprint, screenshot blocking, recording reminder, auto-lock, and forgotten PIN — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.82",
         date = "2026-12-10",
         zh = listOf(

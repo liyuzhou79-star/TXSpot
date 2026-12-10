@@ -84,7 +84,16 @@ fun LockScreen(onUnlocked: () -> Unit) {
             val left = ((prefs.lockoutUntilMillis - System.currentTimeMillis()) / 1000)
                 .toInt().coerceAtLeast(0)
             lockoutLeft = left
-            if (left == 0) prefs.failedAttempts = 0
+            if (left == 0) {
+                prefs.failedAttempts = 0
+                // Clear the stale "wrong PIN" line too (v1.0.83
+                // F1): without this, the countdown ending
+                // un-hides the error from the 5th wrong
+                // attempt even though nothing was typed since.
+                // The protection page's PIN dialog already
+                // does this on its own countdown.
+                error = false
+            }
         }
     }
     LaunchedEffect(Unit) {
