@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.34",
+        date = "2026-12-10",
+        zh = listOf(
+            "设置页又过了一遍：六个二级页、更新检查、备份导入导出、开关即时生效，都逐项对过了；这一轮没发现新的问题，什么都没改。"
+        ),
+        en = listOf(
+            "Went through Settings once more — the six sub-pages, the update check, backup import and export, and switches that apply at once — and found nothing new to fix this round."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.33",
         date = "2026-12-10",
         zh = listOf(
