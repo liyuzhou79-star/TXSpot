@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.87",
+        date = "2026-12-10",
+        zh = listOf(
+            "标点走路时，在设置里把移动方式从「跳跃」切回「平滑」，图钉会突然跳回之前走过的地方；现在跳跃模式也会记下当前标点的位置，切回来就从当前标点接着平滑走，不再瞬移。",
+            "单点模拟暂停时，通知栏里显示的分钟数冻住了，App 里却还在走；现在暂停期间通知栏的分钟数也会跟着走，和 App 里一致。",
+            "逐页扫查了一轮：走路与模拟运行——单点模拟、路线走路、标点走路、暂停／继续、速度／停留／到终点、自动停止、走路中断，除了上面两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "While walking through marks, switching the move mode from Jump back to Smooth in Settings used to teleport the pin back to where the smooth walk had left off. Jump mode now records the current mark's position, so switching back resumes smoothly from that mark instead.",
+            "While a single-point feed was paused, the minutes in the notification stayed frozen even though the app kept counting. The notification now keeps counting during a pause, matching the app.",
+            "Swept through walking and mocking once more — single-point feeds, route walks, mark walks, pause and resume, speed, dwell, end behaviour, auto-stop, and interrupted walks — and found nothing new besides the two fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.86",
         date = "2026-12-10",
         zh = listOf(

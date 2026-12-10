@@ -439,6 +439,23 @@ fun cumulativeDistanceToIndex(points: List<LocationPoint>, index: Int): Double {
 }
 
 /**
+ * Distance along the path of the mark at [index]: on a
+ * rounded walk the per-mark trigger distance from
+ * [markDistances] (null when corner arcs are off), else
+ * the plain cumulative leg distance. Jump mode feeds the
+ * mark itself, so this is where the walker stands —
+ * keeping it in the walk state means flipping back to
+ * smooth mid-walk resumes from the mark, not from
+ * wherever the smooth walk last was (v1.0.87 F1).
+ */
+fun markDistanceAlongPath(
+    markDistances: List<Double>?,
+    points: List<LocationPoint>,
+    index: Int
+): Double =
+    markDistances?.getOrNull(index) ?: cumulativeDistanceToIndex(points, index)
+
+/**
  * Which stop (0-based) the walk crossed while moving from
  * [oldDistance] to [newDistance], or -1 when no stop was
  * crossed. Landing exactly on a stop counts as crossing

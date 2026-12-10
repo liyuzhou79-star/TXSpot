@@ -543,6 +543,21 @@ class MockService : Service() {
             // above still fires while paused.
             if (paused) {
                 lastTickElapsed = nowElapsed
+                // The minutes keep wall-clock while paused
+                // (v1.0.59): the home status line recomputes
+                // them every second, so the notification has
+                // to follow — without this it stays frozen at
+                // the minute the pause started (v1.0.87 F2).
+                // Route and marks walks show no minutes in
+                // their notification text, so only the
+                // single-point feed needs the update.
+                if (routeStops == null && marksWalk == null) {
+                    val minutes = feedMinutes(feedStartedAtMillis, System.currentTimeMillis())
+                    if (minutes != lastNotifiedMinute) {
+                        lastNotifiedMinute = minutes
+                        updateNotification()
+                    }
+                }
                 handler.postDelayed(this, 1000L)
                 updateFloatBall()
                 return
@@ -856,11 +871,18 @@ class MockService : Service() {
             val (nextIndex, nextReversed) = nextJump
             val dwellUntil =
                 if (disguise.dwellSeconds > 0) now + disguise.dwellSeconds * 1000L else 0L
-            val next = state.copy(index = nextIndex, dwellUntilMillis = dwellUntil, reversed = nextReversed)
+            // The walker stands on the mark it just jumped
+            // to, so its distance along the path is that
+            // mark's distance — without this, flipping back
+            // to smooth mid-walk resumes from wherever the
+            // smooth walk last was and the pin teleports
+            // (v1.0.87 F1).
+            val atMark = markDistanceAlongPath(markDistances, points, nextIndex)
+            val next = state.copy(index = nextIndex, dwellUntilMillis = dwellUntil, reversed = nextReversed, distanceMeters = atMark)
             marksWalk = next
             point = fed(points[nextIndex])
             feed(point)
-            setMarksStatics(true, state.name, points, point, nextIndex, state.distanceMeters, total, state.legSpeedMps, MOVE_JUMP, nextReversed, disguise.cornerArc)
+            setMarksStatics(true, state.name, points, point, nextIndex, atMark, total, state.legSpeedMps, MOVE_JUMP, nextReversed, disguise.cornerArc)
             persistMarksProgress(nowElapsed)
             updateNotification()
             handler.postDelayed(feedTask, 1000L)

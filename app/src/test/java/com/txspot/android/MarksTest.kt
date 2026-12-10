@@ -88,6 +88,30 @@ class MarksTest {
     }
 
     @Test
+    fun markDistanceAlongPath_noTable_usesCumulativeLegs() {
+        val leg = haversineMeters(threeMarks[0], threeMarks[1])
+        assertEquals(0.0, markDistanceAlongPath(null, threeMarks, 0), 0.0)
+        assertEquals(leg, markDistanceAlongPath(null, threeMarks, 1), 0.01)
+        assertEquals(leg * 2, markDistanceAlongPath(null, threeMarks, 2), 0.01)
+    }
+
+    @Test
+    fun markDistanceAlongPath_tableValue_wins() {
+        // A rounded walk's trigger distances sit a little
+        // past each corner: the table value, not the
+        // straight legs, is where the walker stands.
+        val table = listOf(0.0, 900.0, 1800.0)
+        assertEquals(900.0, markDistanceAlongPath(table, threeMarks, 1), 0.0)
+        assertEquals(1800.0, markDistanceAlongPath(table, threeMarks, 2), 0.0)
+    }
+
+    @Test
+    fun markDistanceAlongPath_shortTable_fallsBackToLegs() {
+        val leg = haversineMeters(threeMarks[0], threeMarks[1])
+        assertEquals(leg * 2, markDistanceAlongPath(listOf(0.0), threeMarks, 2), 0.01)
+    }
+
+    @Test
     fun crossedStopIndex_noCross_isMinusOne() {
         assertEquals(-1, crossedStopIndex(0.0, 100.0, threeMarks))
     }
