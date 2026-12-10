@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.22",
+        date = "2026-12-10",
+        zh = listOf(
+            "离线地图又过了一遍：下载、重下、清余、清缓存、档位、图层、自定义区域、备份瓦片互斥，都核过了；这一轮没发现新的问题，什么都没改。"
+        ),
+        en = listOf(
+            "Went through offline maps again — downloading, re-downloading, pruning leftovers, clearing the cache, the detail levels, layers, custom regions, and the backup tile swap — and found nothing new wrong, so nothing changed in this one."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.21",
         date = "2026-12-10",
         zh = listOf(
