@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.18",
+        date = "2026-12-10",
+        zh = listOf(
+            "悬浮球又过了一遍：开关当场生效、单点球点按暂停、走路球点按不动、展开卡与 XX 收回、箭头指展开方向、长按一圈停喂点、转屏重夹、定时顶掉走路时卡片自己收起来，都核过了，没发现新的问题，这版只升了版本号。"
+        ),
+        en = listOf(
+            "Went through the floating ball again — the switch taking effect at once, tapping the single-point ball to pause, the walk ball staying put on tap, the expanded card and its XX, the arrow pointing where the card opens, the long-press ring ending the feed, re-clamping on rotation, and the card folding itself when a timer tops a walk — and found nothing new, so this version only bumps the version number."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.17",
         date = "2026-12-10",
         zh = listOf(
