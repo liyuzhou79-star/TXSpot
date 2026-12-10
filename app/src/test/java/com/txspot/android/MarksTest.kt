@@ -112,6 +112,80 @@ class MarksTest {
     }
 
     @Test
+    fun nextSameSpotMarkIndex_duplicateNext_returnsIt() {
+        val a = LocationPoint(39.0, 116.0)
+        val b = LocationPoint(39.01, 116.01)
+        val points = listOf(a, a, b)
+        assertEquals(1, nextSameSpotMarkIndex(null, points, 0, 0.0, false))
+    }
+
+    @Test
+    fun nextSameSpotMarkIndex_thirdDuplicate_chainsOn() {
+        val a = LocationPoint(39.0, 116.0)
+        val b = LocationPoint(39.01, 116.01)
+        val points = listOf(a, a, a, b)
+        assertEquals(2, nextSameSpotMarkIndex(null, points, 1, 0.0, false))
+    }
+
+    @Test
+    fun nextSameSpotMarkIndex_distinctNext_returnsMinusOne() {
+        val a = LocationPoint(39.0, 116.0)
+        val b = LocationPoint(39.01, 116.01)
+        val points = listOf(a, b)
+        assertEquals(-1, nextSameSpotMarkIndex(null, points, 0, 0.0, false))
+    }
+
+    @Test
+    fun nextSameSpotMarkIndex_reversed_looksBackwards() {
+        val a = LocationPoint(39.0, 116.0)
+        val b = LocationPoint(39.01, 116.01)
+        val points = listOf(a, b, b)
+        assertEquals(
+            1,
+            nextSameSpotMarkIndex(
+                null, points, 2, cumulativeDistanceToIndex(points, 2), true
+            )
+        )
+    }
+
+    @Test
+    fun nextSameSpotMarkIndex_reversedDistinct_returnsMinusOne() {
+        val a = LocationPoint(39.0, 116.0)
+        val b = LocationPoint(39.01, 116.01)
+        val c = LocationPoint(39.02, 116.02)
+        val points = listOf(a, b, c)
+        assertEquals(
+            -1,
+            nextSameSpotMarkIndex(
+                null, points, 2, cumulativeDistanceToIndex(points, 2), true
+            )
+        )
+    }
+
+    @Test
+    fun nextSameSpotMarkIndex_lastMark_returnsMinusOne() {
+        val a = LocationPoint(39.0, 116.0)
+        val b = LocationPoint(39.01, 116.01)
+        val points = listOf(a, b)
+        assertEquals(
+            -1,
+            nextSameSpotMarkIndex(
+                null, points, 1, cumulativeDistanceToIndex(points, 1), false
+            )
+        )
+    }
+
+    @Test
+    fun nextSameSpotMarkIndex_roundedTable_usesTableValue() {
+        val a = LocationPoint(39.0, 116.0)
+        val b = LocationPoint(39.01, 116.01)
+        val points = listOf(a, a, b)
+        val table = listOf(0.0, 0.0, 1500.0)
+        assertEquals(1, nextSameSpotMarkIndex(table, points, 0, 0.0, false))
+        assertEquals(-1, nextSameSpotMarkIndex(table, points, 1, 0.0, false))
+    }
+
+    @Test
     fun crossedStopIndex_noCross_isMinusOne() {
         assertEquals(-1, crossedStopIndex(0.0, 100.0, threeMarks))
     }

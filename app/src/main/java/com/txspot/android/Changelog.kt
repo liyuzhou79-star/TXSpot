@@ -15,6 +15,18 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.91",
+        date = "2026-12-10",
+        zh = listOf(
+            "在同一个地方连标两个点、平滑走路的时候，后一个点的停留会被跳过、站号也直接跳过去；现在走到那儿会把两个停留都坐满，再往前走。",
+            "逐页扫查了一轮：标点页与草稿标点——标点增删改、清除标点／清除上一个、开始走路、草稿保存，除了上面一处，没发现新的问题。"
+        ),
+        en = listOf(
+            "When two marks in a row sat on the same point, smooth walking skipped the second mark's dwell and jumped past its station number. The walker now sits out both dwells in turn before moving on.",
+            "Swept through the marks page and draft marks once more — adding, moving and deleting marks, clearing marks and clearing the last one, starting a walk, draft persistence — and found nothing new besides the fix above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.90",
         date = "2026-12-10",
         zh = listOf(

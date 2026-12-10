@@ -921,6 +921,42 @@ class MockService : Service() {
             handler.postDelayed(feedTask, 1000L)
             return
         }
+        // A mark on this exact spot (v1.0.91 F1): two marks
+        // in a row on the same point share one distance along
+        // the path, so the crossed-mark check below — which
+        // needs the distance to grow past a mark — never
+        // fires for the second one, and its dwell is silently
+        // skipped while the station number jumps past it.
+        // A dwell just ended here (dwellUntilMillis > 0 means
+        // the wait above let this tick through), so the
+        // walker is already standing on the next mark: sit
+        // on it for its own dwell instead of walking past.
+        // A chain of three same-spot marks works the same
+        // way, one dwell at a time.
+        if (state.dwellUntilMillis > 0 && disguise.dwellSeconds > 0) {
+            val sameSpot = nextSameSpotMarkIndex(
+                markDistances, points, state.index, state.distanceMeters, state.reversed
+            )
+            if (sameSpot >= 0) {
+                val legSpeed = effectiveSpeedMps(
+                    disguise.speedMps,
+                    disguise.speedJitterEnabled, marksRandom
+                )
+                val updated = state.copy(
+                    index = sameSpot,
+                    dwellUntilMillis = now + disguise.dwellSeconds * 1000L,
+                    legSpeedMps = legSpeed
+                )
+                marksWalk = updated
+                point = fed(points[sameSpot])
+                feed(point)
+                setMarksStatics(true, state.name, points, point, sameSpot, state.distanceMeters, total, legSpeed, MOVE_SMOOTH, state.reversed, disguise.cornerArc)
+                persistMarksProgress(nowElapsed)
+                updateNotification()
+                handler.postDelayed(feedTask, 1000L)
+                return
+            }
+        }
         val dtSeconds = if (lastTickElapsed == 0L) {
             0.0
         } else {

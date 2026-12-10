@@ -456,6 +456,35 @@ fun markDistanceAlongPath(
     markDistances?.getOrNull(index) ?: cumulativeDistanceToIndex(points, index)
 
 /**
+ * The next mark to dwell on when the walker is already
+ * standing on it (v1.0.91 F1): two marks in a row on the
+ * same point share one distance along the path, so the
+ * crossed-mark check — which needs the distance to grow
+ * past a mark — never fires for the second one, and its
+ * dwell is silently skipped while the station number
+ * jumps past it. The walker is already there, so dwell
+ * on it now instead of walking past. Forward looks at
+ * index + 1, the way back (ping-pong) at index - 1.
+ * Returns the mark's index, or -1 when there is no next
+ * mark on this exact spot. Distances come from the same
+ * table the step code measures against (the trigger
+ * table on a rounded path, else the leg cumulatives),
+ * so two marks on one point compare exactly equal.
+ */
+fun nextSameSpotMarkIndex(
+    markDistances: List<Double>?,
+    points: List<LocationPoint>,
+    index: Int,
+    distanceMeters: Double,
+    reversed: Boolean
+): Int {
+    val nextIndex = if (reversed) index - 1 else index + 1
+    if (nextIndex !in points.indices) return -1
+    val at = markDistanceAlongPath(markDistances, points, nextIndex)
+    return if (at == distanceMeters) nextIndex else -1
+}
+
+/**
  * Which stop (0-based) the walk crossed while moving from
  * [oldDistance] to [newDistance], or -1 when no stop was
  * crossed. Landing exactly on a stop counts as crossing
