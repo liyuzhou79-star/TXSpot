@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.23",
+        date = "2026-12-10",
+        zh = listOf(
+            "地图和搜索又过了一遍：缩放与缩放记忆、跟随锁拖图解锁、长按移图钉、搜索防抖与三路取消、坐标直达、图层切换，都核过了；这一轮没发现新的问题，什么都没改。"
+        ),
+        en = listOf(
+            "Went through the map and search again — zoom and zoom memory, the follow lock releasing on drag, long-press to move the pin, search debounce and its three ways to cancel, jumping straight to typed coordinates, and switching layers — and found nothing new wrong, so nothing changed in this one."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.22",
         date = "2026-12-10",
         zh = listOf(
