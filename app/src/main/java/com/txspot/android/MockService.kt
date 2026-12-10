@@ -318,6 +318,7 @@ class MockService : Service() {
     private var lastTickElapsed = 0L
     private var lastPersistElapsed = 0L
     private var lastHeartbeatElapsed = 0L
+    private var lastTimerRearmElapsed = 0L
 
     // Pause (v1.0.7 F6): the feed is frozen — nothing
     // is fed — but the service stays alive. In-memory
@@ -534,6 +535,33 @@ class MockService : Service() {
                 lastHeartbeatElapsed = nowElapsed
                 Prefs(this@MockService).lastFeedAliveMillis =
                     System.currentTimeMillis()
+            }
+            // Timers live in AlarmManager, not in prefs:
+            // revoking the exact-alarm grant cancels the
+            // scheduled exact alarms, and the system only
+            // broadcasts on grant, never on revoke (v1.0.71
+            // F1) — so a revoke while a feed is running,
+            // with the app never brought back to the
+            // foreground, left every timer switched on with
+            // no alarm behind it until the next launch
+            // (v1.1.12 F1 fixed the return-to-app case in
+            // onResume, but a running feed holds the process
+            // in the foreground for hours without any
+            // resume). The service already ticks while a
+            // feed runs, so re-arm the missing ones here
+            // too, about once a minute: rearmMissing only
+            // fills gaps and never disturbs an alarm already
+            // pending delivery, and the expired-one-off
+            // switch-off keeps its Doze-pending guard
+            // (v1.0.54 F2b). Same pair onCreate / onResume
+            // run, same order. Runs before the paused branch
+            // below on purpose, so a paused feed is covered
+            // too — a stop timer must still stop a paused
+            // feed.
+            if (nowElapsed - lastTimerRearmElapsed >= 60_000) {
+                lastTimerRearmElapsed = nowElapsed
+                disableExpiredOneOffTimers(this@MockService)
+                TimerScheduler.rearmMissing(this@MockService)
             }
             // Paused (v1.0.7 F6): the feed is frozen — no
             // steps, no points fed, no gate checks. Only

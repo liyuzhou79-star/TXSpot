@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.21",
+        date = "2026-12-10",
+        zh = listOf(
+            "定时与闹钟又过了一遍：定时列表、编辑页、开火、停止、精确闹钟授权、时区与改时钟、Doze，都核过了；修了撤销授权后正在走路时定时仍会悄悄全死的问题——现在走路时服务每分钟也会把缺失的闹钟补排回来。"
+        ),
+        en = listOf(
+            "Went through timers and alarms again — the timer list, the editor, firing, stopping, the exact-alarm grant, timezones and clock changes, and Doze — and fixed the case where revoking the grant mid-feed still left the timers silently dead: the service now re-arms any missing alarms about once a minute while a feed runs."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.20",
         date = "2026-12-10",
         zh = listOf(
