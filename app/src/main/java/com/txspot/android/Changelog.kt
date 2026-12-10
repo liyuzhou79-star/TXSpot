@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.4",
+        date = "2026-12-10",
+        zh = listOf(
+            "逐页扫查了一轮：路线页与走路配置——增删改、保存／载入／改名、开始走路、转屏，没发现新的问题，这版只升了版本号。"
+        ),
+        en = listOf(
+            "Swept through the route page and walk configs once more — adding, moving, deleting stops, saving, loading and renaming configs, starting walks, and rotation — and found nothing new, so this version only bumps the version number."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.3",
         date = "2026-12-10",
         zh = listOf(
