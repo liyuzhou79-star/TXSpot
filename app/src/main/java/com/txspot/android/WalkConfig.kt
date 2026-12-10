@@ -162,6 +162,31 @@ fun markWalkConfigUsed(configs: List<WalkConfig>, id: String, now: Long): List<W
     configs.map { if (it.id == id) it.copy(lastUsedAt = now) else it }
 
 /**
+ * Mark the config for a walk started from its own page
+ * (v1.0.88 F1): loading a saved walk from favorites drops
+ * the config id on purpose — a load alone must not mark
+ * it used — but the route / marks page's start then has
+ * no id to mark with, so the config's "last used" never
+ * moved even though the walk really ran (v1.0.60 F1 only
+ * covered the direct "start" path). Match by kind +
+ * points: the save guard (v1.0.48 F2) allows at most one
+ * config per kind + points, so the match is unique; a
+ * draft edited after loading matches nothing and marks
+ * nothing. No match returns the list unchanged.
+ */
+fun markWalkConfigUsedForWalk(
+    configs: List<WalkConfig>,
+    kind: String,
+    points: List<LocationPoint>,
+    now: Long
+): List<WalkConfig> {
+    val match = configs.firstOrNull {
+        it.kind == kind && sameWalkPoints(it.points, points)
+    } ?: return configs
+    return markWalkConfigUsed(configs, match.id, now)
+}
+
+/**
  * Pin or unpin one walk config (v1.0.9 F13). Unpinning
  * clears the pin time, so the row falls back to its
  * original spot in the list.

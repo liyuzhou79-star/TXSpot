@@ -433,8 +433,20 @@ fun FavoritesScreen(
             initialName = config.name,
             onDismiss = { renamingWalkId = null },
             onConfirm = { name ->
+                val oldName = config.name
                 walkConfigs = renameWalkConfig(walkConfigs, config.id, name)
                 prefs.saveWalkConfigs(walkConfigs)
+                // The history row the walk left behind
+                // follows the new name too (v1.0.88 F2):
+                // starting a walk records its first stop
+                // under the walk's name, so the old name sat
+                // in history until the walk ran again — the
+                // same gap v1.0.79 F1 closed for favorites.
+                config.points.firstOrNull()?.let { first ->
+                    prefs.saveHistory(
+                        renameHistoryWalk(prefs.history(), first, oldName, name)
+                    )
+                }
                 renamingWalkId = null
                 toast(R.string.name_saved)
             }

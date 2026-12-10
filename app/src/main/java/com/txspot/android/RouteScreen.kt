@@ -309,6 +309,18 @@ fun RouteScreen(
         // History (v1.0.77 F3): the map's start paths
         // record the first stop; this page never did.
         recordUse(request.stops.first(), request.name)
+        // "Last used" (v1.0.88 F1): a walk loaded from
+        // favorites carries no config id, so this page's
+        // start never marked it — the row kept saying
+        // "never used" after the walk really ran. Match
+        // by kind + stops; an edited draft matches
+        // nothing. The page does not show configs, so
+        // only prefs is written, not the local list.
+        prefs.saveWalkConfigs(
+            markWalkConfigUsedForWalk(
+                prefs.walkConfigs(), KIND_ROUTE, request.stops, now
+            )
+        )
         // First successful start: point at the battery
         // whitelist once (v1.0.77 F4), same as the map.
         if (!prefs.batteryGuideShown) {

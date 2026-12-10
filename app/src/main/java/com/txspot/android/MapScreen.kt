@@ -1146,9 +1146,18 @@ fun MapScreen(
         // F1): the favorites page used to mark the config
         // used the moment "Start" was tapped, even when the
         // mock-app or location gate refused it and nothing
-        // walked. A draft start carries no config id.
-        request.configId?.let { id ->
-            prefs.saveWalkConfigs(markWalkConfigUsed(prefs.walkConfigs(), id, now))
+        // walked. A draft start carries no config id — a
+        // walk loaded from favorites and then started from
+        // the map falls back to matching by kind + points
+        // (v1.0.88 F1), so it is marked too.
+        if (request.configId != null) {
+            prefs.saveWalkConfigs(markWalkConfigUsed(prefs.walkConfigs(), request.configId, now))
+        } else {
+            prefs.saveWalkConfigs(
+                markWalkConfigUsedForWalk(
+                    prefs.walkConfigs(), KIND_MARKS, request.points, now
+                )
+            )
         }
         onMarksEditModeChange(false)
         if (!prefs.batteryGuideShown) {
@@ -1177,8 +1186,18 @@ fun MapScreen(
         // Only now has the walk really started (v1.0.60
         // F1): see beginMarksWalk above — a refused start
         // must not refresh the config's "last used" time.
-        request.configId?.let { id ->
-            prefs.saveWalkConfigs(markWalkConfigUsed(prefs.walkConfigs(), id, now))
+        // A draft start carries no config id; a walk
+        // loaded from favorites and then started from the
+        // map falls back to matching by kind + stops
+        // (v1.0.88 F1).
+        if (request.configId != null) {
+            prefs.saveWalkConfigs(markWalkConfigUsed(prefs.walkConfigs(), request.configId, now))
+        } else {
+            prefs.saveWalkConfigs(
+                markWalkConfigUsedForWalk(
+                    prefs.walkConfigs(), KIND_ROUTE, request.stops, now
+                )
+            )
         }
         if (!prefs.batteryGuideShown) {
             prefs.batteryGuideShown = true

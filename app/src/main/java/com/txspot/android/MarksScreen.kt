@@ -311,6 +311,17 @@ fun MarksScreen(
         // History (v1.0.77 F1): the map's start paths
         // record the first point; this page never did.
         recordUse(request.points.first(), request.name)
+        // "Last used" (v1.0.88 F1): same gap as the route
+        // page — a walk loaded from favorites carries no
+        // config id, so this page's start never marked it.
+        // Match by kind + points; an edited draft matches
+        // nothing. The page does not show configs, so
+        // only prefs is written, not the local list.
+        prefs.saveWalkConfigs(
+            markWalkConfigUsedForWalk(
+                prefs.walkConfigs(), KIND_MARKS, request.points, now
+            )
+        )
         // First successful start: point at the battery
         // whitelist once (v1.0.77 F4), same as the map —
         // this page never showed the hint.

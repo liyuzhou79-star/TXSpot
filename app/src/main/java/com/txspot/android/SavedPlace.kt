@@ -131,6 +131,32 @@ fun renameHistoryPlace(
     history.map { if (samePlace(it.point, point)) it.copy(name = newName) else it }
 
 /**
+ * A walk config renamed from "上班路" to "公司路线"
+ * renames the history row the walk left behind too
+ * (v1.0.88 F2): starting a walk records its first stop
+ * under the walk's name (v1.0.77 F1/F3), so the old name
+ * sat in history until the walk ran again — the same gap
+ * v1.0.79 F1 closed for favorite points. Only rows at
+ * the walk's first stop *and* still carrying the old
+ * name follow: the row at that point may belong to a
+ * favorite point instead, and its name is the user's
+ * word for the point, not the walk's.
+ */
+fun renameHistoryWalk(
+    history: List<SavedPlace>,
+    firstPoint: LocationPoint,
+    oldName: String,
+    newName: String
+): List<SavedPlace> =
+    history.map {
+        if (samePlace(it.point, firstPoint) && it.name == oldName) {
+            it.copy(name = newName)
+        } else {
+            it
+        }
+    }
+
+/**
  * Pin or unpin one favorite (v1.0.9 F13). Unpinning
  * clears the pin time, so the row falls back to its
  * original spot in the list.

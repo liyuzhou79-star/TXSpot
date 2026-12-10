@@ -146,6 +146,41 @@ class WalkConfigTest {
     }
 
     @Test
+    fun markUsedForWalk_matchesKindAndPoints_marksIt() {
+        // v1.0.88 F1: a walk loaded from favorites and
+        // started from its page carries no config id, so
+        // the start matches the config by kind + points.
+        val a = newWalkConfig("a", KIND_ROUTE, threePoints, disguise, 1L)
+        val b = newWalkConfig("b", KIND_MARKS, threePoints, disguise, 2L)
+        val marked = markWalkConfigUsedForWalk(
+            listOf(a, b), KIND_ROUTE, threePoints, 9_000L
+        )
+        assertEquals(9_000L, marked[0].lastUsedAt)
+        assertNull(marked[1].lastUsedAt)
+    }
+
+    @Test
+    fun markUsedForWalk_editedDraft_matchesNothing() {
+        // The same points in the other kind, or one point
+        // changed after loading, must not mark anything:
+        // the walk that ran is not the saved one.
+        val a = newWalkConfig("a", KIND_ROUTE, threePoints, disguise, 1L)
+        val wrongKind = markWalkConfigUsedForWalk(
+            listOf(a), KIND_MARKS, threePoints, 9_000L
+        )
+        assertEquals(listOf(a), wrongKind)
+        val edited = threePoints.dropLast(1) +
+            LocationPoint(0.0, 0.03)
+        val changed = markWalkConfigUsedForWalk(
+            listOf(a), KIND_ROUTE, edited, 9_000L
+        )
+        assertEquals(listOf(a), changed)
+        assertEquals(emptyList<WalkConfig>(), markWalkConfigUsedForWalk(
+            emptyList(), KIND_ROUTE, threePoints, 9_000L
+        ))
+    }
+
+    @Test
     fun pin_roundTripKeepsPin_oldRowsDefaultUnpinned() {
         val config = newWalkConfig("上班路", KIND_MARKS, threePoints, disguise, 1000L)
             .copy(pinned = true, pinnedAtMillis = 2_000L)

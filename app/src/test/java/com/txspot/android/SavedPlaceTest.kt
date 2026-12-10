@@ -147,6 +147,41 @@ class SavedPlaceTest {
     }
 
     @Test
+    fun `renaming a walk renames the history row it left at its first stop`() {
+        // v1.0.88 F2: starting a walk records its first
+        // stop under the walk's name, so a renamed walk
+        // must take its history row along — the same gap
+        // v1.0.79 F1 closed for favorite points.
+        val history = listOf(
+            place("上班路", 39.9042, 116.4074),
+            place("上班路", 31.2304, 121.4737)
+        )
+        val renamed = renameHistoryWalk(
+            history, LocationPoint(39.9042, 116.4074), "上班路", "公司路线"
+        )
+        assertEquals("公司路线", renamed[0].name)
+        // Same name at another point is another walk's row.
+        assertEquals("上班路", renamed[1].name)
+        assertEquals("id-上班路", renamed[0].id)
+    }
+
+    @Test
+    fun `renaming a walk leaves a favorite's row at the same point alone`() {
+        // The row at the first stop may belong to a
+        // favorite point, not the walk: its name is the
+        // user's word for the point, so only a row still
+        // carrying the walk's old name follows the rename.
+        val history = listOf(place("家", 39.9042, 116.4074))
+        val renamed = renameHistoryWalk(
+            history, LocationPoint(39.9042, 116.4074), "上班路", "公司路线"
+        )
+        assertEquals(listOf("家"), renamed.map { it.name })
+        assertEquals(emptyList<SavedPlace>(), renameHistoryWalk(
+            emptyList(), LocationPoint(39.9042, 116.4074), "上班路", "公司路线"
+        ))
+    }
+
+    @Test
     fun `pin sorts to the front in pin order, unpin returns to the original spot`() {
         val list = listOf(place("a", 1.0, 1.0), place("b", 2.0, 2.0), place("c", 3.0, 3.0))
         assertEquals(listOf("a", "b", "c"), sortFavoritesByPin(list).map { it.name })

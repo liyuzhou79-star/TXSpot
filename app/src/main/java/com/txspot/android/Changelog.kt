@@ -15,6 +15,20 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.0.88",
+        date = "2026-12-10",
+        zh = listOf(
+            "收藏里的路线点「载入」、再从路线页开始走，走完了回收藏看，行尾还是「还没用过」；现在这条路也会记「上次用过」，载入后改了站再走的不记。",
+            "收藏里给一条走路改了名，历史里那次使用还留着旧名字；现在改名后历史里那行跟着变新名。",
+            "逐页扫查了一轮：收藏与历史——收藏点改名／置顶／去重、历史记录写入与显示、「上次用过」时间、走路配置改名、备份导入与迁移，除了上面两处，没发现新的问题。"
+        ),
+        en = listOf(
+            "Loading a saved walk from Favorites and starting it from its page never updated its \"last used\" time, so the row kept saying \"never used\" after the walk really ran. Starting it now records the use; starting an edited draft does not.",
+            "Renaming a saved walk left its old name in History. The history row the walk left behind now follows the new name.",
+            "Swept through favorites and history once more — renaming, pinning, dedup, history writes and display, \"last used\" times, walk-config renames, backup import and migration — and found nothing new besides the two fixes above."
+        )
+    ),
+    ChangelogEntry(
         version = "1.0.87",
         date = "2026-12-10",
         zh = listOf(
