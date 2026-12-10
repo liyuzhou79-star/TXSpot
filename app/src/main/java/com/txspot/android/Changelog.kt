@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.19",
+        date = "2026-12-10",
+        zh = listOf(
+            "通知与后台行为又过了一遍：常驻通知、看门狗、定时开火与停止、喂点死了提醒、截屏提醒、后台恢复、重新开始撤旧通知，都核过了，没发现新的问题，这版只升了版本号。"
+        ),
+        en = listOf(
+            "Went through notifications and background behaviour again — the persistent notification, the watchdog, timer start and stop, the feed-died notice, the screenshot reminder, background resume, and clearing the old stopped-feed notices on restart — and found nothing new, so this version only bumps the version number."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.18",
         date = "2026-12-10",
         zh = listOf(
