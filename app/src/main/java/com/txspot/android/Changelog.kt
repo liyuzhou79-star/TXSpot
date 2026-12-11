@@ -15,23 +15,33 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.46",
+        date = "2026-12-11",
+        zh = listOf(
+            "拿掉了首页的一行草稿提示：闲置时不再提醒你还有没清掉的草稿，想看草稿、清草稿还是进动态路线页，跟以前一样。"
+        ),
+        en = listOf(
+            "Removed the draft reminder row from the home sheet: the idle screen no longer reminds you about drafts you haven't cleared — drafts are still there on the dynamic route page, where you can look at them or clear them as before."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.45",
         date = "2026-12-11",
         zh = listOf(
-            "修了几处容易让人犯迷糊的逻辑：跟随锁现在会记住了，杀掉重进也不会丢；单点喂食时锁着跟随，地图偏了会自己拉回图钉上；万一正在切换喂食种类时 App 被杀掉，回来会接着喂最新开始的那一份，不会跳回旧的；闲置时首页会提醒你还有没清掉的草稿，点一下就能去动态路线页看看或清掉。"
+            "修了几处容易让人犯迷糊的逻辑：跟随锁现在会记住了，杀掉重进也不会丢；单点喂食时锁着跟随，地图偏了会自己拉回图钉上；万一正在切换喂食种类时 App 被杀掉，回来会接着喂最新开始的那一份，不会跳回旧的。"
         ),
         en = listOf(
-            "Fixed a few logic quirks that were easy to misread: the follow lock is now remembered across a killed process; while a single-point feed runs with follow on, the map pulls itself back onto the pin if it drifts away; if the app is killed right in the middle of switching feed types, it comes back to the newest feed instead of jumping back to the old one; and the idle home screen now reminds you about a draft you haven't cleared, with one tap to the dynamic route page to look or clear it."
+            "Fixed a few logic quirks that were easy to misread: the follow lock is now remembered across a killed process; while a single-point feed runs with follow on, the map pulls itself back onto the pin if it drifts away; and if the app is killed right in the middle of switching feed types, it comes back to the newest feed instead of jumping back to the old one."
         )
     ),
     ChangelogEntry(
         version = "1.1.44",
         date = "2026-12-11",
         zh = listOf(
-            "修了标点逻辑的两处毛病：地图上那个洛杉矶的「28」是以前标过的一份旧标点草稿，闲置时也一直画在地图上，看着像正在走的站，现在不画了，进标点编辑时才画；开始喂食、重进 App 时地图会跟到喂食的那个点，不会再留在洛杉矶；动态路线页里切到哪半边，下次进页还是哪半边，「在地图上加站／加标点」也不会再开错编辑了。"
+            "修了标点逻辑的两处毛病：闲置的地图不再画草稿，草稿只在进标点编辑时才画；开始喂食、重进 App 时地图会跟到喂食的那个点，不会再留在上次看的地方；动态路线页里切到哪半边，下次进页还是哪半边，「在地图上加站／加标点」也不会再开错编辑了。"
         ),
         en = listOf(
-            "Fixed two mark-logic bugs: the \"28\" badge over Los Angeles was an old marks draft that stayed drawn on the idle map as if it were a live walk — idle maps no longer draw drafts, they only appear while editing. Starting a feed, or coming back to the app, now moves the map to the fed point instead of leaving it in Los Angeles. And the dynamic route page now remembers which half you were on, so \"add on the map\" no longer opens the wrong editor."
+            "Fixed two mark-logic bugs: idle maps no longer draw drafts — they only appear while you are editing them. Starting a feed, or coming back to the app, now moves the map to the fed point instead of leaving it where you last looked. And the dynamic route page now remembers which half you were on, so \"add on the map\" no longer opens the wrong editor."
         )
     ),
     ChangelogEntry(

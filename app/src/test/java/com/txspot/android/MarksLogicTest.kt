@@ -142,21 +142,4 @@ class MarksLogicTest {
         val far = LocationPoint(laMark.latitude + 0.01, laMark.longitude)
         assertEquals(true, shouldRecenterForFollow(far, laMark))
     }
-
-    // v1.1.45 L4: one hint row per non-empty draft, route
-    // first then marks — the dynamic-route page's order.
-    @Test
-    fun draftHints_none_empty() {
-        assertTrue(visibleDraftHints(0, 0).isEmpty())
-    }
-
-    @Test
-    fun draftHints_marksOnly_marksRow() {
-        assertEquals(listOf(KIND_MARKS), visibleDraftHints(28, 0))
-    }
-
-    @Test
-    fun draftHints_both_routeFirst() {
-        assertEquals(listOf(KIND_ROUTE, KIND_MARKS), visibleDraftHints(28, 5))
-    }
 }

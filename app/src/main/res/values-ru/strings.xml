@@ -161,7 +161,6 @@
     <string name="route_full">В маршруте максимум 100 остановок</string>
     <string name="route_clear">Очистить маршрут</string>
     <string name="route_clear_confirm_count">Точно очистить эти %1$d остановок? Восстановить их не получится.</string>
-    <string name="draft_hint_route">Остался черновик маршрута с %1$d остановками</string>
     <string name="route_clear_confirm_stop">Сейчас идёт имитация маршрута. Точно очистить эти %1$d остановок? Имитация сначала остановится, а восстановить их не получится.</string>
     <string name="route_cleared_count">Очищено остановок: %1$d</string>
     <string name="route_save">Сохранить маршрут</string>
@@ -213,7 +212,6 @@
     <string name="marks_clear_last">Убрать последнюю</string>
     <string name="marks_cleared_last">Последняя метка убрана</string>
     <string name="marks_clear_confirm_count">Точно очистить эти %1$d меток? Восстановить их не получится.</string>
-    <string name="draft_hint_marks">Остался черновик с %1$d метками</string>
     <string name="marks_clear_confirm_stop">Сейчас идёт имитация меток. Точно очистить эти %1$d меток? Имитация сначала остановится, а восстановить их не получится.</string>
     <string name="marks_cleared_count">Очищено меток: %1$d</string>
     <string name="marks_full">Максимум 100 меток</string>

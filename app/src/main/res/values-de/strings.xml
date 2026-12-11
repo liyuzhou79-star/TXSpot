@@ -161,7 +161,6 @@
     <string name="route_full">Maximal 100 Stationen pro Route</string>
     <string name="route_clear">Route leeren</string>
     <string name="route_clear_confirm_count">Diese %1$d Stationen wirklich löschen? Das kann nicht rückgängig gemacht werden.</string>
-    <string name="draft_hint_route">Es liegt noch ein Routenentwurf mit %1$d Stationen vor</string>
     <string name="route_clear_confirm_stop">Routensimulation läuft. Diese %1$d Stationen wirklich löschen? Die laufende Simulation wird zuerst gestoppt. Das kann nicht rückgängig gemacht werden.</string>
     <string name="route_cleared_count">%1$d Stationen gelöscht</string>
     <string name="route_save">Route speichern</string>
@@ -213,7 +212,6 @@
     <string name="marks_clear_last">Letzte löschen</string>
     <string name="marks_cleared_last">Letzte Markierung gelöscht</string>
     <string name="marks_clear_confirm_count">Diese %1$d Markierungen wirklich löschen? Das kann nicht rückgängig gemacht werden.</string>
-    <string name="draft_hint_marks">Es liegt noch ein Markierungsentwurf mit %1$d Punkten vor</string>
     <string name="marks_clear_confirm_stop">Gehsimulation läuft. Diese %1$d Markierungen wirklich löschen? Die laufende Simulation wird zuerst gestoppt. Das kann nicht rückgängig gemacht werden.</string>
     <string name="marks_cleared_count">%1$d Markierungen gelöscht</string>
     <string name="marks_full">Maximal 100 Punkte markierbar</string>

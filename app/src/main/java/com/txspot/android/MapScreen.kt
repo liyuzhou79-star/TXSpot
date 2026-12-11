@@ -2704,8 +2704,6 @@ fun MapScreen(
                                 currentFavorite = currentFavorite,
                                 mocking = mocking,
                                 lastConnected = lastConnected,
-                                draftMarksCount = draftMarks.size,
-                                draftRouteCount = draftStops.size,
                                 onRestartLastConnected = { restartLastConnected() },
                                 onCoordinateDialog = { showCoordinateDialog = true },
                                 onToggleFavorite = { toggleFavoriteCurrent() },
@@ -3154,8 +3152,6 @@ private fun HomeBottomExpanded(
     currentFavorite: SavedPlace?,
     mocking: Boolean,
     lastConnected: LastConnectedRecord?,
-    draftMarksCount: Int,
-    draftRouteCount: Int,
     onRestartLastConnected: () -> Unit,
     onCoordinateDialog: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -3225,43 +3221,6 @@ private fun HomeBottomExpanded(
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.last_connected_restart))
-            }
-        }
-        // Stale-draft reminder (v1.1.45 L4): a draft the user
-        // forgot about — idle only, and only as a row in the
-        // sheet, never drawn on the map (v1.1.44 F1). One row
-        // per draft; the button opens the matching half of
-        // the dynamic-route page, where the count and the
-        // clear action already live.
-        if (!mocking) {
-            for (kind in visibleDraftHints(draftMarksCount, draftRouteCount)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        if (kind == KIND_ROUTE) Icons.Filled.Route else Icons.Filled.Place,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(
-                            if (kind == KIND_ROUTE) R.string.draft_hint_route
-                            else R.string.draft_hint_marks,
-                            if (kind == KIND_ROUTE) draftRouteCount else draftMarksCount
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = { onOpenDynamic(kind) }) {
-                        Text(stringResource(R.string.go_to_dynamic_route))
-                    }
-                }
             }
         }
         Row(

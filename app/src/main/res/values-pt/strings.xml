@@ -161,7 +161,6 @@
     <string name="route_full">Uma rota tem no máximo 100 paradas</string>
     <string name="route_clear">Limpar rota</string>
     <string name="route_clear_confirm_count">Tem certeza de que deseja limpar estas %1$d paradas? Não poderão ser recuperadas.</string>
-    <string name="draft_hint_route">Ainda há um rascunho de rota com %1$d paradas</string>
     <string name="route_clear_confirm_stop">Há uma rota em andamento. Tem certeza de que deseja limpar estas %1$d paradas? A simulação vai parar primeiro e não poderão ser recuperadas.</string>
     <string name="route_cleared_count">%1$d paradas removidas</string>
     <string name="route_save">Salvar rota</string>
@@ -213,7 +212,6 @@
     <string name="marks_clear_last">Remover a última</string>
     <string name="marks_cleared_last">Última marca removida</string>
     <string name="marks_clear_confirm_count">Tem certeza de que deseja limpar estas %1$d marcas? Não poderão ser recuperadas.</string>
-    <string name="draft_hint_marks">Ainda há um rascunho com %1$d marcas</string>
     <string name="marks_clear_confirm_stop">Há uma simulação de marcas em andamento. Tem certeza de que deseja limpar estas %1$d marcas? A simulação vai parar primeiro e não poderão ser recuperadas.</string>
     <string name="marks_cleared_count">%1$d marcas removidas</string>
     <string name="marks_full">No máximo 100 marcas</string>

@@ -161,7 +161,6 @@
     <string name="route_full">एक रूट में अधिकतम 100 स्टेशन होते हैं</string>
     <string name="route_clear">रूट साफ़ करें</string>
     <string name="route_clear_confirm_count">क्या ये %1$d स्टेशन साफ़ कर दें? इन्हें वापस नहीं पाया जा सकेगा।</string>
-    <string name="draft_hint_route">आपके पास %1$d स्टेशन वाला एक रूट ड्राफ़्ट अभी भी है</string>
     <string name="route_clear_confirm_stop">रूट मॉकिंग चल रही है। क्या ये %1$d स्टेशन साफ़ कर दें? पहले मॉकिंग रुकेगी और इन्हें वापस नहीं पाया जा सकेगा।</string>
     <string name="route_cleared_count">%1$d स्टेशन साफ़ हो गए</string>
     <string name="route_save">रूट सहेजें</string>
@@ -213,7 +212,6 @@
     <string name="marks_clear_last">आखिरी हटाएँ</string>
     <string name="marks_cleared_last">आखिरी मार्कर हट गया</string>
     <string name="marks_clear_confirm_count">क्या ये %1$d मार्कर साफ़ कर दें? इन्हें वापस नहीं पाया जा सकेगा।</string>
-    <string name="draft_hint_marks">आपके पास %1$d मार्कर वाला एक ड्राफ़्ट अभी भी है</string>
     <string name="marks_clear_confirm_stop">मार्कर मॉकिंग चल रही है। क्या ये %1$d मार्कर साफ़ कर दें? पहले मॉकिंग रुकेगी और इन्हें वापस नहीं पाया जा सकेगा।</string>
     <string name="marks_cleared_count">%1$d मार्कर साफ़ हो गए</string>
     <string name="marks_full">अधिकतम 100 मार्कर</string>

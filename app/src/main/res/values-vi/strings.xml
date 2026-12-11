@@ -161,7 +161,6 @@
     <string name="route_full">Một tuyến đường tối đa 100 điểm dừng</string>
     <string name="route_clear">Xóa tuyến đường</string>
     <string name="route_clear_confirm_count">Xóa %1$d điểm dừng này? Không khôi phục được.</string>
-    <string name="draft_hint_route">Bạn vẫn còn một bản nháp tuyến đường với %1$d điểm dừng</string>
     <string name="route_clear_confirm_stop">Đang đi tuyến đường. Xóa %1$d điểm dừng này? Giả lập sẽ dừng trước, không khôi phục được.</string>
     <string name="route_cleared_count">Đã xóa %1$d điểm dừng</string>
     <string name="route_save">Lưu tuyến đường</string>
@@ -213,7 +212,6 @@
     <string name="marks_clear_last">Xóa điểm cuối</string>
     <string name="marks_cleared_last">Đã xóa điểm đánh dấu cuối</string>
     <string name="marks_clear_confirm_count">Xóa %1$d điểm đánh dấu này? Không khôi phục được.</string>
-    <string name="draft_hint_marks">Bạn vẫn còn một bản nháp với %1$d điểm đánh dấu</string>
     <string name="marks_clear_confirm_stop">Đang đi các điểm đánh dấu. Xóa %1$d điểm đánh dấu này? Giả lập sẽ dừng trước, không khôi phục được.</string>
     <string name="marks_cleared_count">Đã xóa %1$d điểm đánh dấu</string>
     <string name="marks_full">Tối đa 100 điểm đánh dấu</string>

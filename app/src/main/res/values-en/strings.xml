@@ -161,7 +161,6 @@
     <string name="route_full">A route has at most 100 stops</string>
     <string name="route_clear">Clear route</string>
     <string name="route_clear_confirm_count">Clear these %1$d stops? This can\'t be undone.</string>
-    <string name="draft_hint_route">You still have a route draft with %1$d stops</string>
     <string name="route_clear_confirm_stop">A route walk is running. Clear these %1$d stops? The walk will stop first, and this can\'t be undone.</string>
     <string name="route_cleared_count">Cleared %1$d stops</string>
     <string name="route_save">Save route</string>
@@ -213,7 +212,6 @@
     <string name="marks_clear_last">Remove last mark</string>
     <string name="marks_cleared_last">Removed the last mark</string>
     <string name="marks_clear_confirm_count">Clear these %1$d marks? This can\'t be undone.</string>
-    <string name="draft_hint_marks">You still have a marks draft with %1$d marks</string>
     <string name="marks_clear_confirm_stop">A marks walk is running. Clear these %1$d marks? The walk will stop first, and this can\'t be undone.</string>
     <string name="marks_cleared_count">Cleared %1$d marks</string>
     <string name="marks_full">At most 100 marks</string>

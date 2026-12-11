@@ -161,7 +161,6 @@
     <string name="route_full">Een route heeft maximaal 100 haltes</string>
     <string name="route_clear">Route wissen</string>
     <string name="route_clear_confirm_count">Deze %1$d haltes wissen? Dit kan niet ongedaan worden gemaakt.</string>
-    <string name="draft_hint_route">Er ligt nog een routeconcept met %1$d haltes</string>
     <string name="route_clear_confirm_stop">Er loopt een route. Deze %1$d haltes wissen? De simulatie stopt eerst, en dit kan niet ongedaan worden gemaakt.</string>
     <string name="route_cleared_count">%1$d haltes gewist</string>
     <string name="route_save">Route opslaan</string>
@@ -213,7 +212,6 @@
     <string name="marks_clear_last">Laatste verwijderen</string>
     <string name="marks_cleared_last">Laatste markering verwijderd</string>
     <string name="marks_clear_confirm_count">Deze %1$d markeringen wissen? Dit kan niet ongedaan worden gemaakt.</string>
-    <string name="draft_hint_marks">Er ligt nog een concept met %1$d markeringen</string>
     <string name="marks_clear_confirm_stop">Er loopt een markeringenwandeling. Deze %1$d markeringen wissen? De simulatie stopt eerst, en dit kan niet ongedaan worden gemaakt.</string>
     <string name="marks_cleared_count">%1$d markeringen gewist</string>
     <string name="marks_full">Maximaal 100 markeringen</string>

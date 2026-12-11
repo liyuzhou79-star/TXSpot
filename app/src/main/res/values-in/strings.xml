@@ -161,7 +161,6 @@
     <string name="route_full">Satu rute maks 100 pemberhentian</string>
     <string name="route_clear">Hapus rute</string>
     <string name="route_clear_confirm_count">Hapus %1$d pemberhentian ini? Tidak bisa dikembalikan.</string>
-    <string name="draft_hint_route">Masih ada draf rute dengan %1$d pemberhentian</string>
     <string name="route_clear_confirm_stop">Rute sedang berjalan. Hapus %1$d pemberhentian ini? Tiruan akan berhenti dulu, tidak bisa dikembalikan.</string>
     <string name="route_cleared_count">%1$d pemberhentian dihapus</string>
     <string name="route_save">Simpan rute</string>
@@ -213,7 +212,6 @@
     <string name="marks_clear_last">Hapus penanda terakhir</string>
     <string name="marks_cleared_last">Penanda terakhir dihapus</string>
     <string name="marks_clear_confirm_count">Hapus %1$d penanda ini? Tidak bisa dikembalikan.</string>
-    <string name="draft_hint_marks">Masih ada draf dengan %1$d penanda</string>
     <string name="marks_clear_confirm_stop">Penanda sedang dijalani. Hapus %1$d penanda ini? Tiruan akan berhenti dulu, tidak bisa dikembalikan.</string>
     <string name="marks_cleared_count">%1$d penanda dihapus</string>
     <string name="marks_full">Maks 100 penanda</string>

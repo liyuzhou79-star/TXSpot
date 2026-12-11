@@ -161,7 +161,6 @@
     <string name="route_full">Trasa ma maks. 100 przystanków</string>
     <string name="route_clear">Wyczyść trasę</string>
     <string name="route_clear_confirm_count">Wyczyścić tych %1$d przystanków? Tego nie można cofnąć.</string>
-    <string name="draft_hint_route">Pozostała wersja robocza trasy z %1$d przystankami</string>
     <string name="route_clear_confirm_stop">Trwa spacer po trasie. Wyczyścić tych %1$d przystanków? Symulacja najpierw się zatrzyma, a tego nie można cofnąć.</string>
     <string name="route_cleared_count">Wyczyszczono %1$d przystanków</string>
     <string name="route_save">Zapisz trasę</string>
@@ -213,7 +212,6 @@
     <string name="marks_clear_last">Usuń ostatni</string>
     <string name="marks_cleared_last">Usunięto ostatni punkt</string>
     <string name="marks_clear_confirm_count">Wyczyścić tych %1$d punktów? Tego nie można cofnąć.</string>
-    <string name="draft_hint_marks">Pozostała wersja robocza z %1$d punktami</string>
     <string name="marks_clear_confirm_stop">Trwa spacer po punktach. Wyczyścić tych %1$d punktów? Symulacja najpierw się zatrzyma, a tego nie można cofnąć.</string>
     <string name="marks_cleared_count">Wyczyszczono %1$d punktów</string>
     <string name="marks_full">Maks. 100 punktów</string>
