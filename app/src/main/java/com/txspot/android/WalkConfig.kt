@@ -49,6 +49,42 @@ fun resolveDynamicMode(requested: String, lastMode: String): String =
         else -> KIND_ROUTE
     }
 
+/**
+ * The stored last-used dynamic-route mode, cleaned up
+ * (v1.1.44 F4): only a real mode survives — a stale or
+ * hand-edited value falls back to the route mode instead
+ * of stranding the page on a mode that does not exist.
+ */
+fun sanitizeDynamicMode(stored: String?): String =
+    if (stored == KIND_ROUTE || stored == KIND_MARKS) stored else KIND_ROUTE
+
+/**
+ * Which stops the home map draws (v1.1.44 F1). A walk in
+ * progress shows its own stops; an edit mode shows the
+ * draft being edited; an idle map shows nothing — a stale
+ * draft used to stay drawn forever as numbered bubbles
+ * that looked exactly like a live walk (a 28-mark draft
+ * in Los Angeles showed as a "28" badge while the feed
+ * was in Singapore). The draft itself is untouched in
+ * Prefs; it comes back the moment its edit mode opens.
+ */
+fun selectShownStops(
+    marksWalking: Boolean,
+    routeWalking: Boolean,
+    routeEditMode: Boolean,
+    marksEditMode: Boolean,
+    marksWalkStops: List<LocationPoint>,
+    routeWalkStops: List<LocationPoint>,
+    draftStops: List<LocationPoint>,
+    draftMarks: List<LocationPoint>
+): List<LocationPoint> = when {
+    marksWalking -> marksWalkStops
+    routeWalking -> routeWalkStops
+    routeEditMode -> draftStops
+    marksEditMode -> draftMarks
+    else -> emptyList()
+}
+
 fun newWalkConfig(
     name: String,
     kind: String,

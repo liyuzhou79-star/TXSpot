@@ -102,8 +102,13 @@ class MainActivity : FragmentActivity() {
                 var marksEditMode by rememberSaveable { mutableStateOf(false) }
                 // Dynamic route mode (v1.1.38): which half of
                 // the merged page the home button opens — the
-                // last-used mode, route by default.
-                var dynamicMode by rememberSaveable { mutableStateOf(KIND_ROUTE) }
+                // last-used mode, route by default. Persisted
+                // in Prefs (v1.1.44 F4): it used to live only
+                // in memory, so a killed process always
+                // reopened the route half.
+                var dynamicMode by rememberSaveable {
+                    mutableStateOf(Prefs(this@MainActivity).lastDynamicMode)
+                }
                 // Offline region pick mode: tapping the map adds
                 // a point to the custom offline region instead
                 // of moving the pin (v1.0.8 F8).
@@ -141,6 +146,17 @@ class MainActivity : FragmentActivity() {
                 }
                 fun go(next: String) {
                     screen = next
+                }
+                // One place that changes the dynamic-route
+                // mode (v1.1.44 F3): the page's segment flip,
+                // the home button and the favorites load all
+                // come through here, so the in-page mode and
+                // the host's mode can never drift apart again
+                // — and the choice is written to Prefs, so it
+                // survives a killed process too.
+                fun setDynamicMode(mode: String) {
+                    dynamicMode = resolveDynamicMode(mode, dynamicMode)
+                    Prefs(this@MainActivity).lastDynamicMode = dynamicMode
                 }
                 val locked by lockedState
                 AnimatedContent(
@@ -191,11 +207,11 @@ class MainActivity : FragmentActivity() {
                                 prefs.saveDraftRoute(walk.points)
                                 prefs.draftSpeedMps = walk.disguise.speedMps
                                 prefs.draftEndMode = walk.disguise.endMode
-                                dynamicMode = KIND_ROUTE
+                                setDynamicMode(KIND_ROUTE)
                             } else {
                                 prefs.saveDraftMarks(walk.points)
                                 prefs.saveDisguiseSettings(walk.disguise)
-                                dynamicMode = KIND_MARKS
+                                setDynamicMode(KIND_MARKS)
                             }
                             go("dynamic")
                         }
@@ -234,7 +250,8 @@ class MainActivity : FragmentActivity() {
                         onOpenDisguise = {
                             settingsDisguise = true
                             go("settings")
-                        }
+                        },
+                        onModeChange = { setDynamicMode(it) }
                     )
                     else -> MapScreen(
                         onOpenSettings = {
@@ -246,7 +263,7 @@ class MainActivity : FragmentActivity() {
                         onOpenHistory = { go("history") },
                         onOpenTimers = { go("timers") },
                         onOpenDynamic = { mode ->
-                            dynamicMode = resolveDynamicMode(mode, dynamicMode)
+                            setDynamicMode(mode)
                             go("dynamic")
                         },
                         onOpenAudit = {

@@ -45,7 +45,8 @@ fun DynamicRouteScreen(
     initialMode: String,
     onBack: () -> Unit,
     onEditOnMap: () -> Unit,
-    onOpenDisguise: () -> Unit
+    onOpenDisguise: () -> Unit,
+    onModeChange: (String) -> Unit = {}
 ) {
     var mode by rememberSaveable {
         mutableStateOf(resolveDynamicMode(initialMode, KIND_ROUTE))
@@ -86,7 +87,14 @@ fun DynamicRouteScreen(
                         stringResource(R.string.marks) to (mode == KIND_MARKS)
                     ),
                     onSelect = { index ->
-                        mode = if (index == 0) KIND_ROUTE else KIND_MARKS
+                        val next = if (index == 0) KIND_ROUTE else KIND_MARKS
+                        mode = next
+                        // Write the flip back to the host
+                        // (v1.1.44 F3): the mode used to live
+                        // only in this page — the home button
+                        // reopened the old half, and "add on
+                        // the map" opened the wrong edit mode.
+                        onModeChange(next)
                     }
                 )
             }

@@ -45,6 +45,20 @@ class Prefs(context: Context) {
         get() = prefs.getString("tile_layer", LAYER_OSM) ?: LAYER_OSM
         set(value) = prefs.edit().putString("tile_layer", value).apply()
 
+    /**
+     * Which half of the merged dynamic-route page was used
+     * last (v1.1.44 F4). Read and write both go through
+     * [sanitizeDynamicMode]: a stale or hand-edited value
+     * falls back to the route mode. The mode used to live
+     * only in memory, so a killed process always reopened
+     * the route half — even when the user had been
+     * working in the marks half.
+     */
+    var lastDynamicMode: String
+        get() = sanitizeDynamicMode(prefs.getString("last_dynamic_mode", KIND_ROUTE))
+        set(value) = prefs.edit()
+            .putString("last_dynamic_mode", sanitizeDynamicMode(value)).apply()
+
     /** How often the mock feed repeats the point, in seconds (5 or 10). */
     var intervalSeconds: Int
         get() = prefs.getInt("interval_seconds", 10)

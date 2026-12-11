@@ -686,6 +686,13 @@ fun MapScreen(
             }
             RunningDisplayKind.POINT -> {
                 point = seed.currentPoint
+                // Re-entering means seeing the running feed
+                // (v1.1.44 F2): the route and marks branches
+                // already move the camera here, the point
+                // branch used to leave it where it was — a
+                // feed in Singapore while the map still
+                // showed Los Angeles.
+                animateMapTo(seed.currentPoint)
             }
         }
         return seed
@@ -1127,18 +1134,21 @@ fun MapScreen(
         // stay behind, so the map showed the old point while
         // the phone was feeding the new one. The one-second
         // tick only re-points the pin for marks / route
-        // walks; a single-point feed has no such sync. A tap
-        // on Start passes the pin itself, so the guard below
-        // is a no-op there; the permission callback's pending
-        // point is covered the same way.
+        // walks; a single-point feed has no such sync.
         if (!samePlace(point, mockPoint)) {
             point = mockPoint
             markerRef?.let { marker ->
                 marker.position = GeoPoint(mockPoint.latitude, mockPoint.longitude)
                 mapViewRef?.invalidate()
             }
-            animateMapTo(mockPoint)
         }
+        // Starting a feed always moves the camera to the
+        // fed point (v1.1.44 F2): the pin can already sit
+        // on the mock point while the camera is somewhere
+        // else entirely — the old code only moved the
+        // camera when the pin moved, so Start left the
+        // map in Los Angeles while the phone fed Singapore.
+        animateMapTo(mockPoint)
         mocking = true
         mockingSince = now
         // A deadline the previous feed got from the
@@ -1773,27 +1783,22 @@ fun MapScreen(
                     // Route overlays: rebuilt only when the
                     // route, the walked distance, or the mode
                     // changed, so typing in search does not
-                    // redraw them for nothing. A marks walk or
-                    // a marks draft takes the stage instead of
-                    // the route draft; draft marks stay drawn
-                    // even outside marks mode, so the numbered
-                    // bubbles never flash away. In jump mode the
+                    // redraw them for nothing. Which stops to
+                    // draw is selectShownStops (v1.1.44 F1): a
+                    // walk shows its own stops, an edit mode
+                    // shows the draft being edited, an idle map
+                    // shows nothing — a stale draft used to stay
+                    // drawn forever as numbered bubbles that
+                    // looked like a live walk. In jump mode the
                     // "walked" distance is the leg sum up to the
                     // current mark, so the next mark gets the
                     // white ring. On the way back (ping-pong)
                     // the walked part is the return leg, from
                     // the current position to the end.
-                    val shownStops = if (marksWalking) {
-                        marksWalkStops
-                    } else if (routeWalking) {
-                        routeWalkStops
-                    } else if (routeEditMode) {
-                        draftStops
-                    } else if (marksEditMode || draftMarks.isNotEmpty()) {
-                        draftMarks
-                    } else {
-                        draftStops
-                    }
+                    val shownStops = selectShownStops(
+                        marksWalking, routeWalking, routeEditMode, marksEditMode,
+                        marksWalkStops, routeWalkStops, draftStops, draftMarks
+                    )
                     val marksReversedNow = marksWalking && MockService.marksReversed
                     val routeReversedNow = routeWalking && MockService.routeReversed
                     val covered = if (marksWalking) {

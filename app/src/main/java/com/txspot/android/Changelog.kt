@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.44",
+        date = "2026-12-11",
+        zh = listOf(
+            "修了标点逻辑的两处毛病：地图上那个洛杉矶的「28」是以前标过的一份旧标点草稿，闲置时也一直画在地图上，看着像正在走的站，现在不画了，进标点编辑时才画；开始喂食、重进 App 时地图会跟到喂食的那个点，不会再留在洛杉矶；动态路线页里切到哪半边，下次进页还是哪半边，「在地图上加站／加标点」也不会再开错编辑了。"
+        ),
+        en = listOf(
+            "Fixed two mark-logic bugs: the \"28\" badge over Los Angeles was an old marks draft that stayed drawn on the idle map as if it were a live walk — idle maps no longer draw drafts, they only appear while editing. Starting a feed, or coming back to the app, now moves the map to the fed point instead of leaving it in Los Angeles. And the dynamic route page now remembers which half you were on, so \"add on the map\" no longer opens the wrong editor."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.43",
         date = "2026-12-11",
         zh = listOf(
