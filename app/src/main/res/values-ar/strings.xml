@@ -161,6 +161,7 @@
     <string name="route_full">الحد الأقصى للمسار 100 محطة</string>
     <string name="route_clear">مسح المسار</string>
     <string name="route_clear_confirm_count">هل أنت متأكد من مسح هذه المحطات الـ %1$d؟ لن يمكن استعادتها.</string>
+    <string name="draft_hint_route">لا تزال لديك مسودة مسار بها %1$d محطة</string>
     <string name="route_clear_confirm_stop">هناك محاكاة مسار جارية. هل أنت متأكد من مسح هذه المحطات الـ %1$d؟ ستتوقف المحاكاة أولًا ولن يمكن استعادتها.</string>
     <string name="route_cleared_count">تم مسح %1$d محطة</string>
     <string name="route_save">حفظ المسار</string>
@@ -212,6 +213,7 @@
     <string name="marks_clear_last">إزالة الأخيرة</string>
     <string name="marks_cleared_last">تمت إزالة العلامة الأخيرة</string>
     <string name="marks_clear_confirm_count">هل أنت متأكد من مسح هذه العلامات الـ %1$d؟ لن يمكن استعادتها.</string>
+    <string name="draft_hint_marks">لا تزال لديك مسودة بها %1$d علامة</string>
     <string name="marks_clear_confirm_stop">هناك محاكاة علامات جارية. هل أنت متأكد من مسح هذه العلامات الـ %1$d؟ ستتوقف المحاكاة أولًا ولن يمكن استعادتها.</string>
     <string name="marks_cleared_count">تم مسح %1$d علامة</string>
     <string name="marks_full">بحد أقصى 100 علامة</string>

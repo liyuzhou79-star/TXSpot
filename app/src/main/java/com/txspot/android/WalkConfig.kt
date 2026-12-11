@@ -85,6 +85,36 @@ fun selectShownStops(
     else -> emptyList()
 }
 
+/**
+ * How far the camera may sit from the pin before the
+ * follow tick pulls it back (v1.1.45 L2). A single-point
+ * feed never moves the pin, so the tick normally has
+ * nothing to do — but a drag inside the 2 s programmatic
+ * window (v1.1.14 F1) leaves the lock lit with the camera
+ * off the pin. Below this distance the camera is "on the
+ * pin" and the tick leaves it alone, so a deliberate drag
+ * after the window still unlocks instead of fighting the
+ * finger.
+ */
+const val FOLLOW_RECENTER_THRESHOLD_METERS = 25.0
+
+/** Pure: does the follow tick need to pull the camera back onto the pin? */
+fun shouldRecenterForFollow(center: LocationPoint, pin: LocationPoint): Boolean =
+    haversineMeters(center, pin) > FOLLOW_RECENTER_THRESHOLD_METERS
+
+/**
+ * Pure: which draft-hint rows the idle home sheet shows
+ * (v1.1.45 L4). One row per non-empty draft, route first
+ * then marks — the same order as the dynamic-route page's
+ * mode switch. Empty when there is nothing to remind the
+ * user about.
+ */
+fun visibleDraftHints(marksCount: Int, routeCount: Int): List<String> =
+    buildList {
+        if (routeCount > 0) add(KIND_ROUTE)
+        if (marksCount > 0) add(KIND_MARKS)
+    }
+
 fun newWalkConfig(
     name: String,
     kind: String,

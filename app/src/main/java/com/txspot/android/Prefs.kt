@@ -59,6 +59,17 @@ class Prefs(context: Context) {
         set(value) = prefs.edit()
             .putString("last_dynamic_mode", sanitizeDynamicMode(value)).apply()
 
+    /**
+     * Whether the follow lock was on (v1.1.45 L2). The lock
+     * used to live only in memory, so a killed process
+     * always came back unlocked — even when the user had
+     * been following the pin. Read at startup, written
+     * whenever the lock flips.
+     */
+    var followLocked: Boolean
+        get() = prefs.getBoolean("follow_locked", false)
+        set(value) = prefs.edit().putBoolean("follow_locked", value).apply()
+
     /** How often the mock feed repeats the point, in seconds (5 or 10). */
     var intervalSeconds: Int
         get() = prefs.getInt("interval_seconds", 10)

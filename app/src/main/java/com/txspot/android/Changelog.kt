@@ -15,6 +15,16 @@ data class ChangelogEntry(
 
 val CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "1.1.45",
+        date = "2026-12-11",
+        zh = listOf(
+            "修了几处容易让人犯迷糊的逻辑：跟随锁现在会记住了，杀掉重进也不会丢；单点喂食时锁着跟随，地图偏了会自己拉回图钉上；万一正在切换喂食种类时 App 被杀掉，回来会接着喂最新开始的那一份，不会跳回旧的；闲置时首页会提醒你还有没清掉的草稿，点一下就能去动态路线页看看或清掉。"
+        ),
+        en = listOf(
+            "Fixed a few logic quirks that were easy to misread: the follow lock is now remembered across a killed process; while a single-point feed runs with follow on, the map pulls itself back onto the pin if it drifts away; if the app is killed right in the middle of switching feed types, it comes back to the newest feed instead of jumping back to the old one; and the idle home screen now reminds you about a draft you haven't cleared, with one tap to the dynamic route page to look or clear it."
+        )
+    ),
+    ChangelogEntry(
         version = "1.1.44",
         date = "2026-12-11",
         zh = listOf(

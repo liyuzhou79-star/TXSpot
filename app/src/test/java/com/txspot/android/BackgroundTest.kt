@@ -80,6 +80,56 @@ class BackgroundTest {
         assertEquals(ResumeDecision.ResumeRoute(walk(100.0)), decision)
     }
 
+    // v1.1.45 L3: the newest-started valid record wins. A
+    // stale record left behind by a kill mid-switch must not
+    // top the feed that started after it; equal timestamps
+    // keep the old kind order (marks > route > point).
+    private fun marksWalk(startedAt: Long = now): MarksWalkState =
+        MarksWalkState(
+            "marks-1", "Test marks",
+            listOf(
+                LocationPoint(39.9042, 116.4074),
+                LocationPoint(39.9142, 116.4174)
+            ),
+            DisguiseSettings(), 0.0, 0, 0L, 1.39, false, startedAt
+        )
+
+    @Test
+    fun resumeDecision_newerPointBeatsOlderMarks() {
+        val decision = resumeDecision(
+            ActiveMock(39.9042, 116.4074, now, 0L),
+            null, now, 0L, marksWalk(now - 60_000L)
+        )
+        assertEquals(ResumeDecision.ResumePoint(point), decision)
+    }
+
+    @Test
+    fun resumeDecision_newerMarksBeatsOlderRoute() {
+        val decision = resumeDecision(
+            null, walk().copy(startedAt = now - 60_000L),
+            now, 0L, marksWalk(now)
+        )
+        assertEquals(ResumeDecision.ResumeMarks(marksWalk(now)), decision)
+    }
+
+    @Test
+    fun resumeDecision_newerRouteBeatsOlderPoint() {
+        val decision = resumeDecision(
+            ActiveMock(39.9042, 116.4074, now - 3_600_000L, 0L),
+            walk(100.0), now, 0L
+        )
+        assertEquals(ResumeDecision.ResumeRoute(walk(100.0)), decision)
+    }
+
+    @Test
+    fun resumeDecision_tieBreakMarksWins() {
+        val decision = resumeDecision(
+            ActiveMock(39.9042, 116.4074, now, 0L),
+            walk(), now, 0L, marksWalk(now)
+        )
+        assertEquals(ResumeDecision.ResumeMarks(marksWalk(now)), decision)
+    }
+
     @Test
     fun resumeDecision_routeTooShort_isIgnored() {
         val shortWalk = walk().copy(

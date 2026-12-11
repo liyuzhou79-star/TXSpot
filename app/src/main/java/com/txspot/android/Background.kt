@@ -15,14 +15,20 @@ sealed interface ResumeDecision {
 }
 
 /**
- * Pure: decide whether a persisted feed may resume. A
- * marks walk wins over a route walk, which wins over a
- * single point (the three should never coexist; this is
- * the guard for dirty data). An expired auto-stop blocks
- * all three. The boot switch (autoResumeOnBoot) is checked
- * at the call site (BootReceiver) only — a service restarted
- * by the system while the phone is on resumes from the record
- * alone, without consulting it.
+ * Pure: decide whether a persisted feed may resume. The
+ * valid record that started most recently wins — a feed
+ * switch writes the new record after clearing the old
+ * ones, and the writes are separate SharedPreferences
+ * apply() calls, so a process killed mid-switch can leave
+ * one new record and one stale old record on disk (v1.1.45
+ * L3). The newest start is the user's last intent, so it
+ * wins; the old kind order (marks > route > point) only
+ * breaks ties, for records stamped at the same instant.
+ * An expired auto-stop blocks all three. The boot switch
+ * (autoResumeOnBoot) is checked at the call site
+ * (BootReceiver) only — a service restarted by the system
+ * while the phone is on resumes from the record alone,
+ * without consulting it.
  */
 fun resumeDecision(
     activeMock: ActiveMock?,
@@ -32,18 +38,27 @@ fun resumeDecision(
     activeMarksWalk: MarksWalkState? = null
 ): ResumeDecision {
     if (autoStopAtMillis > 0 && now >= autoStopAtMillis) return ResumeDecision.None
-    if (activeMarksWalk != null && activeMarksWalk.points.isNotEmpty()) {
-        return ResumeDecision.ResumeMarks(activeMarksWalk)
-    }
-    if (activeWalk != null && activeWalk.stops.size >= MIN_ROUTE_STOPS) {
-        return ResumeDecision.ResumeRoute(activeWalk)
-    }
-    if (activeMock != null) {
-        return ResumeDecision.ResumePoint(
-            LocationPoint(activeMock.latitude, activeMock.longitude)
-        )
-    }
-    return ResumeDecision.None
+    // (startedAt, kind rank, decision): newest wins, ties
+    // keep the old kind order.
+    val candidates = listOfNotNull(
+        activeMarksWalk?.takeIf { it.points.isNotEmpty() }?.let {
+            Triple(it.startedAt, 2, ResumeDecision.ResumeMarks(it) as ResumeDecision)
+        },
+        activeWalk?.takeIf { it.stops.size >= MIN_ROUTE_STOPS }?.let {
+            Triple(it.startedAt, 1, ResumeDecision.ResumeRoute(it) as ResumeDecision)
+        },
+        activeMock?.let {
+            Triple(
+                it.startedAtMillis, 0,
+                ResumeDecision.ResumePoint(
+                    LocationPoint(it.latitude, it.longitude)
+                ) as ResumeDecision
+            )
+        }
+    )
+    return candidates.maxWithOrNull(
+        compareBy({ it.first }, { it.second })
+    )?.third ?: ResumeDecision.None
 }
 
 /** Whole minutes fed so far, rounded down. 0 in the first minute. */

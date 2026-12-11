@@ -161,6 +161,7 @@
     <string name="route_full">ルートは最大100件の停留所です</string>
     <string name="route_clear">ルートを消去</string>
     <string name="route_clear_confirm_count">この%1$d件の停留所を消去しますか？消すと元に戻せません。</string>
+    <string name="draft_hint_route">ルートの下書き（停留所 %1$d 件）が残っています</string>
     <string name="route_clear_confirm_stop">ルートのモック中です。この%1$d件の停留所を消去しますか？先に現在のモックを停止します。消すと元に戻せません。</string>
     <string name="route_cleared_count">%1$d件の停留所を消去しました</string>
     <string name="route_save">ルートを保存</string>
@@ -212,6 +213,7 @@
     <string name="marks_clear_last">直前の1件を消去</string>
     <string name="marks_cleared_last">直前のマーカーを消去しました</string>
     <string name="marks_clear_confirm_count">この%1$d件のマーカーを消去しますか？消すと元に戻せません。</string>
+    <string name="draft_hint_marks">マーカーの下書き（%1$d 件）が残っています</string>
     <string name="marks_clear_confirm_stop">ウォーキングのモック中です。この%1$d件のマーカーを消去しますか？先に現在のモックを停止します。消すと元に戻せません。</string>
     <string name="marks_cleared_count">%1$d件のマーカーを消去しました</string>
     <string name="marks_full">マーカーは最大100件です</string>

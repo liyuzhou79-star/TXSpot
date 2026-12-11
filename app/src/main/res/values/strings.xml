@@ -161,6 +161,7 @@
     <string name="route_full">路线最多 100 站</string>
     <string name="route_clear">清空路线</string>
     <string name="route_clear_confirm_count">确定要清空这 %1$d 个站吗？删了就找不回来了。</string>
+    <string name="draft_hint_route">还有一份 %1$d 个站的路线草稿</string>
     <string name="route_clear_confirm_stop">正在走路线模拟。确定要清空这 %1$d 个站吗？会先停止目前的模拟，删了就找不回来了。</string>
     <string name="route_cleared_count">已清空 %1$d 个站</string>
     <string name="route_save">保存路线</string>
@@ -212,6 +213,7 @@
     <string name="marks_clear_last">清除上一个</string>
     <string name="marks_cleared_last">已清除上一个标点</string>
     <string name="marks_clear_confirm_count">确定要清空这 %1$d 个标点吗？删了就找不回来了。</string>
+    <string name="draft_hint_marks">还有一份 %1$d 个标点的草稿</string>
     <string name="marks_clear_confirm_stop">正在走路模拟。确定要清空这 %1$d 个标点吗？会先停止目前的模拟，删了就找不回来了。</string>
     <string name="marks_cleared_count">已清空 %1$d 个标点</string>
     <string name="marks_full">最多标 100 个点</string>

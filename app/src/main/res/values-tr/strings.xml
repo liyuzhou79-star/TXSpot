@@ -161,6 +161,7 @@
     <string name="route_full">Bir rotada en fazla 100 durak olur</string>
     <string name="route_clear">Rotayı temizle</string>
     <string name="route_clear_confirm_count">Bu %1$d durak temizlensin mi? Geri alınamaz.</string>
+    <string name="draft_hint_route">Hâlâ %1$d duraklı bir rota taslağın var</string>
     <string name="route_clear_confirm_stop">Rota yürüyüşü devam ediyor. Bu %1$d durak temizlensin mi? Önce simülasyon durur, geri alınamaz.</string>
     <string name="route_cleared_count">%1$d durak temizlendi</string>
     <string name="route_save">Rotayı kaydet</string>
@@ -212,6 +213,7 @@
     <string name="marks_clear_last">Sonuncuyu kaldır</string>
     <string name="marks_cleared_last">Son işaret kaldırıldı</string>
     <string name="marks_clear_confirm_count">Bu %1$d işaret temizlensin mi? Geri alınamaz.</string>
+    <string name="draft_hint_marks">Hâlâ %1$d işaretli bir taslağın var</string>
     <string name="marks_clear_confirm_stop">İşaret yürüyüşü devam ediyor. Bu %1$d işaret temizlensin mi? Önce simülasyon durur, geri alınamaz.</string>
     <string name="marks_cleared_count">%1$d işaret temizlendi</string>
     <string name="marks_full">En fazla 100 işaret</string>

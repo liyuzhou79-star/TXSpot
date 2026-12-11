@@ -161,6 +161,7 @@
     <string name="route_full">Una ruta tiene como mucho 100 paradas</string>
     <string name="route_clear">Vaciar ruta</string>
     <string name="route_clear_confirm_count">¿Seguro que quieres vaciar estas %1$d paradas? No se podrán recuperar.</string>
+    <string name="draft_hint_route">Todavía tienes un borrador de ruta con %1$d paradas</string>
     <string name="route_clear_confirm_stop">Hay una ruta en marcha. ¿Seguro que quieres vaciar estas %1$d paradas? La simulación se detendrá primero y no se podrán recuperar.</string>
     <string name="route_cleared_count">Se vaciaron %1$d paradas</string>
     <string name="route_save">Guardar ruta</string>
@@ -212,6 +213,7 @@
     <string name="marks_clear_last">Quitar la última</string>
     <string name="marks_cleared_last">Última marca eliminada</string>
     <string name="marks_clear_confirm_count">¿Seguro que quieres vaciar estas %1$d marcas? No se podrán recuperar.</string>
+    <string name="draft_hint_marks">Todavía tienes un borrador con %1$d marcas</string>
     <string name="marks_clear_confirm_stop">Hay una simulación de marcas en marcha. ¿Seguro que quieres vaciar estas %1$d marcas? La simulación se detendrá primero y no se podrán recuperar.</string>
     <string name="marks_cleared_count">Se vaciaron %1$d marcas</string>
     <string name="marks_full">Como mucho 100 marcas</string>

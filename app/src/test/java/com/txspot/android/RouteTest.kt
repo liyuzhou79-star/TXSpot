@@ -418,4 +418,34 @@ class RouteTest {
         val seed = runningDisplaySeed(null, null, jump)!!
         assertEquals(threeStops[1], seed.currentPoint)
     }
+
+    // v1.1.45 L3: the newest-started valid record wins, not
+    // the kind. A stale marks record left behind by a
+    // kill mid-switch must not top a point feed that
+    // started after it.
+    @Test
+    fun seed_newerPointBeatsOlderMarks() {
+        val freshPoint = mock.copy(startedAtMillis = 9000L)
+        val seed = runningDisplaySeed(freshPoint, null, marksWalk)!!
+        assertEquals(RunningDisplayKind.POINT, seed.kind)
+        assertEquals(9000L, seed.startedAtMillis)
+    }
+
+    @Test
+    fun seed_newerRouteBeatsOlderMarks() {
+        val freshRoute = routeWalk.copy(startedAt = 8000L)
+        val seed = runningDisplaySeed(mock, freshRoute, marksWalk)!!
+        assertEquals(RunningDisplayKind.ROUTE, seed.kind)
+        assertEquals(8000L, seed.startedAtMillis)
+    }
+
+    @Test
+    fun seed_tieBreakMarksWins() {
+        val tied = runningDisplaySeed(
+            mock.copy(startedAtMillis = 7000L),
+            routeWalk.copy(startedAt = 7000L),
+            marksWalk
+        )!!
+        assertEquals(RunningDisplayKind.MARKS, tied.kind)
+    }
 }

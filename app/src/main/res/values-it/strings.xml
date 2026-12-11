@@ -161,6 +161,7 @@
     <string name="route_full">Un percorso ha al massimo 100 tappe</string>
     <string name="route_clear">Svuota percorso</string>
     <string name="route_clear_confirm_count">Vuoi davvero svuotare queste %1$d tappe? Non si potranno recuperare.</string>
+    <string name="draft_hint_route">Hai ancora una bozza di percorso con %1$d tappe</string>
     <string name="route_clear_confirm_stop">C\'è una simulazione di percorso in corso. Vuoi davvero svuotare queste %1$d tappe? La simulazione si fermerà prima e non si potranno recuperare.</string>
     <string name="route_cleared_count">%1$d tappe rimosse</string>
     <string name="route_save">Salva percorso</string>
@@ -212,6 +213,7 @@
     <string name="marks_clear_last">Rimuovi l\'ultimo</string>
     <string name="marks_cleared_last">Ultimo marcatore rimosso</string>
     <string name="marks_clear_confirm_count">Vuoi davvero svuotare questi %1$d marcatori? Non si potranno recuperare.</string>
+    <string name="draft_hint_marks">Hai ancora una bozza con %1$d marcatori</string>
     <string name="marks_clear_confirm_stop">C\'è una simulazione di marcatori in corso. Vuoi davvero svuotare questi %1$d marcatori? La simulazione si fermerà prima e non si potranno recuperare.</string>
     <string name="marks_cleared_count">%1$d marcatori rimossi</string>
     <string name="marks_full">Al massimo 100 marcatori</string>

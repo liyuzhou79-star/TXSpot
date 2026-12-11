@@ -116,21 +116,24 @@ data class RunningDisplaySeed(
 
 /**
  * Pure: pick the display seed for the running feed from the
- * persisted records. Same priority as resumeDecision in
- * Background.kt — a marks walk wins over a route walk, which
- * wins over a single point — so the home screen and the
- * service can never disagree about which feed is running.
- * Null when no feed is running. A record that fails its own
- * validity check (too few stops, an invalid point) is
- * skipped, never allowed to pose as the running feed.
+ * persisted records. Same rule as resumeDecision in
+ * Background.kt (v1.1.45 L3) — the valid record that started
+ * most recently wins, so the home screen and the service can
+ * never disagree about which feed is running; the old kind
+ * order (marks > route > point) only breaks ties. Null when
+ * no feed is running. A record that fails its own validity
+ * check (too few stops, an invalid point) is skipped, never
+ * allowed to pose as the running feed.
  */
 fun runningDisplaySeed(
     activeMock: ActiveMock?,
     activeRouteWalk: RouteWalkState?,
     activeMarksWalk: MarksWalkState?
 ): RunningDisplaySeed? {
-    activeMarksWalk?.let { walk ->
-        if (walk.points.isNotEmpty()) {
+    // (startedAt, kind rank, seed): newest wins, ties keep
+    // the old kind order.
+    val candidates = listOfNotNull(
+        activeMarksWalk?.takeIf { it.points.isNotEmpty() }?.let { walk ->
             val current = if (walk.disguise.moveMode == MOVE_SMOOTH) {
                 pointAlongRoute(walk.points, walk.distanceMeters)
                     ?: walk.points.getOrNull(walk.index)
@@ -138,49 +141,57 @@ fun runningDisplaySeed(
             } else {
                 walk.points.getOrNull(walk.index) ?: walk.points.first()
             }
-            return RunningDisplaySeed(
-                kind = RunningDisplayKind.MARKS,
-                name = walk.name,
-                stops = walk.points,
-                distanceMeters = walk.distanceMeters,
-                reversed = walk.reversed,
-                index = walk.index,
-                currentPoint = current,
-                startedAtMillis = walk.startedAt
+            Triple(
+                walk.startedAt, 2,
+                RunningDisplaySeed(
+                    kind = RunningDisplayKind.MARKS,
+                    name = walk.name,
+                    stops = walk.points,
+                    distanceMeters = walk.distanceMeters,
+                    reversed = walk.reversed,
+                    index = walk.index,
+                    currentPoint = current,
+                    startedAtMillis = walk.startedAt
+                )
+            )
+        },
+        activeRouteWalk?.takeIf { it.stops.size >= MIN_ROUTE_STOPS }?.let { walk ->
+            Triple(
+                walk.startedAt, 1,
+                RunningDisplaySeed(
+                    kind = RunningDisplayKind.ROUTE,
+                    name = walk.name,
+                    stops = walk.stops,
+                    distanceMeters = walk.distanceMeters,
+                    reversed = walk.reversed,
+                    index = 0,
+                    currentPoint = pointAlongRoute(walk.stops, walk.distanceMeters)
+                        ?: walk.stops.first(),
+                    startedAtMillis = walk.startedAt
+                )
+            )
+        },
+        activeMock?.let { mock ->
+            val point = LocationPoint(mock.latitude, mock.longitude)
+            if (!isValidPoint(point)) return@let null
+            Triple(
+                mock.startedAtMillis, 0,
+                RunningDisplaySeed(
+                    kind = RunningDisplayKind.POINT,
+                    name = null,
+                    stops = listOf(point),
+                    distanceMeters = 0.0,
+                    reversed = false,
+                    index = 0,
+                    currentPoint = point,
+                    startedAtMillis = mock.startedAtMillis
+                )
             )
         }
-    }
-    activeRouteWalk?.let { walk ->
-        if (walk.stops.size >= MIN_ROUTE_STOPS) {
-            return RunningDisplaySeed(
-                kind = RunningDisplayKind.ROUTE,
-                name = walk.name,
-                stops = walk.stops,
-                distanceMeters = walk.distanceMeters,
-                reversed = walk.reversed,
-                index = 0,
-                currentPoint = pointAlongRoute(walk.stops, walk.distanceMeters)
-                    ?: walk.stops.first(),
-                startedAtMillis = walk.startedAt
-            )
-        }
-    }
-    activeMock?.let { mock ->
-        val point = LocationPoint(mock.latitude, mock.longitude)
-        if (isValidPoint(point)) {
-            return RunningDisplaySeed(
-                kind = RunningDisplayKind.POINT,
-                name = null,
-                stops = listOf(point),
-                distanceMeters = 0.0,
-                reversed = false,
-                index = 0,
-                currentPoint = point,
-                startedAtMillis = mock.startedAtMillis
-            )
-        }
-    }
-    return null
+    )
+    return candidates.maxWithOrNull(
+        compareBy({ it.first }, { it.second })
+    )?.third
 }
 
 /**

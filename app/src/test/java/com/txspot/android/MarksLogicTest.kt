@@ -120,4 +120,43 @@ class MarksLogicTest {
     fun sanitize_nullFallsBackToRoute() {
         assertEquals(KIND_ROUTE, sanitizeDynamicMode(null))
     }
+
+    // v1.1.45 L2: the follow tick only pulls the camera back
+    // when it is actually off the pin (25 m). A steady camera
+    // must not be re-centered every second, or the drag that
+    // breaks the follow lock (v1.1.14 F1) could never fire.
+    @Test
+    fun recenter_samePoint_noRecenter() {
+        assertEquals(false, shouldRecenterForFollow(laMark, laMark))
+    }
+
+    @Test
+    fun recenter_tenMetersAway_noRecenter() {
+        // 0.0001 degrees of latitude is about 11 m.
+        val near = LocationPoint(laMark.latitude + 0.0001, laMark.longitude)
+        assertEquals(false, shouldRecenterForFollow(near, laMark))
+    }
+
+    @Test
+    fun recenter_oneKilometerAway_recenters() {
+        val far = LocationPoint(laMark.latitude + 0.01, laMark.longitude)
+        assertEquals(true, shouldRecenterForFollow(far, laMark))
+    }
+
+    // v1.1.45 L4: one hint row per non-empty draft, route
+    // first then marks — the dynamic-route page's order.
+    @Test
+    fun draftHints_none_empty() {
+        assertTrue(visibleDraftHints(0, 0).isEmpty())
+    }
+
+    @Test
+    fun draftHints_marksOnly_marksRow() {
+        assertEquals(listOf(KIND_MARKS), visibleDraftHints(28, 0))
+    }
+
+    @Test
+    fun draftHints_both_routeFirst() {
+        assertEquals(listOf(KIND_ROUTE, KIND_MARKS), visibleDraftHints(28, 5))
+    }
 }

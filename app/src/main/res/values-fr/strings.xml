@@ -161,6 +161,7 @@
     <string name="route_full">100 étapes maximum par itinéraire</string>
     <string name="route_clear">Effacer l’itinéraire</string>
     <string name="route_clear_confirm_count">Effacer ces %1$d étapes ? Impossible de revenir en arrière.</string>
+    <string name="draft_hint_route">Il reste un brouillon d’itinéraire de %1$d étapes</string>
     <string name="route_clear_confirm_stop">Simulation d’itinéraire en cours. Effacer ces %1$d étapes ? La simulation en cours sera d’abord arrêtée. Impossible de revenir en arrière.</string>
     <string name="route_cleared_count">%1$d étapes effacées</string>
     <string name="route_save">Enregistrer l’itinéraire</string>
@@ -212,6 +213,7 @@
     <string name="marks_clear_last">Effacer le dernier</string>
     <string name="marks_cleared_last">Dernier repère effacé</string>
     <string name="marks_clear_confirm_count">Effacer ces %1$d repères ? Impossible de revenir en arrière.</string>
+    <string name="draft_hint_marks">Il reste un brouillon de %1$d repères</string>
     <string name="marks_clear_confirm_stop">Simulation de marche en cours. Effacer ces %1$d repères ? La simulation en cours sera d’abord arrêtée. Impossible de revenir en arrière.</string>
     <string name="marks_cleared_count">%1$d repères effacés</string>
     <string name="marks_full">100 repères maximum</string>

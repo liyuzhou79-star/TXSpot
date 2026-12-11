@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Route
@@ -500,7 +501,16 @@ fun MapScreen(
     // Follow lock: the map center follows the pin.
     // Map follow survives a rotation (v1.0.37 F1): it used
     // to unlock and stop following the pin on turn.
-    var followLocked by rememberSaveable { mutableStateOf(false) }
+    // It also survives a killed process now (v1.1.45 L2):
+    // the lock used to live only in memory, so re-entry
+    // always came back unlocked.
+    var followLocked by rememberSaveable { mutableStateOf(prefs.followLocked) }
+    // Write the lock back whenever it flips, so re-entry
+    // restores it. Also fires once at startup with the
+    // restored value — a no-op write.
+    LaunchedEffect(followLocked) {
+        prefs.followLocked = followLocked
+    }
     // Ball-failure banner (v1.0.13 F5): why the ball
     // did not show, refreshed on the 1-second tick
     // while a feed is running; the banner only shows
@@ -1006,6 +1016,25 @@ fun MapScreen(
                     mocking = false
                     lastConnected = prefs.lastConnected()
                     scheduleFeedDiedCheck()
+                } else if (followLocked && MockService.isRunning) {
+                    // Single-point feed, follow locked (v1.1.45
+                    // L2): the fed point never moves, so the
+                    // tick normally has nothing to do — but a
+                    // drag inside the 2 s programmatic window
+                    // (v1.1.14 F1) leaves the lock lit with the
+                    // camera off the pin, and nothing ever
+                    // repairs it. Re-center only when the
+                    // camera is actually off the pin, so a
+                    // deliberate drag after the window still
+                    // unlocks instead of fighting the finger.
+                    // Walks never reach this branch: their own
+                    // branches above already re-center.
+                    mapViewRef?.mapCenter?.let { center ->
+                        val centerPoint = LocationPoint(center.latitude, center.longitude)
+                        if (shouldRecenterForFollow(centerPoint, point)) {
+                            animateMapTo(point)
+                        }
+                    }
                 }
                 delay(1_000)
             }
@@ -2675,6 +2704,8 @@ fun MapScreen(
                                 currentFavorite = currentFavorite,
                                 mocking = mocking,
                                 lastConnected = lastConnected,
+                                draftMarksCount = draftMarks.size,
+                                draftRouteCount = draftStops.size,
                                 onRestartLastConnected = { restartLastConnected() },
                                 onCoordinateDialog = { showCoordinateDialog = true },
                                 onToggleFavorite = { toggleFavoriteCurrent() },
@@ -3123,6 +3154,8 @@ private fun HomeBottomExpanded(
     currentFavorite: SavedPlace?,
     mocking: Boolean,
     lastConnected: LastConnectedRecord?,
+    draftMarksCount: Int,
+    draftRouteCount: Int,
     onRestartLastConnected: () -> Unit,
     onCoordinateDialog: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -3192,6 +3225,43 @@ private fun HomeBottomExpanded(
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.last_connected_restart))
+            }
+        }
+        // Stale-draft reminder (v1.1.45 L4): a draft the user
+        // forgot about — idle only, and only as a row in the
+        // sheet, never drawn on the map (v1.1.44 F1). One row
+        // per draft; the button opens the matching half of
+        // the dynamic-route page, where the count and the
+        // clear action already live.
+        if (!mocking) {
+            for (kind in visibleDraftHints(draftMarksCount, draftRouteCount)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        if (kind == KIND_ROUTE) Icons.Filled.Route else Icons.Filled.Place,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(
+                            if (kind == KIND_ROUTE) R.string.draft_hint_route
+                            else R.string.draft_hint_marks,
+                            if (kind == KIND_ROUTE) draftRouteCount else draftMarksCount
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { onOpenDynamic(kind) }) {
+                        Text(stringResource(R.string.go_to_dynamic_route))
+                    }
+                }
             }
         }
         Row(
